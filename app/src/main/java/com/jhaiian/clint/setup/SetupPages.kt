@@ -362,8 +362,14 @@ private fun ConsentCard(activity: SetupActivity, state: SetupUiState, modifier: 
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            DocumentLink(Icons.Outlined.Policy, stringResource(R.string.document_viewer_privacy_policy_title)) { activity.openPrivacyPolicy() }
-            DocumentLink(Icons.Outlined.Gavel, stringResource(R.string.document_viewer_terms_title)) { activity.openTerms() }
+            DocumentLink(
+                Icons.Outlined.Policy,
+                stringResource(R.string.upstream_document_title, stringResource(R.string.document_viewer_privacy_policy_title))
+            ) { activity.openPrivacyPolicy() }
+            DocumentLink(
+                Icons.Outlined.Gavel,
+                stringResource(R.string.upstream_document_title, stringResource(R.string.document_viewer_terms_title))
+            ) { activity.openTerms() }
         }
     }
 }

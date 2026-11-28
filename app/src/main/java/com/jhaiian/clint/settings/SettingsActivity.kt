@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
-import com.jhaiian.clint.BuildConfig
 import com.jhaiian.clint.R
 import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.settings.backuprestore.BackupRestorePane
@@ -59,7 +58,6 @@ import com.jhaiian.clint.settings.main.MainSettingsScreen
 import com.jhaiian.clint.settings.search.SettingsSearchResults
 import com.jhaiian.clint.settings.search.SettingsSearchToolbar
 import com.jhaiian.clint.settings.supportclint.SupportClintActivity
-import com.jhaiian.clint.ui.DocumentViewer
 import com.jhaiian.clint.ui.OverlayHostActivity
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -187,12 +185,6 @@ private fun SettingsNavHost(activity: SettingsActivity, initialDestination: Stri
         when {
             destination == DEST_SUPPORT_CLINT ->
                 activity.startActivity(Intent(activity, SupportClintActivity::class.java))
-            destination == DEST_UPDATES && BuildConfig.IS_FOSS ->
-                DocumentViewer.show(
-                    activity,
-                    activity.getString(R.string.document_viewer_changelog_title),
-                    DocumentViewer.CHANGELOG_URL
-                )
             else -> selectedDestination = destination
         }
     }

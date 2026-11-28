@@ -29,7 +29,8 @@ import com.jhaiian.clint.ui.theme.ClintColors
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 private const val AUTHOR_URL = "https://linktr.ee/jhaiian"
-private const val GITHUB_URL = "https://github.com/jhaiian/ClintGecko"
+private const val BROWSERG_GITHUB_URL = "https://github.com/laszko14/BrowserG"
+private const val UPSTREAM_GITHUB_URL = "https://github.com/jhaiian/ClintGecko"
 private const val KEEP_ANDROID_OPEN_URL = "https://keepandroidopen.org"
 private const val DISCORD_URL = "https://discord.gg/4kUe4yPQ32"
 private const val REDDIT_URL = "https://www.reddit.com/r/ClintBrowser"
@@ -185,7 +186,7 @@ fun AboutScreen(
             Column(Modifier.padding(start = 16.dp)) {
                 Text(stringResource(R.string.app_name), color = colors.onSurface, fontSize = 22.sp)
                 Text(
-                    stringResource(R.string.about_acronym),
+                    stringResource(R.string.about_based_on_clintgecko),
                     color = colors.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -198,7 +199,7 @@ fun AboutScreen(
         AboutCard(stringResource(R.string.about_section_about), colors) {
             Text(stringResource(R.string.about_description), color = colors.onSurface, fontSize = 14.sp, lineHeight = 21.sp)
             AboutThinDivider(colors.surfaceVariant)
-            AboutLinkRow(stringResource(R.string.about_created_by), stringResource(R.string.about_linktree_url), colors, { onLinkClick(AUTHOR_URL) })
+            AboutLinkRow(stringResource(R.string.about_upstream_author), stringResource(R.string.about_linktree_url), colors, { onLinkClick(AUTHOR_URL) })
         }
 
         AboutCard(stringResource(R.string.about_section_version), colors) {
@@ -234,7 +235,8 @@ fun AboutScreen(
                 lineHeight = 19.sp,
                 modifier = Modifier.padding(bottom = 10.dp)
             )
-            AboutStandaloneLink(stringResource(R.string.about_github_url), colors) { onLinkClick(GITHUB_URL) }
+            AboutStandaloneLink(stringResource(R.string.about_browserg_source), colors) { onLinkClick(BROWSERG_GITHUB_URL) }
+            AboutStandaloneLink(stringResource(R.string.about_upstream_source), colors) { onLinkClick(UPSTREAM_GITHUB_URL) }
         }
 
         AboutCard(stringResource(R.string.about_section_keep_android_open), colors) {
@@ -249,9 +251,15 @@ fun AboutScreen(
         }
 
         AboutCard(stringResource(R.string.about_section_legal), colors) {
-            AboutLinkRow(stringResource(R.string.document_viewer_privacy_policy_title), stringResource(R.string.about_legal_view), colors, onPrivacyPolicyClick)
+            AboutLinkRow(
+                stringResource(R.string.upstream_document_title, stringResource(R.string.document_viewer_privacy_policy_title)),
+                stringResource(R.string.about_legal_view), colors, onPrivacyPolicyClick
+            )
             AboutThinDivider(colors.surfaceVariant)
-            AboutLinkRow(stringResource(R.string.document_viewer_terms_title), stringResource(R.string.about_legal_view), colors, onTermsClick)
+            AboutLinkRow(
+                stringResource(R.string.upstream_document_title, stringResource(R.string.document_viewer_terms_title)),
+                stringResource(R.string.about_legal_view), colors, onTermsClick
+            )
         }
 
         AboutCard(stringResource(R.string.about_section_community), colors) {

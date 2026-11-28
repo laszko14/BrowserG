@@ -35,7 +35,6 @@ import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.R
-import com.jhaiian.clint.BuildConfig
 import com.jhaiian.clint.crash.CrashHandler
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.tabs.TabManager
@@ -45,7 +44,6 @@ import com.jhaiian.clint.ui.OverlayHostActivity
 import com.jhaiian.clint.ui.SnackbarHostActivity
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.ui.theme.ThemeMode
-import com.jhaiian.clint.update.UpdateChecker
 
 class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity, ConfirmDialogHostActivity {
 
@@ -391,13 +389,6 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         ) {
             notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (!BuildConfig.IS_FOSS && prefs.getBoolean("check_update_on_launch", true)) {
-            val skipOnMetered = prefs.getBoolean("skip_update_on_metered", true)
-            val isBeta = prefs.getBoolean("beta_channel", false)
-            if (!skipOnMetered || !isNetworkMetered()) {
-                UpdateChecker.check(this, isBeta, silent = true)
-            }
-        }
         migrateScrollHideMode()
         migrateLegacyTabMenuStyle()
         setupSwipeRefresh()
@@ -675,6 +666,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                     return
                 }
                 if (activeTab != null && closeTabOnBack(activeTab)) {
+                    saveTabs()
                     return
                 }
                 handleExitConfirmation()
@@ -735,26 +727,33 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         }
     }
 
-    fun onTabClosed(index: Int) {
-        val tab = tabManager.tabs.getOrNull(index)
-        tab?.let {
-            removeDesktopScript(it)
-            uiState.megaOffers.remove(it.id)
-            com.jhaiian.clint.mediacapture.MediaCaptureStore.removeTab(it.id)
-            if (!it.isIncognito) com.jhaiian.clint.ui.FaviconCache.evict(this, it.url)
-            com.jhaiian.clint.tabs.TabThumbnailCache.evict(this, it.id)
-        }
+    fun onTabClosed(index: Int, nextTabId: String? = null, sameContextHomeUrl: String? = null) {
+        val tab = tabManager.tabs.getOrNull(index) ?: return
         val wasActive = index == tabManager.activeIndex
-        val closedProfile = tab?.takeIf { !it.isIncognito }?.profileId
+        val nextIndex = if (nextTabId != null) {
+            if (!wasActive || nextTabId == tab.id) return
+            tabManager.tabs.indexOfFirst { it.id == nextTabId }.takeIf { it >= 0 } ?: return
+        } else null
+
+        removeDesktopScript(tab)
+        uiState.megaOffers.remove(tab.id)
+        com.jhaiian.clint.mediacapture.MediaCaptureStore.removeTab(tab.id)
+        if (!tab.isIncognito) com.jhaiian.clint.ui.FaviconCache.evict(this, tab.url)
+        com.jhaiian.clint.tabs.TabThumbnailCache.evict(this, tab.id)
+        val closedProfile = tab.takeIf { !it.isIncognito }?.profileId
         tabManager.closeTab(index)
         resetProgressBar()
-        if (tabManager.previews().isEmpty()) {
+
+        if (nextIndex != null) {
+            tabManager.activeIndex = if (nextIndex > index) nextIndex - 1 else nextIndex
+            attachActiveWebView()
+        } else if (wasActive && sameContextHomeUrl != null) {
+            // The positional successor may be in a different browsing context.
+            tabManager.activeIndex = -1
+            openNewTab(tab.isIncognito, url = sameContextHomeUrl, profileId = tab.profileId)
+        } else if (tabManager.previews().isEmpty()) {
             openNewTab(false, profileId = com.jhaiian.clint.profiles.WebProfiles.DEFAULT_ID)
-            closedProfile?.let { wipeTemporaryIfUnused(it) }
-            return
-        }
-        val activeTab = tabManager.activeTab
-        if (activeTab != null && tabManager.isGhostTab(activeTab)) {
+        } else if (tabManager.activeTab?.let(tabManager::isGhostTab) == true) {
             val idx = tabManager.tabs.indexOfFirst { !tabManager.isGhostTab(it) }
             if (idx != -1) { tabManager.switchTo(idx); attachActiveWebView() } else openNewTab(false, profileId = com.jhaiian.clint.profiles.WebProfiles.DEFAULT_ID)
         } else if (wasActive) attachActiveWebView()

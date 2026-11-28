@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clint Gecko</string>
-    <string name="clint_downloader_label">Clint Downloader</string>
+    <string name="app_name">BrowserG</string>
+    <string name="clint_downloader_label">BrowserG Downloader</string>
     <string name="back">Kembali</string>
     <string name="forward">Maju</string>
     <string name="refresh">Muat ulang</string>
@@ -105,7 +105,7 @@
     <string name="incognito_search_history_title">Tampilkan histori penelusuran di Mode Samaran</string>
     <string name="incognito_search_history_summary">Sertakan histori penelusuran yang tersimpan sebagai saran saat menjelajah dalam mode Samaran</string>
     <string name="remember_browsing_mode_title">Ingat mode penjelajahan</string>
-    <string name="remember_browsing_mode_summary">Buka kembali Clint dalam mode Samaran atau biasa, sesuai yang terakhir Anda gunakan</string>
+    <string name="remember_browsing_mode_summary">Buka kembali BrowserG dalam mode Samaran atau biasa, sesuai yang terakhir Anda gunakan</string>
     <string name="incognito_notification_channel_name">Tab Samaran</string>
     <string name="incognito_notification_channel_desc">Muncul saat ada tab Samaran yang terbuka agar Anda bisa menutup semuanya dengan sekali ketuk</string>
     <string name="incognito_notification_title">Ada tab Samaran yang terbuka</string>
@@ -221,7 +221,7 @@
     <string name="suggestions_api_custom_desc">Tambahkan API saran Anda sendiri</string>
     <string name="suggestions_api_off">Nonaktif</string>
     <string name="suggestions_api_off_desc">Tidak ada saran dari web</string>
-    <string name="suggestions_google_warning_message">Google akan menerima setiap karakter yang Anda ketik saat menelusuri, lalu mengaitkannya dengan akun atau alamat IP Anda. Clint tidak dapat mencegah hal ini.\n\nUntuk privasi yang lebih baik, tetap gunakan DuckDuckGo.</string>
+    <string name="suggestions_google_warning_message">Google akan menerima setiap karakter yang Anda ketik saat menelusuri, lalu mengaitkannya dengan akun atau alamat IP Anda. BrowserG tidak dapat mencegah hal ini.\n\nUntuk privasi yang lebih baik, tetap gunakan DuckDuckGo.</string>
     <string name="custom_search_suggestions_api_dialog_title">API Saran Penelusuran Kustom</string>
     <string name="custom_search_suggestions_api_name_hint">Nama</string>
     <string name="custom_search_suggestions_api_name_required">Nama wajib diisi</string>
@@ -236,7 +236,7 @@
     <string name="js_warning_message">Banyak fitur aplikasi yang bergantung pada JavaScript, termasuk notifikasi web, mode desktop, dan mode baca. Situs juga bisa rusak atau tampil tidak benar.\n\nYakin ingin menonaktifkannya?</string>
     <string name="action_turn_off_anyway">Tetap nonaktifkan</string>
     <string name="google_warning_title">Pemberitahuan privasi</string>
-    <string name="google_warning_message">Google akan mengumpulkan data penelusuran Anda dan mengaitkannya dengan akun atau alamat IP Anda. Clint tidak dapat mencegah hal ini.\n\nUntuk privasi yang lebih baik, pertimbangkan DuckDuckGo atau Brave.</string>
+    <string name="google_warning_message">Google akan mengumpulkan data penelusuran Anda dan mengaitkannya dengan akun atau alamat IP Anda. BrowserG tidak dapat mencegah hal ini.\n\nUntuk privasi yang lebih baik, pertimbangkan DuckDuckGo atau Brave.</string>
     <string name="use_google_anyway">Tetap gunakan Google</string>
     <string name="choose_another">Pilih yang lain</string>
     <string name="new_tab">Tab Baru</string>
@@ -253,7 +253,7 @@
     <string name="about_section_license">LISENSI</string>
     <string name="about_section_repository">KODE SUMBER</string>
     <string name="about_created_by">Dibuat oleh</string>
-    <string name="about_description">Clint Gecko adalah browser open source berbasis Firefox dengan ADM (Advanced Download Manager) dan Perekam Media bawaan. Tujuan Clint Gecko adalah menjadi browser serba ada terbaik bagi Anda, sekaligus tetap nyaman digunakan dan bisa disesuaikan sepenuhnya. Di setiap pembaruan, Clint Gecko terus semakin dekat dengan tujuan itu.\n\nEkosistem Jhaiian menyediakan hingga 500 kombinasi tema, sehingga Anda bisa menyesuaikan pengalaman menjelajah sesuai selera.\n\nPrivasi juga menjadi prioritas. Clint Gecko dikonfigurasi untuk menolak telemetri GeckoView dan Mozilla, sehingga data telemetri tidak dikirim ke Mozilla melalui layanan tersebut. Clint sendiri tidak mengumpulkan data pribadi Anda karena tidak memiliki backend, analitik, ataupun server pengumpul data. Semuanya dirancang untuk berjalan langsung di perangkat Anda.</string>
+    <string name="about_description">BrowserG adalah browser open source berbasis Firefox dengan ADM (Advanced Download Manager) dan Perekam Media bawaan. Tujuan BrowserG adalah menjadi browser serba ada terbaik bagi Anda, sekaligus tetap nyaman digunakan dan bisa disesuaikan sepenuhnya. Di setiap pembaruan, BrowserG terus semakin dekat dengan tujuan itu.\n\nEkosistem Jhaiian menyediakan hingga 500 kombinasi tema, sehingga Anda bisa menyesuaikan pengalaman menjelajah sesuai selera.\n\nPrivasi juga menjadi prioritas. BrowserG dikonfigurasi untuk menolak telemetri GeckoView dan Mozilla, sehingga data telemetri tidak dikirim ke Mozilla melalui layanan tersebut. BrowserG sendiri tidak mengumpulkan data pribadi Anda karena tidak memiliki backend, analitik, ataupun server pengumpul data. Semuanya dirancang untuk berjalan langsung di perangkat Anda.</string>
     <string name="about_version_info">Versi: %1$s (build %2$d)\nArsitektur perangkat: %3$s</string>
     <string name="about_license_text">Kode sumber proyek ini dilisensikan di bawah GNU General Public License v3.0 (GPLv3).\n\nNama \"Clint\" dan \"Clint Gecko\", logo, screenshot, serta semua aset merek terkait adalah merek dagang atau aset milik pembuatnya dan tidak dilisensikan di bawah GPL. Penggunaan aset tersebut memerlukan izin tertulis dari pembuatnya.</string>
     <string name="about_license_link_label">Lihat lisensi GPL v3.0 ↗</string>
@@ -366,7 +366,7 @@
     <string name="download_manager_title">Pengelola Download</string>
     <string name="download_manager_summary">Pilih aplikasi yang menangani download baru</string>
     <string name="download_manager_dialog_title">Pilih pengelola download</string>
-    <string name="download_manager_option_clint">Clint (Default)</string>
+    <string name="download_manager_option_clint">BrowserG (Default)</string>
     <string name="download_manager_option_1dm">1DM</string>
     <string name="download_manager_option_1dm_plus">1DM+</string>
     <string name="download_manager_option_1dm_lite">1DM Lite</string>
@@ -496,7 +496,7 @@
     <string name="download_appearance_notif_live_title">Pembaruan live</string>
     <string name="download_appearance_notif_live_summary">Tampilkan download yang sedang berjalan sebagai pembaruan live di bilah status, layar kunci, atau island</string>
     <string name="download_appearance_notif_live_blocked_title">Izinkan di pengaturan sistem</string>
-    <string name="download_appearance_notif_live_blocked_summary">Android memblokir pembaruan live untuk Clint. Ketuk untuk membuka pengaturan</string>
+    <string name="download_appearance_notif_live_blocked_summary">Android memblokir pembaruan live untuk BrowserG. Ketuk untuk membuka pengaturan</string>
     <string name="download_dialog_ui_title">UI</string>
     <string name="download_dialog_ui_standard">Standar</string>
     <string name="download_dialog_ui_standard_desc">Tata letak lega dengan judul bagian dan deskripsi</string>
@@ -559,7 +559,7 @@
     <string name="crash_copy">Salin laporan error</string>
     <string name="crash_delete">Hapus laporan</string>
     <string name="crash_report_title">LAPORKAN BUG</string>
-    <string name="crash_report_instructions">Bantu tingkatkan Clint dengan melaporkan bug di GitHub. Tidak ada data yang dikirim otomatis — Anda sendiri yang memilih apa yang dibagikan.</string>
+    <string name="crash_report_instructions">Bantu tingkatkan BrowserG dengan melaporkan bug di GitHub. Tidak ada data yang dikirim otomatis — Anda sendiri yang memilih apa yang dibagikan.</string>
     <string name="crash_steps_title">Cara membuat laporan</string>
     <string name="crash_step_reproduce">Ulangi langkah yang menyebabkan error atau bug</string>
     <string name="crash_step_expand">Buka entri error untuk meluaskannya</string>
@@ -823,7 +823,7 @@
     <string name="download_storage_permission_message">Akses penyimpanan diperlukan untuk menyimpan file yang didownload ke folder Download Anda.</string>
     <string name="voice_search">Penelusuran suara</string>
     <string name="voice_search_permission_title">Akses mikrofon</string>
-    <string name="voice_search_permission_message">Clint memerlukan akses mikrofon untuk menggunakan penelusuran suara.</string>
+    <string name="voice_search_permission_message">BrowserG memerlukan akses mikrofon untuk menggunakan penelusuran suara.</string>
     <string name="voice_search_not_available">Penelusuran suara tidak tersedia di perangkat ini</string>
 
     <string name="toast_downloading">Mendownload %1$s</string>
@@ -834,7 +834,7 @@
     <string name="install_apk_dialog_message">Instal \"%1$s\"?\n\nHanya instal APK dari sumber yang Anda percayai.</string>
     <string name="install_apk_dialog_confirm">Instal</string>
     <string name="install_apk_permission_title">Izin diperlukan</string>
-    <string name="install_apk_permission_message">Untuk menginstal file APK, Clint memerlukan izin untuk menginstal aplikasi tidak dikenal. Anda akan diarahkan ke Setelan untuk mengaktifkannya.</string>
+    <string name="install_apk_permission_message">Untuk menginstal file APK, BrowserG memerlukan izin untuk menginstal aplikasi tidak dikenal. Anda akan diarahkan ke Setelan untuk mengaktifkannya.</string>
 
     <string name="restart_required_title">Perlu dimulai ulang</string>
     <string name="restart_required_message">Aplikasi perlu dimulai ulang agar perubahan ini berlaku.</string>
@@ -866,7 +866,7 @@
     <string name="download_info_with_time">%1$s  •  %2$s</string>
     <string name="download_error_unknown">Error tidak diketahui</string>
     <string name="download_error_playlist_unavailable">Tidak dapat mengambil playlist video. Mungkin sudah kedaluwarsa — coba deteksi ulang medianya.</string>
-    <string name="download_error_stream_encryption_unsupported">Streaming ini menggunakan enkripsi %1$s yang tidak dapat didekripsi oleh Clint.</string>
+    <string name="download_error_stream_encryption_unsupported">Streaming ini menggunakan enkripsi %1$s yang tidak dapat didekripsi oleh BrowserG.</string>
     <string name="download_error_stream_key_unavailable">Tidak dapat memperoleh kunci untuk mendekripsi streaming ini. Mungkin sudah kedaluwarsa — coba deteksi ulang medianya.</string>
     <string name="download_error_link_expired">Link download kedaluwarsa saat dijeda. Mulai ulang download untuk mendapatkan link baru.</string>
     <string name="download_error_mux_failed">Gagal menggabungkan video dan audio yang didownload menjadi satu file.</string>
@@ -893,7 +893,7 @@
     <string name="download_eta_seconds">%1$d dtk</string>
     <string name="download_eta_minutes">%1$d mnt %2$d dtk</string>
     <string name="download_eta_hours">%1$d j %2$d mnt</string>
-    <string name="download_notification_channel_name">Download Clint</string>
+    <string name="download_notification_channel_name">Download BrowserG</string>
     <string name="download_notification_channel_desc">Progres download file</string>
     <string name="download_event_notification_channel_name">Pemberitahuan Download</string>
     <string name="download_event_notification_channel_desc">Notifikasi untuk download yang selesai, gagal, dan sedang dicoba ulang</string>
@@ -921,7 +921,7 @@
     <string name="download_concurrent_segments_title">Segmen Bersamaan</string>
     <string name="download_concurrent_segments_desc">Jumlah maksimum segmen video/audio yang didownload secara bersamaan saat merekam streaming HLS atau DASH. Mesin download menyesuaikannya secara otomatis berdasarkan kecepatan, hingga batas ini.</string>
     <string name="download_setting_auto">Otomatis</string>
-    <string name="download_setting_auto_hint">Geser sampai ujung kanan untuk Otomatis, lalu Clint akan menyesuaikannya sendiri selama mendownload.</string>
+    <string name="download_setting_auto_hint">Geser sampai ujung kanan untuk Otomatis, lalu BrowserG akan menyesuaikannya sendiri selama mendownload.</string>
     <string name="downloads_setting_auto_value">Otomatis · %1$s</string>
     <string name="download_section_speed_limit">BATAS KECEPATAN</string>
     <string name="download_speed_limit_title">Batas Kecepatan</string>
@@ -944,7 +944,7 @@
     <string name="download_resumable_no">Bisa dilanjutkan: Tidak</string>
 
     <string name="setup_default_browser_title">Browser Default</string>
-    <string name="setup_default_browser_description">Jadikan Clint Gecko sebagai browser default agar link dari aplikasi lain otomatis terbuka di sini. Langkah ini sepenuhnya opsional, dan Anda bisa mengubahnya kapan saja di setelan perangkat.</string>
+    <string name="setup_default_browser_description">Jadikan BrowserG sebagai browser default agar link dari aplikasi lain otomatis terbuka di sini. Langkah ini sepenuhnya opsional, dan Anda bisa mengubahnya kapan saja di setelan perangkat.</string>
     <string name="setup_default_browser_set_button">Jadikan Browser Default</string>
 
     <string name="document_viewer_error">Tidak dapat memuat dokumen.\nPeriksa koneksi Anda, lalu coba lagi.</string>
@@ -1076,7 +1076,7 @@
     <string name="surface_intensity_amoled_no_tint_dark_desc">Permukaan hitam pekat, hanya tombol dan ikon yang berwarna aksen</string>
     <string name="surface_intensity_amoled_no_tint_light_desc">Permukaan putih bersih, hanya tombol dan ikon yang berwarna aksen</string>
     <string name="pref_misc_title">Lain-lain</string>
-    <string name="pref_misc_summary">Jadikan Clint browser default atau jalankan ulang wizard penyiapan</string>
+    <string name="pref_misc_summary">Jadikan BrowserG browser default atau jalankan ulang wizard penyiapan</string>
     <string name="pref_rerun_setup_title">Jalankan Ulang Wizard Penyiapan</string>
     <string name="pref_rerun_setup_summary">Mulai ulang proses penyiapan awal</string>
     <string name="rerun_setup_confirm_title">Jalankan ulang wizard penyiapan?</string>
@@ -1104,7 +1104,7 @@
     <string name="setup_terms_continue">Setuju &amp; Lanjutkan</string>
 
     <string name="setup_restore_title">Pulihkan dari Cadangan</string>
-    <string name="setup_restore_subtitle">Punya cadangan Clint Gecko? Pulihkan sekarang untuk mengembalikan setelan dan data Anda, atau lewati untuk menyiapkan sebagai baru.</string>
+    <string name="setup_restore_subtitle">Punya cadangan BrowserG? Pulihkan sekarang untuk mengembalikan setelan dan data Anda, atau lewati untuk menyiapkan sebagai baru.</string>
     <string name="setup_restore_card_desc">Pilih file .clintbackup dari perangkat Anda</string>
     <string name="setup_restore_button">Pulihkan Cadangan</string>
     <string name="setup_next">Lanjut</string>
@@ -1339,11 +1339,11 @@
     <string name="back_close_tab_opener">Tab yang dibuka dari link</string>
     <string name="back_close_tab_opener_desc">Menutup tab yang dibuka dari link dan membawa Anda kembali ke tab asalnya</string>
     <string name="back_close_tab_any">Tab apa pun</string>
-    <string name="back_close_tab_any_desc">Menutup tab saat ini dan beralih ke tab yang terakhir Anda gunakan. Tab yang disematkan tetap terbuka</string>
+    <string name="back_close_tab_any_desc">Menutup tab saat ini dan kembali ke tab yang membukanya atau tab yang terakhir digunakan dalam konteks penjelajahan yang sama. Jika keduanya tidak tersedia, halaman beranda dibuka. Tab yang disematkan tetap terbuka</string>
     <string name="back_close_tab_never">Tidak pernah</string>
     <string name="back_close_tab_never_desc">Kembali hanya membuka halaman sebelumnya dan tidak pernah menutup tab</string>
     <string name="exit_dialog_title">Keluar?</string>
-    <string name="exit_dialog_message">Yakin ingin keluar dari Clint?</string>
+    <string name="exit_dialog_message">Yakin ingin keluar dari BrowserG?</string>
     <string name="exit_dialog_confirm">Keluar</string>
 
     <string name="image_open_in_new_tab">Buka gambar di tab baru</string>
@@ -1443,7 +1443,7 @@
     <string name="history_delete_desc">Hapus dari histori</string>
     <string name="suggestion_url_desc">URL halaman</string>
     <string name="suggestion_section_search">Saran penelusuran</string>
-    <string name="suggestion_section_clint">Halaman Clint</string>
+    <string name="suggestion_section_clint">Halaman BrowserG</string>
     <string name="history_title">Histori</string>
     <string name="history_summary">Lihat dan kelola histori penjelajahan dan penelusuran</string>
     <string name="history_empty">Belum ada histori</string>
@@ -1568,7 +1568,7 @@
     <string name="site_info_site_settings_desc">Kelola izin untuk semua situs</string>
 
     <string name="battery_opt_rationale_title">Izinkan download di latar belakang</string>
-    <string name="battery_opt_rationale_message">Agar download tetap berjalan saat Anda beralih ke aplikasi lain, izinkan Clint mengabaikan pengoptimalan baterai. Tanpa izin ini, sistem bisa menjeda atau membatalkan download yang sedang berjalan saat aplikasi berada di latar belakang.</string>
+    <string name="battery_opt_rationale_message">Agar download tetap berjalan saat Anda beralih ke aplikasi lain, izinkan BrowserG mengabaikan pengoptimalan baterai. Tanpa izin ini, sistem bisa menjeda atau membatalkan download yang sedang berjalan saat aplikasi berada di latar belakang.</string>
     <string name="download_metered_warning_title">Jaringan berkuota terdeteksi</string>
     <string name="download_metered_warning_message">Opsi Hanya Jaringan Tanpa Kuota aktif, tetapi Anda terhubung ke jaringan berkuota. Tetap download file ini menggunakan jaringan berkuota?</string>
     <string name="action_download_anyway">Tetap download</string>
@@ -1579,7 +1579,7 @@
     <string name="download_conflict_update_link">Perbarui Link</string>
     <string name="download_already_active_title">Sedang didownload</string>
     <string name="download_already_active_message">\"%1$s\" sedang didownload. Download lagi sebagai file terpisah?</string>
-    <string name="download_foreground_notification_title">Download Clint</string>
+    <string name="download_foreground_notification_title">Download BrowserG</string>
     <string name="download_foreground_notification_text">Download sedang berjalan di latar belakang</string>
     <plurals name="download_notification_group_summary">
         <item quantity="other">%1$d download sedang berjalan</item>
@@ -1847,7 +1847,7 @@
     <string name="restore_confirm_message">Pemulihan akan menimpa data Anda saat ini untuk kategori yang dipilih. Tindakan ini tidak bisa diurungkan.</string>
 
     <string name="restore_result_success_title">Pemulihan Selesai</string>
-    <string name="restore_result_success_message">Data Anda telah dipulihkan. Clint perlu dimulai ulang agar perubahan diterapkan.</string>
+    <string name="restore_result_success_message">Data Anda telah dipulihkan. BrowserG perlu dimulai ulang agar perubahan diterapkan.</string>
     <string name="restore_result_partial_note">Tidak ditemukan di cadangan ini: %1$s</string>
     <string name="restore_result_error_title">Pemulihan Gagal</string>
     <string name="restore_result_error_message">Terjadi masalah saat memulihkan data Anda.</string>
@@ -2058,7 +2058,7 @@
     <string name="open_in_app_mode_open_desc">Buka link di aplikasinya tanpa bertanya</string>
     <string name="open_in_app_dont_ask_again">Jangan tanya lagi</string>
     <string name="homepage_title">Halaman Beranda</string>
-    <string name="homepage_clint">Beranda Clint</string>
+    <string name="homepage_clint">Beranda BrowserG</string>
     <string name="homepage_clint_desc">Halaman awal yang bersih berisi favorit dan pintasan Anda</string>
     <string name="homepage_search_engine">Beranda Mesin Pencari</string>
     <string name="homepage_search_engine_desc">Buka halaman beranda mesin pencari yang Anda pilih</string>
@@ -2082,13 +2082,13 @@
     <string name="homepage_image_full_brightness_title">Gambar Tanpa Peredupan</string>
     <string name="homepage_image_full_brightness_summary">Tampilkan foto Anda apa adanya, tanpa lapisan peredup</string>
     <string name="homepage_show_favorites_title">Tampilkan Favorit</string>
-    <string name="homepage_show_favorites_summary">Tampilkan situs dan folder yang Anda sematkan di beranda Clint</string>
+    <string name="homepage_show_favorites_summary">Tampilkan situs dan folder yang Anda sematkan di beranda BrowserG</string>
     <string name="homepage_show_quick_actions_title">Tampilkan Tindakan Cepat</string>
-    <string name="homepage_show_quick_actions_summary">Tampilkan tombol aksi cepat Anda di beranda Clint</string>
+    <string name="homepage_show_quick_actions_summary">Tampilkan tombol aksi cepat Anda di beranda BrowserG</string>
     <string name="homepage_show_recent_title">Tampilkan Baru Dikunjungi</string>
-    <string name="homepage_show_recent_summary">Tampilkan situs yang baru-baru ini Anda kunjungi di beranda Clint</string>
+    <string name="homepage_show_recent_summary">Tampilkan situs yang baru-baru ini Anda kunjungi di beranda BrowserG</string>
     <string name="homepage_center_content_title">Posisikan Konten di Tengah</string>
-    <string name="homepage_center_content_summary">Letakkan konten beranda Clint di tengah layar secara vertikal</string>
+    <string name="homepage_center_content_summary">Letakkan konten beranda BrowserG di tengah layar secara vertikal</string>
     <string name="homepage_image_error">Gambar tersebut tidak dapat digunakan. Silakan coba gambar lain.</string>
     <string name="homepage_section_header">Header</string>
     <string name="homepage_section_shortcuts">Pintasan dan Gaya</string>
@@ -2268,7 +2268,7 @@
     <string name="shared_compile_action_retry">Coba lagi</string>
     <string name="ext_title">Ekstensi</string>
     <string name="ext_settings_summary">Add-on, izin, dan pembaruan</string>
-    <string name="ext_hero_tagline">Jadikan Clint milik Anda dengan add-on dari komunitas Firefox.</string>
+    <string name="ext_hero_tagline">Jadikan BrowserG milik Anda dengan add-on dari komunitas Firefox.</string>
     <string name="ext_hero_summary">%1$d aktif · %2$d nonaktif</string>
     <string name="ext_get_addons">Jelajahi add-on</string>
     <string name="ext_install_file">Dari file</string>
@@ -2325,7 +2325,7 @@
     <string name="ext_sites_some">Membaca dan mengubah data di situs berikut</string>
     <string name="ext_sites_more">+%1$d lainnya</string>
     <string name="ext_remove_title">Hapus %1$s?</string>
-    <string name="ext_remove_message">Ekstensi beserta datanya akan dihapus dari Clint.</string>
+    <string name="ext_remove_message">Ekstensi beserta datanya akan dihapus dari BrowserG.</string>
     <string name="ext_remove_action">Hapus</string>
     <string name="ext_link_title">Instal dari link</string>
     <string name="ext_link_message">Tempel link langsung ke paket ekstensi. Hanya instal ekstensi dari sumber yang Anda percayai.</string>
@@ -2376,16 +2376,16 @@
     <string name="ext_toast_no_extensions">Tidak ada ekstensi untuk diperbarui</string>
     <string name="ext_err_network">Download gagal. Periksa koneksi Anda, lalu coba lagi.</string>
     <string name="ext_err_corrupt">File ekstensi rusak.</string>
-    <string name="ext_err_file">Clint tidak dapat membuka file ekstensi.</string>
+    <string name="ext_err_file">BrowserG tidak dapat membuka file ekstensi.</string>
     <string name="ext_err_unsigned">Ekstensi ini tidak ditandatangani oleh Mozilla, jadi tidak dapat diinstal.</string>
     <string name="ext_err_unsupported">Jenis ekstensi ini tidak didukung.</string>
     <string name="ext_err_blocked">Ekstensi ini diblokir karena diketahui berbahaya.</string>
-    <string name="ext_err_incompatible">Ekstensi ini tidak kompatibel dengan versi Clint ini.</string>
+    <string name="ext_err_incompatible">Ekstensi ini tidak kompatibel dengan versi BrowserG ini.</string>
     <string name="ext_err_insecure">Ekstensi hanya bisa diinstal dari link yang aman (https).</string>
     <string name="ext_err_generic">Tidak dapat menginstal ekstensi.</string>
     <string name="ext_unsigned_title">Instal ekstensi yang belum diverifikasi?</string>
     <string name="ext_unsigned_message">Ekstensi ini belum ditinjau atau ditandatangani oleh Mozilla. Ekstensi ini bisa melihat atau mengubah aktivitas Anda di situs web, jadi instal hanya jika Anda memercayai sumbernya.</string>
-    <string name="ext_unsigned_note">Ekstensi yang belum diverifikasi tidak diperbarui otomatis. Clint akan memuatnya ulang setiap kali dibuka.</string>
+    <string name="ext_unsigned_note">Ekstensi yang belum diverifikasi tidak diperbarui otomatis. BrowserG akan memuatnya ulang setiap kali dibuka.</string>
     <string name="ext_unsigned_install_anyway">Tetap instal</string>
     <string name="ext_unsigned_failed">Tidak dapat menginstal ekstensi yang belum diverifikasi ini.</string>
     <string name="ext_perm_unknown">Menggunakan fitur “%1$s”</string>
@@ -2409,13 +2409,13 @@
     <string name="ext_perm_nativeMessaging">Berkomunikasi dengan aplikasi lain di perangkat Anda</string>
     <string name="ext_perm_notifications">Menampilkan notifikasi</string>
     <string name="ext_perm_privacy">Mengubah setelan privasi</string>
-    <string name="ext_perm_proxy">Mengatur cara Clint terhubung ke internet</string>
+    <string name="ext_perm_proxy">Mengatur cara BrowserG terhubung ke internet</string>
     <string name="ext_perm_scripting">Menjalankan skrip di situs</string>
     <string name="ext_perm_search">Menggunakan mesin pencari</string>
     <string name="ext_perm_sessions">Melihat tab yang baru ditutup</string>
     <string name="ext_perm_storage">Menyimpan datanya sendiri</string>
     <string name="ext_perm_tabs">Melihat judul dan alamat tab Anda</string>
-    <string name="ext_perm_theme">Mengubah tampilan Clint</string>
+    <string name="ext_perm_theme">Mengubah tampilan BrowserG</string>
     <string name="ext_perm_topSites">Melihat situs yang paling sering Anda kunjungi</string>
     <string name="ext_perm_unlimitedStorage">Menyimpan data dalam jumlah besar</string>
     <string name="ext_perm_userScripts">Menjalankan skrip pengguna di situs</string>
@@ -2464,7 +2464,7 @@
     <string name="custom_themes_intro">Buat tema dengan memilih sendiri setiap warnanya. Setiap tema punya palet terang dan gelap, dan yang digunakan adalah palet yang sesuai dengan tema aplikasi Anda.</string>
     <string name="custom_theme_create">Buat tema</string>
     <string name="custom_theme_empty_title">Belum ada tema kustom</string>
-    <string name="custom_theme_empty_message">Buat tema pertama Anda dan atur tampilan Clint Browser persis seperti yang Anda suka.</string>
+    <string name="custom_theme_empty_message">Buat tema pertama Anda dan atur tampilan BrowserG persis seperti yang Anda suka.</string>
     <string name="custom_theme_active">Sedang digunakan</string>
     <string name="custom_theme_tap_to_apply">Ketuk untuk menggunakan tema ini</string>
     <string name="custom_theme_edit">Edit</string>
@@ -2803,7 +2803,7 @@
     <string name="mega_error_blocked">MEGA memblokir akses ke link ini</string>
     <string name="mega_error_quota">Batas transfer MEGA Anda sudah habis untuk saat ini. Coba lagi nanti.</string>
     <string name="mega_error_invalid_key">Kunci dekripsi di link ini salah atau tidak lengkap</string>
-    <string name="mega_error_unsupported">Clint belum bisa mendownload file MEGA ini</string>
+    <string name="mega_error_unsupported">BrowserG belum bisa mendownload file MEGA ini</string>
     <string name="mega_error_busy">MEGA sedang sibuk. Coba lagi sebentar lagi.</string>
     <string name="mega_error_generic">MEGA tidak dapat membuka link ini (error %d)</string>
     <string name="mega_error_network">Tidak dapat terhubung ke MEGA. Periksa koneksi Anda, lalu coba lagi.</string>
@@ -2876,7 +2876,7 @@
     <string name="video_player_site_fullscreen_summary">Buka video di pemutar Clint saat Anda mengetuk tombol layar penuh milik situs. Jika nonaktif, pemutar situs yang digunakan dan pemutar Clint hanya terbuka dari tombol video mengambang</string>
     <string name="video_player_floating_button_title">Tombol video mengambang</string>
     <string name="video_player_floating_button_summary">Tampilkan tombol di atas video untuk membukanya di pemutar Clint. Layar penuh dari situs tetap berfungsi saat opsi ini nonaktif</string>
-    <string name="custom_tab_open_in_clint">Buka di Clint</string>
+    <string name="custom_tab_open_in_clint">Buka di BrowserG</string>
     <string name="menu_find_in_page">Cari di halaman</string>
     <string name="find_hint">Cari di halaman</string>
     <string name="find_counter">%1$d/%2$d</string>

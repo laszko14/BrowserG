@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clint Gecko</string>
-    <string name="clint_downloader_label">Clint डाउनलोडर</string>
+    <string name="app_name">BrowserG</string>
+    <string name="clint_downloader_label">BrowserG Downloader</string>
     <string name="back">पीछे</string>
     <string name="forward">आगे</string>
     <string name="refresh">रीफ़्रेश करें</string>
@@ -108,7 +108,7 @@
     <string name="incognito_search_history_title">गुप्त मोड में सर्च हिस्ट्री दिखाएं</string>
     <string name="incognito_search_history_summary">गुप्त मोड में ब्राउज़ करते समय सेव की गई सर्च हिस्ट्री को सुझावों में शामिल करें</string>
     <string name="remember_browsing_mode_title">ब्राउज़िंग मोड याद रखें</string>
-    <string name="remember_browsing_mode_summary">Clint को उसी मोड में दोबारा खोलें जो आपने आखिरी बार इस्तेमाल किया था, चाहे गुप्त हो या सामान्य</string>
+    <string name="remember_browsing_mode_summary">BrowserG को उसी मोड में दोबारा खोलें जो आपने आखिरी बार इस्तेमाल किया था, चाहे गुप्त हो या सामान्य</string>
     <string name="incognito_notification_channel_name">गुप्त टैब</string>
     <string name="incognito_notification_channel_desc">गुप्त टैब खुले रहने पर दिखता है, ताकि आप एक टैप में सभी को बंद कर सकें</string>
     <string name="incognito_notification_title">गुप्त टैब खुले हैं</string>
@@ -225,7 +225,7 @@
     <string name="suggestions_api_custom_desc">अपना सुझाव API जोड़ें</string>
     <string name="suggestions_api_off">बंद</string>
     <string name="suggestions_api_off_desc">वेब से कोई सुझाव नहीं</string>
-    <string name="suggestions_google_warning_message">सर्च करते समय आप जो भी अक्षर टाइप करेंगे, वह Google को भेजा जाएगा और आपके खाते या IP पते से जोड़ा जाएगा. Clint इसे रोक नहीं सकता.\n\nबेहतर निजता के लिए DuckDuckGo ही इस्तेमाल करते रहें.</string>
+    <string name="suggestions_google_warning_message">सर्च करते समय आप जो भी अक्षर टाइप करेंगे, वह Google को भेजा जाएगा और आपके खाते या IP पते से जोड़ा जाएगा. BrowserG इसे रोक नहीं सकता.\n\nबेहतर निजता के लिए DuckDuckGo ही इस्तेमाल करते रहें.</string>
     <string name="custom_search_suggestions_api_dialog_title">कस्टम सर्च सुझाव API</string>
     <string name="custom_search_suggestions_api_name_hint">नाम</string>
     <string name="custom_search_suggestions_api_name_required">नाम डालना ज़रूरी है</string>
@@ -240,7 +240,7 @@
     <string name="js_warning_message">ऐप की कई सुविधाएं JavaScript पर निर्भर हैं, जैसे वेब सूचनाएं, डेस्कटॉप मोड और रीडर मोड. वेबसाइटें भी खराब हो सकती हैं या ठीक से नहीं दिख सकतीं.\n\nक्या आप वाकई इसे बंद करना चाहते हैं?</string>
     <string name="action_turn_off_anyway">फिर भी बंद करें</string>
     <string name="google_warning_title">निजता से जुड़ी सूचना</string>
-    <string name="google_warning_message">Google आपका सर्च डेटा इकट्ठा करेगा और उसे आपके खाते या IP पते से जोड़ेगा. Clint इसे रोक नहीं सकता.\n\nबेहतर निजता के लिए DuckDuckGo या Brave इस्तेमाल करके देखें.</string>
+    <string name="google_warning_message">Google आपका सर्च डेटा इकट्ठा करेगा और उसे आपके खाते या IP पते से जोड़ेगा. BrowserG इसे रोक नहीं सकता.\n\nबेहतर निजता के लिए DuckDuckGo या Brave इस्तेमाल करके देखें.</string>
     <string name="use_google_anyway">फिर भी Google इस्तेमाल करें</string>
     <string name="choose_another">कोई दूसरा चुनें</string>
     <string name="new_tab">नया टैब</string>
@@ -257,7 +257,7 @@
     <string name="about_section_license">लाइसेंस</string>
     <string name="about_section_repository">सोर्स कोड</string>
     <string name="about_created_by">बनाने वाले</string>
-    <string name="about_description">Clint Gecko एक ओपन-सोर्स ब्राउज़र है, जो Firefox पर आधारित है. इसमें ADM (Advanced Download Manager) और मीडिया कैप्चर पहले से मौजूद हैं. Clint Gecko का मकसद है आपका सबसे बेहतरीन ऑल-इन-वन ब्राउज़र बनना, जो इस्तेमाल में आसान हो और जिसे अपनी पसंद के हिसाब से पूरी तरह बदला जा सके. हर अपडेट के साथ Clint Gecko इस मकसद के और करीब पहुंच रहा है.\n\nJhaiian इकोसिस्टम में थीम के 500 तक कॉम्बिनेशन मिलते हैं, ताकि आप ब्राउज़िंग को अपनी पसंद के मुताबिक बना सकें.\n\nनिजता भी हमारी प्राथमिकता है. Clint Gecko को इस तरह सेट किया गया है कि वह GeckoView और Mozilla टेलीमेट्री से बाहर रहे, ताकि इन सेवाओं के ज़रिए कोई टेलीमेट्री डेटा Mozilla को न भेजा जाए. Clint खुद भी आपका निजी डेटा इकट्ठा नहीं करता, क्योंकि इसका कोई बैकएंड, एनालिटिक्स या डेटा इकट्ठा करने वाला सर्वर नहीं है. सब कुछ सीधे आपके डिवाइस पर काम करने के लिए बनाया गया है.</string>
+    <string name="about_description">BrowserG एक ओपन-सोर्स ब्राउज़र है, जो Firefox पर आधारित है. इसमें ADM (Advanced Download Manager) और मीडिया कैप्चर पहले से मौजूद हैं. BrowserG का मकसद है आपका सबसे बेहतरीन ऑल-इन-वन ब्राउज़र बनना, जो इस्तेमाल में आसान हो और जिसे अपनी पसंद के हिसाब से पूरी तरह बदला जा सके. हर अपडेट के साथ BrowserG इस मकसद के और करीब पहुंच रहा है.\n\nJhaiian इकोसिस्टम में थीम के 500 तक कॉम्बिनेशन मिलते हैं, ताकि आप ब्राउज़िंग को अपनी पसंद के मुताबिक बना सकें.\n\nनिजता भी हमारी प्राथमिकता है. BrowserG को इस तरह सेट किया गया है कि वह GeckoView और Mozilla टेलीमेट्री से बाहर रहे, ताकि इन सेवाओं के ज़रिए कोई टेलीमेट्री डेटा Mozilla को न भेजा जाए. BrowserG खुद भी आपका निजी डेटा इकट्ठा नहीं करता, क्योंकि इसका कोई बैकएंड, एनालिटिक्स या डेटा इकट्ठा करने वाला सर्वर नहीं है. सब कुछ सीधे आपके डिवाइस पर काम करने के लिए बनाया गया है.</string>
     <string name="about_version_info">वर्शन: %1$s (बिल्ड %2$d)\nडिवाइस आर्किटेक्चर: %3$s</string>
     <string name="about_license_text">इस प्रोजेक्ट का सोर्स कोड GNU General Public License v3.0 (GPLv3) के तहत लाइसेंस किया गया है.\n\n\"Clint\" और \"Clint Gecko\" नाम, लोगो, स्क्रीनशॉट और इनसे जुड़ी सभी ब्रैंडिंग सामग्री लेखक के ट्रेडमार्क या मालिकाना संपत्ति हैं और ये GPL के तहत लाइसेंस नहीं की गई हैं. इनका इस्तेमाल करने के लिए लेखक की साफ़ अनुमति ज़रूरी है.</string>
     <string name="about_license_link_label">GPL v3.0 लाइसेंस देखें ↗</string>
@@ -370,7 +370,7 @@
     <string name="download_manager_title">डाउनलोड मैनेजर</string>
     <string name="download_manager_summary">चुनें कि नए डाउनलोड कौनसा ऐप संभालेगा</string>
     <string name="download_manager_dialog_title">डाउनलोड मैनेजर चुनें</string>
-    <string name="download_manager_option_clint">Clint (डिफ़ॉल्ट)</string>
+    <string name="download_manager_option_clint">BrowserG (डिफ़ॉल्ट)</string>
     <string name="download_manager_option_1dm">1DM</string>
     <string name="download_manager_option_1dm_plus">1DM+</string>
     <string name="download_manager_option_1dm_lite">1DM Lite</string>
@@ -500,7 +500,7 @@
     <string name="download_appearance_notif_live_title">लाइव अपडेट</string>
     <string name="download_appearance_notif_live_summary">चल रहे डाउनलोड को स्टेटस बार, लॉक स्क्रीन या आइलैंड पर लाइव अपडेट के रूप में दिखाएं</string>
     <string name="download_appearance_notif_live_blocked_title">सिस्टम सेटिंग में अनुमति दें</string>
-    <string name="download_appearance_notif_live_blocked_summary">Android ने Clint के लाइव अपडेट रोक रखे हैं। सेटिंग खोलने के लिए टैप करें</string>
+    <string name="download_appearance_notif_live_blocked_summary">Android ने BrowserG के लाइव अपडेट रोक रखे हैं। सेटिंग खोलने के लिए टैप करें</string>
     <string name="download_dialog_ui_title">UI</string>
     <string name="download_dialog_ui_standard">सामान्य</string>
     <string name="download_dialog_ui_standard_desc">खुला-खुला लेआउट, जिसमें सेक्शन के शीर्षक और जानकारी दिखती है</string>
@@ -563,7 +563,7 @@
     <string name="crash_copy">क्रैश रिपोर्ट कॉपी करें</string>
     <string name="crash_delete">रिपोर्ट मिटाएं</string>
     <string name="crash_report_title">बग रिपोर्ट करें</string>
-    <string name="crash_report_instructions">GitHub पर बग की रिपोर्ट करके Clint को बेहतर बनाने में मदद करें. कोई भी डेटा अपने-आप नहीं भेजा जाता — आप खुद तय करते हैं कि क्या शेयर करना है.</string>
+    <string name="crash_report_instructions">GitHub पर बग की रिपोर्ट करके BrowserG को बेहतर बनाने में मदद करें. कोई भी डेटा अपने-आप नहीं भेजा जाता — आप खुद तय करते हैं कि क्या शेयर करना है.</string>
     <string name="crash_steps_title">रिपोर्ट कैसे करें</string>
     <string name="crash_step_reproduce">क्रैश या बग को फिर से होने दें</string>
     <string name="crash_step_expand">क्रैश एंट्री पर टैप करके उसे खोलें</string>
@@ -827,7 +827,7 @@
     <string name="download_storage_permission_message">डाउनलोड की गई फ़ाइलों को आपके Downloads फ़ोल्डर में सेव करने के लिए स्टोरेज का ऐक्सेस ज़रूरी है.</string>
     <string name="voice_search">बोलकर सर्च करें</string>
     <string name="voice_search_permission_title">माइक्रोफ़ोन का ऐक्सेस</string>
-    <string name="voice_search_permission_message">बोलकर सर्च करने के लिए Clint को माइक्रोफ़ोन का ऐक्सेस चाहिए.</string>
+    <string name="voice_search_permission_message">बोलकर सर्च करने के लिए BrowserG को माइक्रोफ़ोन का ऐक्सेस चाहिए.</string>
     <string name="voice_search_not_available">इस डिवाइस पर बोलकर सर्च करने की सुविधा उपलब्ध नहीं है</string>
 
     <string name="toast_downloading">%1$s डाउनलोड हो रहा है</string>
@@ -838,7 +838,7 @@
     <string name="install_apk_dialog_message">क्या आप \"%1$s\" इंस्टॉल करना चाहते हैं?\n\nसिर्फ़ भरोसेमंद सोर्स से मिले APK ही इंस्टॉल करें.</string>
     <string name="install_apk_dialog_confirm">इंस्टॉल करें</string>
     <string name="install_apk_permission_title">अनुमति ज़रूरी है</string>
-    <string name="install_apk_permission_message">APK फ़ाइलें इंस्टॉल करने के लिए Clint को अनजान ऐप इंस्टॉल करने की अनुमति चाहिए. इसे चालू करने के लिए आपको सेटिंग में ले जाया जाएगा.</string>
+    <string name="install_apk_permission_message">APK फ़ाइलें इंस्टॉल करने के लिए BrowserG को अनजान ऐप इंस्टॉल करने की अनुमति चाहिए. इसे चालू करने के लिए आपको सेटिंग में ले जाया जाएगा.</string>
 
     <string name="restart_required_title">रीस्टार्ट करना ज़रूरी है</string>
     <string name="restart_required_message">यह बदलाव लागू करने के लिए ऐप को रीस्टार्ट करना होगा.</string>
@@ -870,7 +870,7 @@
     <string name="download_info_with_time">%1$s  •  %2$s</string>
     <string name="download_error_unknown">अनजान गड़बड़ी</string>
     <string name="download_error_playlist_unavailable">वीडियो प्लेलिस्ट नहीं मिल सकी. हो सकता है इसकी समय-सीमा खत्म हो गई हो — मीडिया को फिर से पहचानने की कोशिश करें.</string>
-    <string name="download_error_stream_encryption_unsupported">यह स्ट्रीम %1$s एन्क्रिप्शन इस्तेमाल करती है, जिसे Clint डिक्रिप्ट नहीं कर सकता.</string>
+    <string name="download_error_stream_encryption_unsupported">यह स्ट्रीम %1$s एन्क्रिप्शन इस्तेमाल करती है, जिसे BrowserG डिक्रिप्ट नहीं कर सकता.</string>
     <string name="download_error_stream_key_unavailable">इस स्ट्रीम को डिक्रिप्ट करने के लिए ज़रूरी की नहीं मिल सकी. हो सकता है इसकी समय-सीमा खत्म हो गई हो — मीडिया को फिर से पहचानने की कोशिश करें.</string>
     <string name="download_error_link_expired">डाउनलोड रुके रहने के दौरान लिंक की समय-सीमा खत्म हो गई. नया लिंक पाने के लिए डाउनलोड फिर से शुरू करें.</string>
     <string name="download_error_mux_failed">डाउनलोड किए गए वीडियो और ऑडियो को एक फ़ाइल में नहीं जोड़ा जा सका.</string>
@@ -897,7 +897,7 @@
     <string name="download_eta_seconds">%1$d से.</string>
     <string name="download_eta_minutes">%1$d मि. %2$d से.</string>
     <string name="download_eta_hours">%1$d घं. %2$d मि.</string>
-    <string name="download_notification_channel_name">Clint डाउनलोड</string>
+    <string name="download_notification_channel_name">BrowserG डाउनलोड</string>
     <string name="download_notification_channel_desc">फ़ाइल डाउनलोड की प्रगति</string>
     <string name="download_event_notification_channel_name">डाउनलोड अलर्ट</string>
     <string name="download_event_notification_channel_desc">पूरे हुए, न हो सके और दोबारा कोशिश वाले डाउनलोड की सूचनाएं</string>
@@ -925,7 +925,7 @@
     <string name="download_concurrent_segments_title">एक साथ सेगमेंट</string>
     <string name="download_concurrent_segments_desc">HLS या DASH स्ट्रीम कैप्चर करते समय एक साथ ज़्यादा से ज़्यादा कितने वीडियो/ऑडियो सेगमेंट डाउनलोड हो सकते हैं. इंजन स्पीड के हिसाब से इसे इस सीमा तक अपने-आप घटाता-बढ़ाता है.</string>
     <string name="download_setting_auto">ऑटो</string>
-    <string name="download_setting_auto_hint">ऑटो के लिए स्लाइडर को पूरा दाईं ओर खिसकाएं. इससे Clint डाउनलोड करते समय इसे खुद ही ठीक करता रहेगा.</string>
+    <string name="download_setting_auto_hint">ऑटो के लिए स्लाइडर को पूरा दाईं ओर खिसकाएं. इससे BrowserG डाउनलोड करते समय इसे खुद ही ठीक करता रहेगा.</string>
     <string name="downloads_setting_auto_value">ऑटो · %1$s</string>
     <string name="download_section_speed_limit">स्पीड लिमिट</string>
     <string name="download_speed_limit_title">स्पीड लिमिट</string>
@@ -948,7 +948,7 @@
     <string name="download_resumable_no">फिर से शुरू: नहीं</string>
 
     <string name="setup_default_browser_title">डिफ़ॉल्ट ब्राउज़र</string>
-    <string name="setup_default_browser_description">Clint Gecko को अपना डिफ़ॉल्ट ब्राउज़र बनाएं, ताकि दूसरे ऐप के लिंक अपने-आप यहीं खुलें. यह पूरी तरह आपकी मर्ज़ी है, आप इसे कभी भी डिवाइस की सेटिंग में बदल सकते हैं.</string>
+    <string name="setup_default_browser_description">BrowserG को अपना डिफ़ॉल्ट ब्राउज़र बनाएं, ताकि दूसरे ऐप के लिंक अपने-आप यहीं खुलें. यह पूरी तरह आपकी मर्ज़ी है, आप इसे कभी भी डिवाइस की सेटिंग में बदल सकते हैं.</string>
     <string name="setup_default_browser_set_button">डिफ़ॉल्ट ब्राउज़र के तौर पर सेट करें</string>
 
     <string name="document_viewer_error">दस्तावेज़ लोड नहीं हो सका.\nअपना कनेक्शन जांचें और फिर से कोशिश करें.</string>
@@ -1080,7 +1080,7 @@
     <string name="surface_intensity_amoled_no_tint_dark_desc">पूरी तरह काला बैकग्राउंड, सिर्फ़ बटन और आइकॉन एक्सेंट रंग में</string>
     <string name="surface_intensity_amoled_no_tint_light_desc">पूरी तरह सफ़ेद बैकग्राउंड, सिर्फ़ बटन और आइकॉन एक्सेंट रंग में</string>
     <string name="pref_misc_title">अन्य</string>
-    <string name="pref_misc_summary">Clint को अपना डिफ़ॉल्ट ब्राउज़र बनाएं या सेटअप विज़र्ड फिर से चलाएं</string>
+    <string name="pref_misc_summary">BrowserG को अपना डिफ़ॉल्ट ब्राउज़र बनाएं या सेटअप विज़र्ड फिर से चलाएं</string>
     <string name="pref_rerun_setup_title">सेटअप विज़र्ड फिर से चलाएं</string>
     <string name="pref_rerun_setup_summary">शुरुआती सेटअप फिर से शुरू करें</string>
     <string name="rerun_setup_confirm_title">सेटअप विज़र्ड फिर से चलाना है?</string>
@@ -1108,7 +1108,7 @@
     <string name="setup_terms_continue">सहमत हूं और जारी रखें</string>
 
     <string name="setup_restore_title">बैकअप से वापस लाएं</string>
-    <string name="setup_restore_subtitle">क्या आपके पास Clint Gecko का बैकअप है? अपनी सेटिंग और डेटा वापस पाने के लिए इसे अभी रीस्टोर करें, या नए सिरे से सेट अप करने के लिए इसे छोड़ दें.</string>
+    <string name="setup_restore_subtitle">क्या आपके पास BrowserG का बैकअप है? अपनी सेटिंग और डेटा वापस पाने के लिए इसे अभी रीस्टोर करें, या नए सिरे से सेट अप करने के लिए इसे छोड़ दें.</string>
     <string name="setup_restore_card_desc">अपने डिवाइस से कोई .clintbackup फ़ाइल चुनें</string>
     <string name="setup_restore_button">बैकअप रीस्टोर करें</string>
     <string name="setup_next">आगे</string>
@@ -1348,11 +1348,11 @@
     <string name="back_close_tab_opener">लिंक से खुले टैब</string>
     <string name="back_close_tab_opener_desc">लिंक से खुले टैब को बंद करके आपको उस टैब पर वापस ले जाता है जिससे वह खुला था</string>
     <string name="back_close_tab_any">कोई भी टैब</string>
-    <string name="back_close_tab_any_desc">मौजूदा टैब बंद करके आपके पिछली बार इस्तेमाल किए गए टैब पर ले जाता है। पिन किए हुए टैब खुले रहते हैं</string>
+    <string name="back_close_tab_any_desc">मौजूदा टैब बंद करके उसे खोलने वाले टैब या उसी ब्राउज़िंग संदर्भ में आखिरी बार इस्तेमाल किए गए टैब पर लौटता है. दोनों उपलब्ध न होने पर होम पेज खोलता है. पिन किए हुए टैब खुले रहते हैं</string>
     <string name="back_close_tab_never">कभी नहीं</string>
     <string name="back_close_tab_never_desc">बैक सिर्फ़ पिछले पेज पर जाता है और कोई टैब बंद नहीं करता</string>
     <string name="exit_dialog_title">बाहर निकलना है?</string>
-    <string name="exit_dialog_message">क्या आप वाकई Clint से बाहर निकलना चाहते हैं?</string>
+    <string name="exit_dialog_message">क्या आप वाकई BrowserG से बाहर निकलना चाहते हैं?</string>
     <string name="exit_dialog_confirm">बाहर निकलें</string>
 
     <string name="image_open_in_new_tab">इमेज नए टैब में खोलें</string>
@@ -1452,7 +1452,7 @@
     <string name="history_delete_desc">हिस्ट्री से हटाएं</string>
     <string name="suggestion_url_desc">पेज का यूआरएल</string>
     <string name="suggestion_section_search">सर्च सुझाव</string>
-    <string name="suggestion_section_clint">Clint के पेज</string>
+    <string name="suggestion_section_clint">BrowserG के पेज</string>
     <string name="history_title">हिस्ट्री</string>
     <string name="history_summary">ब्राउज़िंग और सर्च हिस्ट्री देखें और मैनेज करें</string>
     <string name="history_empty">अभी तक कोई हिस्ट्री नहीं है</string>
@@ -1581,7 +1581,7 @@
     <string name="site_info_site_settings_desc">सभी वेबसाइटों की अनुमतियां मैनेज करें</string>
 
     <string name="battery_opt_rationale_title">बैकग्राउंड में डाउनलोड की अनुमति दें</string>
-    <string name="battery_opt_rationale_message">दूसरे ऐप पर जाने के बाद भी डाउनलोड चलते रहें, इसके लिए Clint को बैटरी ऑप्टिमाइज़ेशन से छूट दें. ऐसा न करने पर, ऐप के बैकग्राउंड में रहते समय सिस्टम चल रहे डाउनलोड को रोक या रद्द कर सकता है.</string>
+    <string name="battery_opt_rationale_message">दूसरे ऐप पर जाने के बाद भी डाउनलोड चलते रहें, इसके लिए BrowserG को बैटरी ऑप्टिमाइज़ेशन से छूट दें. ऐसा न करने पर, ऐप के बैकग्राउंड में रहते समय सिस्टम चल रहे डाउनलोड को रोक या रद्द कर सकता है.</string>
     <string name="download_metered_warning_title">मीटर्ड नेटवर्क मिला</string>
     <string name="download_metered_warning_message">\"सिर्फ़ अनमीटर्ड नेटवर्क पर\" चालू है, लेकिन आप मीटर्ड नेटवर्क से जुड़े हैं. क्या आप यह फ़ाइल मीटर्ड नेटवर्क पर डाउनलोड करना चाहते हैं?</string>
     <string name="action_download_anyway">फिर भी डाउनलोड करें</string>
@@ -1592,7 +1592,7 @@
     <string name="download_conflict_update_link">लिंक अपडेट करें</string>
     <string name="download_already_active_title">पहले से डाउनलोड हो रहा है</string>
     <string name="download_already_active_message">\"%1$s\" पहले से डाउनलोड हो रहा है. क्या इसे एक अलग फ़ाइल के तौर पर फिर से डाउनलोड करना है?</string>
-    <string name="download_foreground_notification_title">Clint डाउनलोड</string>
+    <string name="download_foreground_notification_title">BrowserG डाउनलोड</string>
     <string name="download_foreground_notification_text">डाउनलोड बैकग्राउंड में चल रहे हैं</string>
     <plurals name="download_notification_group_summary">
         <item quantity="one">%1$d डाउनलोड चल रहा है</item>
@@ -1870,7 +1870,7 @@
     <string name="restore_confirm_message">रीस्टोर करने पर चुनी गई कैटगरी का आपका मौजूदा डेटा बदल जाएगा. इसे पहले जैसा नहीं किया जा सकेगा.</string>
 
     <string name="restore_result_success_title">रीस्टोर पूरा हुआ</string>
-    <string name="restore_result_success_message">आपका डेटा रीस्टोर हो गया है. बदलाव लागू करने के लिए Clint को रीस्टार्ट करना होगा.</string>
+    <string name="restore_result_success_message">आपका डेटा रीस्टोर हो गया है. बदलाव लागू करने के लिए BrowserG को रीस्टार्ट करना होगा.</string>
     <string name="restore_result_partial_note">इस बैकअप में नहीं मिला: %1$s</string>
     <string name="restore_result_error_title">रीस्टोर नहीं हो सका</string>
     <string name="restore_result_error_message">आपका डेटा रीस्टोर करते समय कुछ गड़बड़ी हो गई.</string>
@@ -2081,7 +2081,7 @@
     <string name="open_in_app_mode_open_desc">बिना पूछे लिंक उनके ऐप में खोलें</string>
     <string name="open_in_app_dont_ask_again">मुझसे दोबारा न पूछें</string>
     <string name="homepage_title">होमपेज</string>
-    <string name="homepage_clint">Clint होमपेज</string>
+    <string name="homepage_clint">BrowserG होमपेज</string>
     <string name="homepage_clint_desc">आपके पसंदीदा और शॉर्टकट वाला साफ़-सुथरा शुरुआती पेज</string>
     <string name="homepage_search_engine">सर्च इंजन का होमपेज</string>
     <string name="homepage_search_engine_desc">आपके चुने गए सर्च इंजन का होमपेज खोलें</string>
@@ -2105,13 +2105,13 @@
     <string name="homepage_image_full_brightness_title">इमेज पूरी चमक में</string>
     <string name="homepage_image_full_brightness_summary">अपनी फ़ोटो बिना धुंधली परत के, जैसी है वैसी ही दिखाएँ</string>
     <string name="homepage_show_favorites_title">पसंदीदा दिखाएं</string>
-    <string name="homepage_show_favorites_summary">Clint होमपेज पर आपकी पिन की गई साइटें और फ़ोल्डर दिखाएं</string>
+    <string name="homepage_show_favorites_summary">BrowserG होमपेज पर आपकी पिन की गई साइटें और फ़ोल्डर दिखाएं</string>
     <string name="homepage_show_quick_actions_title">झटपट कार्रवाइयां दिखाएं</string>
-    <string name="homepage_show_quick_actions_summary">Clint होमपेज पर अपने क्विक एक्शन बटन दिखाएं</string>
+    <string name="homepage_show_quick_actions_summary">BrowserG होमपेज पर अपने क्विक एक्शन बटन दिखाएं</string>
     <string name="homepage_show_recent_title">हाल ही में देखी गई साइटें दिखाएं</string>
-    <string name="homepage_show_recent_summary">Clint होमपेज पर हाल ही में देखी गई साइटें दिखाएं</string>
+    <string name="homepage_show_recent_summary">BrowserG होमपेज पर हाल ही में देखी गई साइटें दिखाएं</string>
     <string name="homepage_center_content_title">कॉन्टेंट बीच में रखें</string>
-    <string name="homepage_center_content_summary">Clint होमपेज का कॉन्टेंट स्क्रीन पर ऊपर-नीचे से बीच में रखें</string>
+    <string name="homepage_center_content_summary">BrowserG होमपेज का कॉन्टेंट स्क्रीन पर ऊपर-नीचे से बीच में रखें</string>
     <string name="homepage_image_error">यह इमेज इस्तेमाल नहीं हो सकी. कृपया कोई दूसरी इमेज चुनें.</string>
     <string name="homepage_section_header">हेडर</string>
     <string name="homepage_section_shortcuts">शॉर्टकट और स्टाइल</string>
@@ -2291,7 +2291,7 @@
     <string name="shared_compile_action_retry">फिर से कोशिश करें</string>
     <string name="ext_title">एक्सटेंशन</string>
     <string name="ext_settings_summary">ऐड-ऑन, अनुमतियां और अपडेट</string>
-    <string name="ext_hero_tagline">Firefox कम्यूनिटी के ऐड-ऑन से Clint को अपने हिसाब से बनाएं.</string>
+    <string name="ext_hero_tagline">Firefox कम्यूनिटी के ऐड-ऑन से BrowserG को अपने हिसाब से बनाएं.</string>
     <string name="ext_hero_summary">%1$d चालू · %2$d बंद</string>
     <string name="ext_get_addons">ऐड-ऑन ब्राउज़ करें</string>
     <string name="ext_install_file">फ़ाइल से</string>
@@ -2348,7 +2348,7 @@
     <string name="ext_sites_some">इन वेबसाइटों का डेटा पढ़ना और बदलना</string>
     <string name="ext_sites_more">+%1$d और</string>
     <string name="ext_remove_title">%1$s हटाना है?</string>
-    <string name="ext_remove_message">एक्सटेंशन और उसका डेटा Clint से मिटा दिया जाएगा.</string>
+    <string name="ext_remove_message">एक्सटेंशन और उसका डेटा BrowserG से मिटा दिया जाएगा.</string>
     <string name="ext_remove_action">हटाएं</string>
     <string name="ext_link_title">लिंक से इंस्टॉल करें</string>
     <string name="ext_link_message">एक्सटेंशन पैकेज का सीधा लिंक चिपकाएं. सिर्फ़ भरोसेमंद सोर्स से ही एक्सटेंशन इंस्टॉल करें.</string>
@@ -2399,16 +2399,16 @@
     <string name="ext_toast_no_extensions">अपडेट करने के लिए कोई एक्सटेंशन नहीं है</string>
     <string name="ext_err_network">डाउनलोड नहीं हो सका. अपना कनेक्शन जांचें और फिर से कोशिश करें.</string>
     <string name="ext_err_corrupt">एक्सटेंशन फ़ाइल खराब है.</string>
-    <string name="ext_err_file">Clint एक्सटेंशन फ़ाइल नहीं खोल सका.</string>
+    <string name="ext_err_file">BrowserG एक्सटेंशन फ़ाइल नहीं खोल सका.</string>
     <string name="ext_err_unsigned">इस एक्सटेंशन पर Mozilla का हस्ताक्षर नहीं है, इसलिए इसे इंस्टॉल नहीं किया जा सकता.</string>
     <string name="ext_err_unsupported">इस तरह के एक्सटेंशन काम नहीं करते.</string>
     <string name="ext_err_blocked">यह एक्सटेंशन नुकसानदेह माना जाता है, इसलिए इसे ब्लॉक किया गया है.</string>
-    <string name="ext_err_incompatible">यह एक्सटेंशन Clint के इस वर्शन पर काम नहीं करता.</string>
+    <string name="ext_err_incompatible">यह एक्सटेंशन BrowserG के इस वर्शन पर काम नहीं करता.</string>
     <string name="ext_err_insecure">एक्सटेंशन सिर्फ़ सुरक्षित (https) लिंक से ही इंस्टॉल किए जा सकते हैं.</string>
     <string name="ext_err_generic">एक्सटेंशन इंस्टॉल नहीं हो सका.</string>
     <string name="ext_unsigned_title">बिना सत्यापन वाला एक्सटेंशन इंस्टॉल करें?</string>
     <string name="ext_unsigned_message">Mozilla ने इस एक्सटेंशन की जाँच नहीं की है और न ही इस पर हस्ताक्षर किए हैं. यह वेबसाइटों पर आपकी गतिविधि देख या बदल सकता है, इसलिए इसे तभी इंस्टॉल करें जब आपको इसके स्रोत पर भरोसा हो.</string>
-    <string name="ext_unsigned_note">बिना सत्यापन वाले एक्सटेंशन अपने-आप अपडेट नहीं होते. Clint हर बार शुरू होने पर इन्हें फिर से लोड करता है.</string>
+    <string name="ext_unsigned_note">बिना सत्यापन वाले एक्सटेंशन अपने-आप अपडेट नहीं होते. BrowserG हर बार शुरू होने पर इन्हें फिर से लोड करता है.</string>
     <string name="ext_unsigned_install_anyway">फिर भी इंस्टॉल करें</string>
     <string name="ext_unsigned_failed">यह बिना सत्यापन वाला एक्सटेंशन इंस्टॉल नहीं हो सका.</string>
     <string name="ext_perm_unknown">“%1$s” सुविधा इस्तेमाल करना</string>
@@ -2432,13 +2432,13 @@
     <string name="ext_perm_nativeMessaging">आपके डिवाइस के दूसरे ऐप से बात करना</string>
     <string name="ext_perm_notifications">सूचनाएं दिखाना</string>
     <string name="ext_perm_privacy">निजता सेटिंग बदलना</string>
-    <string name="ext_perm_proxy">Clint के इंटरनेट से कनेक्ट होने का तरीका कंट्रोल करना</string>
+    <string name="ext_perm_proxy">BrowserG के इंटरनेट से कनेक्ट होने का तरीका कंट्रोल करना</string>
     <string name="ext_perm_scripting">वेबसाइटों पर स्क्रिप्ट चलाना</string>
     <string name="ext_perm_search">सर्च इंजन इस्तेमाल करना</string>
     <string name="ext_perm_sessions">हाल ही में बंद किए गए टैब देखना</string>
     <string name="ext_perm_storage">अपना डेटा सेव करना</string>
     <string name="ext_perm_tabs">आपके टैब के शीर्षक और पते देखना</string>
-    <string name="ext_perm_theme">Clint का रंग-रूप बदलना</string>
+    <string name="ext_perm_theme">BrowserG का रंग-रूप बदलना</string>
     <string name="ext_perm_topSites">आपकी सबसे ज़्यादा देखी गई साइटें देखना</string>
     <string name="ext_perm_unlimitedStorage">बहुत ज़्यादा डेटा सेव करना</string>
     <string name="ext_perm_userScripts">वेबसाइटों पर यूज़र स्क्रिप्ट चलाना</string>
@@ -2487,7 +2487,7 @@
     <string name="custom_themes_intro">हर रंग खुद चुनकर अपनी थीम बनाएं. हर थीम में हल्की और गहरी, दो रंग योजनाएं होती हैं. आपकी ऐप थीम से मेल खाने वाली योजना इस्तेमाल होती है.</string>
     <string name="custom_theme_create">थीम बनाएं</string>
     <string name="custom_theme_empty_title">अभी तक कोई कस्टम थीम नहीं है</string>
-    <string name="custom_theme_empty_message">अपनी पहली थीम बनाएं और Clint Browser को ठीक वैसा बनाएं जैसा आप चाहते हैं.</string>
+    <string name="custom_theme_empty_message">अपनी पहली थीम बनाएं और BrowserG को ठीक वैसा बनाएं जैसा आप चाहते हैं.</string>
     <string name="custom_theme_active">इस्तेमाल में है</string>
     <string name="custom_theme_tap_to_apply">यह थीम इस्तेमाल करने के लिए टैप करें</string>
     <string name="custom_theme_edit">बदलाव करें</string>
@@ -2828,7 +2828,7 @@
     <string name="mega_error_blocked">MEGA ने इस लिंक का ऐक्सेस ब्लॉक कर दिया है</string>
     <string name="mega_error_quota">फ़िलहाल MEGA की ट्रांसफ़र सीमा पूरी हो गई है. बाद में फिर से कोशिश करें.</string>
     <string name="mega_error_invalid_key">इस लिंक में डिक्रिप्शन कुंजी गलत या अधूरी है</string>
-    <string name="mega_error_unsupported">Clint अभी यह MEGA फ़ाइल डाउनलोड नहीं कर सकता</string>
+    <string name="mega_error_unsupported">BrowserG अभी यह MEGA फ़ाइल डाउनलोड नहीं कर सकता</string>
     <string name="mega_error_busy">MEGA अभी व्यस्त है. थोड़ी देर बाद फिर से कोशिश करें.</string>
     <string name="mega_error_generic">MEGA यह लिंक नहीं खोल सका (गड़बड़ी %d)</string>
     <string name="mega_error_network">MEGA से कनेक्ट नहीं हो सका. अपना इंटरनेट कनेक्शन देखें और फिर से कोशिश करें.</string>
@@ -2904,7 +2904,7 @@
     <string name="video_player_site_fullscreen_summary">वेबसाइट का अपना फ़ुलस्क्रीन बटन दबाने पर वीडियो Clint के प्लेयर में खोलें। बंद होने पर वेबसाइट का प्लेयर चलेगा और Clint का प्लेयर सिर्फ़ फ़्लोटिंग वीडियो बटन से खुलेगा</string>
     <string name="video_player_floating_button_title">फ़्लोटिंग वीडियो बटन</string>
     <string name="video_player_floating_button_summary">वीडियो के ऊपर बटन दिखाता है ताकि उन्हें Clint के प्लेयर में खोला जा सके। इसे बंद करने पर भी वेबसाइट का फ़ुलस्क्रीन काम करता रहेगा</string>
-    <string name="custom_tab_open_in_clint">Clint में खोलें</string>
+    <string name="custom_tab_open_in_clint">BrowserG में खोलें</string>
     <string name="menu_find_in_page">पेज में खोजें</string>
     <string name="find_hint">पेज में खोजें</string>
     <string name="find_counter">%1$d/%2$d</string>

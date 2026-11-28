@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser.delegates
 import com.jhaiian.clint.browser.find.closeFindForTab
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.home.isClintHomeUrl
 
 import android.annotation.SuppressLint
 import com.jhaiian.clint.tabs.BrowserTab
@@ -18,6 +19,8 @@ import com.jhaiian.clint.browser.webview.ClintPopupWindow
 
 internal const val PREF_REMEMBER_BROWSING_MODE = "remember_browsing_mode"
 internal const val PREF_LAST_BROWSING_MODE_INCOGNITO = "last_browsing_mode_incognito"
+internal const val PREF_BACK_CLOSE_TAB = "back_close_tab"
+internal const val DEFAULT_BACK_CLOSE_TAB = "any"
 
 internal fun MainActivity.recordBrowsingMode() {
     val tab = tabManager.activeTab ?: return
@@ -559,47 +562,47 @@ internal fun MainActivity.cleanupRefreshLinkTabs() {
 }
 
 internal fun MainActivity.closePopupTabToOpener(tab: BrowserTab): Boolean {
+    if (tabManager.activeTab?.id != tab.id) return false
     val openerId = tab.openerTabId ?: return false
-    return closeTabAndSwitchTo(tab, openerId)
-}
-
-internal fun MainActivity.closeTabOnBack(tab: BrowserTab): Boolean =
-    when (prefs.getString("back_close_tab", "opener") ?: "opener") {
-        "never" -> false
-        "any" -> closePopupTabToOpener(tab) || closeTabToLastUsed(tab)
-        else -> closePopupTabToOpener(tab)
-    }
-
-private fun MainActivity.closeTabToLastUsed(tab: BrowserTab): Boolean {
-    if (tab.isPinned || tab.isRefreshLinkTab) return false
     val shortcutId = tabManager.effectiveShortcutId(tab)
-    val target = tabManager.tabs
-        .filter {
-            it.id != tab.id && !it.isRefreshLinkTab &&
-                it.isIncognito == tab.isIncognito &&
-                (tab.isIncognito || it.profileId == tab.profileId) &&
-                tabManager.effectiveShortcutId(it) == shortcutId
-        }
-        .maxByOrNull { it.lastActiveAt } ?: return false
-    return closeTabAndSwitchTo(tab, target.id)
-}
-
-private fun MainActivity.closeTabAndSwitchTo(tab: BrowserTab, targetId: String): Boolean {
-    if (tabManager.tabs.none { it.id == targetId }) return false
-    val closingIndex = tabManager.tabs.indexOfFirst { it.id == tab.id }
-    if (closingIndex !in tabManager.tabs.indices) return false
-
-    removeDesktopScript(tab)
-    uiState.megaOffers.remove(tab.id)
-    com.jhaiian.clint.mediacapture.MediaCaptureStore.removeTab(tab.id)
-    if (!tab.isIncognito) com.jhaiian.clint.ui.FaviconCache.evict(this, tab.url)
-    TabThumbnailCache.evict(this, tab.id)
-    tabManager.closeTab(closingIndex)
-    resetProgressBar()
-
-    val restoredIndex = tabManager.tabs.indexOfFirst { it.id == targetId }
-    if (restoredIndex !in tabManager.tabs.indices) return false
-    tabManager.switchTo(restoredIndex)
-    attachActiveWebView()
+    val opener = tabManager.tabs.firstOrNull { it.id == openerId } ?: return false
+    if (!canReturnToTabOnBack(tab, opener, shortcutId)) return false
+    // Any inherited shortcut chain through this tab starts with a child without its own shortcut ID.
+    if (shortcutId != null && tabManager.tabs.any { it.openerTabId == tab.id && it.shortcutId == null }) {
+        return false
+    }
+    onTabClosed(tabManager.activeIndex, nextTabId = opener.id)
     return true
 }
+
+internal fun MainActivity.closeTabOnBack(tab: BrowserTab): Boolean {
+    if (tabManager.activeTab?.id != tab.id || tab.isPinned || tab.isRefreshLinkTab) return false
+    val mode = prefs.getString(PREF_BACK_CLOSE_TAB, DEFAULT_BACK_CLOSE_TAB) ?: DEFAULT_BACK_CLOSE_TAB
+    if (mode == "never") return false
+    if (closePopupTabToOpener(tab)) return true
+    if (mode != "any" || tabManager.effectiveShortcutId(tab) != null) return false
+
+    val lastUsed = tabManager.tabs
+        .filter { canReturnToTabOnBack(tab, it, shortcutId = null) }
+        .maxByOrNull { it.lastActiveAt }
+    if (lastUsed != null) {
+        onTabClosed(tabManager.activeIndex, nextTabId = lastUsed.id)
+        return true
+    }
+
+    val url = tab.pendingUrl?.takeIf { it.isNotEmpty() && it != "about:blank" }
+        ?: tab.webView.url?.takeIf { it.isNotEmpty() && it != "about:blank" }
+        ?: tab.url
+    if (isClintHomeUrl(url) || !isWebAddress(url)) return false
+    val homeUrl = formatUrl(getHomepageUrl(tab.isIncognito))
+    if (url.substringBefore('#').trimEnd('/') == homeUrl.substringBefore('#').trimEnd('/')) return false
+    if (!tab.isIncognito && WebProfiles.resolve(this, tab.profileId) != tab.profileId) return false
+
+    onTabClosed(tabManager.activeIndex, sameContextHomeUrl = homeUrl)
+    return true
+}
+
+private fun MainActivity.canReturnToTabOnBack(tab: BrowserTab, target: BrowserTab, shortcutId: String?): Boolean =
+    target.id != tab.id && !tab.isRefreshLinkTab && !target.isRefreshLinkTab &&
+        target.isIncognito == tab.isIncognito && target.profileId == tab.profileId &&
+        tabManager.effectiveShortcutId(target) == shortcutId

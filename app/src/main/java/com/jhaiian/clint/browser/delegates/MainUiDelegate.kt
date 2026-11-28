@@ -61,7 +61,7 @@ private fun MainActivity.clintPageSuggestions(query: String): List<SuggestionIte
 private fun suggestionHost(url: String): String =
     runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
 
-private fun isWebAddress(text: String): Boolean = text.startsWith("http://") || text.startsWith("https://")
+internal fun isWebAddress(text: String): Boolean = text.startsWith("http://") || text.startsWith("https://")
 
 private fun cleanHistory(history: List<HistoryItem>, query: String, limit: Int): List<HistoryItem> {
     val typed = query.trim()

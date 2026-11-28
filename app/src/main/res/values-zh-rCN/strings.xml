@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clint Gecko</string>
-    <string name="clint_downloader_label">Clint 下载器</string>
+    <string name="app_name">BrowserG</string>
+    <string name="clint_downloader_label">BrowserG Downloader</string>
     <string name="back">返回</string>
     <string name="forward">前进</string>
     <string name="refresh">刷新</string>
@@ -221,7 +221,7 @@
     <string name="suggestions_api_custom_desc">添加自定义建议 API</string>
     <string name="suggestions_api_off">关闭</string>
     <string name="suggestions_api_off_desc">不显示来自网络的联想建议</string>
-    <string name="suggestions_google_warning_message">在搜索时，Google 会获取您键入的每一个字符，并可能将其与您的帐号或 IP 地址关联。Clint对此无法阻止。\n\n为保护隐私，建议继续使用 DuckDuckGo。</string>
+    <string name="suggestions_google_warning_message">在搜索时，Google 会获取您键入的每一个字符，并可能将其与您的帐号或 IP 地址关联。BrowserG对此无法阻止。\n\n为保护隐私，建议继续使用 DuckDuckGo。</string>
     <string name="custom_search_suggestions_api_dialog_title">自定义搜索联想建议 API</string>
     <string name="custom_search_suggestions_api_name_hint">名称</string>
     <string name="custom_search_suggestions_api_name_required">名称不能为空</string>
@@ -236,7 +236,7 @@
     <string name="js_warning_message">包括网页通知、电脑版模式和阅读模式在内的诸多浏览器功能均依赖 JavaScript。关闭后部分网站也可能出现异常或排版错乱。\n\n确定要将其关闭吗？</string>
     <string name="action_turn_off_anyway">仍然关闭</string>
     <string name="google_warning_title">隐私提示</string>
-    <string name="google_warning_message">Google 将会收集您的搜索数据，并将其关联至您的账户或 IP 地址。Clint无法阻止此类行为。\n\n若注重个人隐私，建议改用 DuckDuckGo 或 Brave。</string>
+    <string name="google_warning_message">Google 将会收集您的搜索数据，并将其关联至您的账户或 IP 地址。BrowserG无法阻止此类行为。\n\n若注重个人隐私，建议改用 DuckDuckGo 或 Brave。</string>
     <string name="use_google_anyway">仍然使用 Google</string>
     <string name="choose_another">选择其他引擎</string>
     <string name="new_tab">新建标签页</string>
@@ -253,7 +253,7 @@
     <string name="about_section_license">许可证</string>
     <string name="about_section_repository">源代码</string>
     <string name="about_created_by">作者</string>
-    <string name="about_description">Clint Gecko 是一款基于 Firefox 内核的开源浏览器，内置 ADM（高级下载管理器）与媒体嗅探抓取功能。Clint Gecko 的目标是成为您的全能浏览器，同时保持流畅好用、高度可定制，并且每次更新都在向这个目标靠近。\n\nJhaiian 生态提供多达 500 种主题搭配，让您按自己的喜好打造专属的浏览体验。\n\n我们同样重视隐私。Clint Gecko 已配置为退出 GeckoView 和 Mozilla 的遥测，不会通过这些服务向 Mozilla 发送遥测数据。Clint 本身不会收集您的个人数据，因为它没有后端、统计分析或数据收集服务器，一切都直接在您的设备上运行。</string>
+    <string name="about_description">BrowserG 是一款基于 Firefox 内核的开源浏览器，内置 ADM（高级下载管理器）与媒体嗅探抓取功能。BrowserG 的目标是成为您的全能浏览器，同时保持流畅好用、高度可定制，并且每次更新都在向这个目标靠近。\n\nJhaiian 生态提供多达 500 种主题搭配，让您按自己的喜好打造专属的浏览体验。\n\n我们同样重视隐私。BrowserG 已配置为退出 GeckoView 和 Mozilla 的遥测，不会通过这些服务向 Mozilla 发送遥测数据。BrowserG 本身不会收集您的个人数据，因为它没有后端、统计分析或数据收集服务器，一切都直接在您的设备上运行。</string>
     <string name="about_version_info">版本：%1$s（内部版本 %2$d）\n设备架构：%3$s</string>
     <string name="about_license_text">本项目源代码采用 GNU 通用公共许可证第 3 版（GPLv3）授权。\n\n“Clint”与“Clint Gecko”名称、图标徽标、屏幕截图及所有相关品牌资产均为作者专属所有的专有资产，不属于 GPL 授权范畴。使用上述资产须获得作者的明示许可。</string>
     <string name="about_license_link_label">查看 GPL v3.0 开源协议 \u2197</string>
@@ -366,7 +366,7 @@
     <string name="download_manager_title">下载管理器</string>
     <string name="download_manager_summary">多线程分块加速、断点续传、计划下载与下载限速</string>
     <string name="download_manager_dialog_title">选择下载管理器</string>
-    <string name="download_manager_option_clint">Clint（默认）</string>
+    <string name="download_manager_option_clint">BrowserG（默认）</string>
     <string name="download_manager_option_1dm">1DM</string>
     <string name="download_manager_option_1dm_plus">1DM+</string>
     <string name="download_manager_option_1dm_lite">1DM Lite</string>
@@ -496,7 +496,7 @@
     <string name="download_appearance_notif_live_title">实时更新</string>
     <string name="download_appearance_notif_live_summary">在状态栏、锁屏或灵动岛中以实时更新的形式显示进行中的下载</string>
     <string name="download_appearance_notif_live_blocked_title">请在系统设置中允许</string>
-    <string name="download_appearance_notif_live_blocked_summary">Android 已阻止 Clint 的实时更新。点按即可打开设置</string>
+    <string name="download_appearance_notif_live_blocked_summary">Android 已阻止 BrowserG 的实时更新。点按即可打开设置</string>
     <string name="download_dialog_ui_title">界面样式</string>
     <string name="download_dialog_ui_standard">标准</string>
     <string name="download_dialog_ui_standard_desc">宽松布局，包含分组标题与详细说明</string>
@@ -559,7 +559,7 @@
     <string name="crash_copy">复制崩溃报告</string>
     <string name="crash_delete">删除</string>
     <string name="crash_report_title">提交反馈报告</string>
-    <string name="crash_report_instructions">在 GitHub 上反馈问题，协助改进 Clint。不会自动发送任何数据——由您自主选择分享内容。</string>
+    <string name="crash_report_instructions">在 GitHub 上反馈问题，协助改进 BrowserG。不会自动发送任何数据——由您自主选择分享内容。</string>
     <string name="crash_steps_title">如何提交报告</string>
     <string name="crash_step_reproduce">复现崩溃或故障问题</string>
     <string name="crash_step_expand">点击展开崩溃日志条目</string>
@@ -821,7 +821,7 @@
     <string name="download_storage_permission_message">需要存储空间权限，以便将下载的文件保存到“下载”文件夹。</string>
     <string name="voice_search">语音搜索</string>
     <string name="voice_search_permission_title">麦克风权限</string>
-    <string name="voice_search_permission_message">Clint需要麦克风权限才能使用语音搜索。</string>
+    <string name="voice_search_permission_message">BrowserG需要麦克风权限才能使用语音搜索。</string>
     <string name="voice_search_not_available">当前设备不支持语音搜索</string>
     <string name="toast_downloading">正在下载 %1$s</string>
     <string name="download_added_paused">已将 %1$s 添加到下载列表（已暂停）</string>
@@ -830,7 +830,7 @@
     <string name="install_apk_dialog_message">是否安装 "%1$s"？\n\n请务必只从您信任的来源安装应用。</string>
     <string name="install_apk_dialog_confirm">安装</string>
     <string name="install_apk_permission_title">需要权限</string>
-    <string name="install_apk_permission_message">安装 APK 文件需要为 Clint授予“安装未知应用”权限。即将前往设置开启。</string>
+    <string name="install_apk_permission_message">安装 APK 文件需要为 BrowserG授予“安装未知应用”权限。即将前往设置开启。</string>
     <string name="restart_required_title">需要重启应用</string>
     <string name="restart_required_message">需要重启应用以使更改生效。</string>
     <string name="restart_required_confirm">立即重启</string>
@@ -858,7 +858,7 @@
     <string name="download_info_with_time">%1$s  \u2022  %2$s</string>
     <string name="download_error_unknown">未知错误</string>
     <string name="download_error_playlist_unavailable">无法获取视频播放列表。链接可能已失效，请尝试重新嗅探抓取媒体。</string>
-    <string name="download_error_stream_encryption_unsupported">此流媒体采用了 %1$s 加密，Clint 无法解密。</string>
+    <string name="download_error_stream_encryption_unsupported">此流媒体采用了 %1$s 加密，BrowserG 无法解密。</string>
     <string name="download_error_stream_key_unavailable">无法获取解密该流媒体所需的密钥。密钥可能已失效，请尝试重新嗅探抓取媒体。</string>
     <string name="download_error_link_expired">下载链接在暂停期间已失效。请重新开始下载以获取新链接。</string>
     <string name="download_error_mux_failed">合并已下载的音视频文件失败。</string>
@@ -885,7 +885,7 @@
     <string name="download_eta_seconds">%1$d 秒</string>
     <string name="download_eta_minutes">%1$d 分 %2$d 秒</string>
     <string name="download_eta_hours">%1$d 小时 %2$d 分</string>
-    <string name="download_notification_channel_name">Clint 下载</string>
+    <string name="download_notification_channel_name">BrowserG 下载</string>
     <string name="download_notification_channel_desc">文件下载进度</string>
     <string name="download_event_notification_channel_name">下载提醒</string>
     <string name="download_event_notification_channel_desc">下载完成、失败及重试通知</string>
@@ -913,7 +913,7 @@
     <string name="download_concurrent_segments_title">并发分片数</string>
     <string name="download_concurrent_segments_desc">在抓取 HLS 或 DASH 流媒体时同时下载的音视频分片最大数量。引擎会根据下载速度在此上限内自动调整。</string>
     <string name="download_setting_auto">自动</string>
-    <string name="download_setting_auto_hint">向右滑至最底端可设为“自动”，Clint 将在下载过程中根据情况自行调整。</string>
+    <string name="download_setting_auto_hint">向右滑至最底端可设为“自动”，BrowserG 将在下载过程中根据情况自行调整。</string>
     <string name="downloads_setting_auto_value">自动 · %1$s</string>
     <string name="download_section_speed_limit">速度限制</string>
     <string name="download_speed_limit_title">下载速度限制</string>
@@ -935,7 +935,7 @@
     <string name="download_resumable_yes">支持断点续传：是</string>
     <string name="download_resumable_no">断点续传：不支持</string>
     <string name="setup_default_browser_title">默认浏览器</string>
-    <string name="setup_default_browser_description">将 Clint 设为默认浏览器，其他应用中的网页链接将自动在此打开。此设置完全自愿，您随时可在系统设置中修改。</string>
+    <string name="setup_default_browser_description">将 BrowserG 设为默认浏览器，其他应用中的网页链接将自动在此打开。此设置完全自愿，您随时可在系统设置中修改。</string>
     <string name="setup_default_browser_set_button">设为默认浏览器</string>
     <string name="document_viewer_error">无法加载文档。\n请检查网络连接后重试。</string>
     <string name="document_viewer_privacy_policy_title">隐私政策</string>
@@ -1091,7 +1091,7 @@
     <string name="setup_terms_agree">我已阅读并同意《隐私政策》与《服务条款》</string>
     <string name="setup_terms_continue">同意并继续</string>
     <string name="setup_restore_title">从备份中恢复</string>
-    <string name="setup_restore_subtitle">拥有 Clint Gecko的备份文件？立即恢复以还原您的设置与数据，或作为全新应用开始设置。</string>
+    <string name="setup_restore_subtitle">拥有 BrowserG的备份文件？立即恢复以还原您的设置与数据，或作为全新应用开始设置。</string>
     <string name="setup_restore_card_desc">从您的设备中选择 .clintbackup 备份文件</string>
     <string name="setup_restore_button">从备份恢复</string>
     <string name="setup_next">下一步</string>
@@ -1322,11 +1322,11 @@
     <string name="back_close_tab_opener">从链接打开的标签页</string>
     <string name="back_close_tab_opener_desc">关闭从链接打开的标签页，并回到打开它的那个标签页</string>
     <string name="back_close_tab_any">任意标签页</string>
-    <string name="back_close_tab_any_desc">关闭当前标签页，并切换到你上次使用的标签页。已固定的标签页不会被关闭</string>
+    <string name="back_close_tab_any_desc">关闭当前标签页，返回打开它的标签页或同一浏览环境中最近使用的标签页。两者都不可用时，将打开主页。已固定的标签页保持打开</string>
     <string name="back_close_tab_never">从不</string>
     <string name="back_close_tab_never_desc">返回键只回到上一页，不会关闭任何标签页</string>
     <string name="exit_dialog_title">退出浏览器？</string>
-    <string name="exit_dialog_message">确定要退出 Clint吗？</string>
+    <string name="exit_dialog_message">确定要退出 BrowserG吗？</string>
     <string name="exit_dialog_confirm">退出</string>
     <string name="image_open_in_new_tab">在新标签页中打开图片</string>
     <string name="image_open_incognito">在无痕标签页中打开图片</string>
@@ -1421,7 +1421,7 @@
     <string name="history_delete_desc">从历史记录中移除</string>
     <string name="suggestion_url_desc">网页地址</string>
     <string name="suggestion_section_search">搜索建议</string>
-    <string name="suggestion_section_clint">Clint 页面</string>
+    <string name="suggestion_section_clint">BrowserG 页面</string>
     <string name="history_title">历史记录</string>
     <string name="history_summary">查看和管理网页浏览与搜索记录</string>
     <string name="history_empty">暂无历史记录</string>
@@ -1542,7 +1542,7 @@
     <string name="site_info_cookies_desc">查看、导出、导入或删除该网站的 Cookie</string>
     <string name="site_info_site_settings_desc">管理所有网站的权限</string>
     <string name="battery_opt_rationale_title">允许后台下载</string>
-    <string name="battery_opt_rationale_message">为确保在切换到其他应用时下载任务仍能继续进行，请允许 Clint忽略电池优化。若不开启，当应用转入后台时，系统可能会暂停或中断下载。</string>
+    <string name="battery_opt_rationale_message">为确保在切换到其他应用时下载任务仍能继续进行，请允许 BrowserG忽略电池优化。若不开启，当应用转入后台时，系统可能会暂停或中断下载。</string>
     <string name="download_metered_warning_title">检测到按流量计费网络</string>
     <string name="download_metered_warning_message">已开启“仅限非计费网络”，但您当前连接的是按流量计费网络。是否仍使用该网络下载此文件？</string>
     <string name="action_download_anyway">仍要下载</string>
@@ -1553,7 +1553,7 @@
     <string name="download_conflict_update_link">更新下载链接</string>
     <string name="download_already_active_title">正在下载中</string>
     <string name="download_already_active_message">“%1$s”已在下载队列中。是否作为独立文件重新下载？</string>
-    <string name="download_foreground_notification_title">Clint 下载</string>
+    <string name="download_foreground_notification_title">BrowserG 下载</string>
     <string name="download_foreground_notification_text">正在后台下载文件</string>
     <plurals name="download_notification_group_summary">
         <item quantity="other">%1$d 个下载正在进行</item>
@@ -1791,7 +1791,7 @@
     <string name="restore_confirm_title">恢复数据？</string>
     <string name="restore_confirm_message">恢复操作将覆盖所选分类的当前数据，此操作无法撤销。</string>
     <string name="restore_result_success_title">恢复完成</string>
-    <string name="restore_result_success_message">您的数据已恢复。Clint需要重新启动以应用更改。</string>
+    <string name="restore_result_success_message">您的数据已恢复。BrowserG需要重新启动以应用更改。</string>
     <string name="restore_result_partial_note">此备份中未包含：%1$s</string>
     <string name="restore_result_error_title">恢复失败</string>
     <string name="restore_result_error_message">恢复数据时出现错误。</string>
@@ -1995,7 +1995,7 @@
     <string name="open_in_app_mode_open_desc">不经询问直接在对应应用中打开链接</string>
     <string name="open_in_app_dont_ask_again">不再询问</string>
     <string name="homepage_title">主页</string>
-    <string name="homepage_clint">Clint 主页</string>
+    <string name="homepage_clint">BrowserG 主页</string>
     <string name="homepage_clint_desc">集成了书签与桌面快捷方式的纯净起始页</string>
     <string name="homepage_search_engine">搜索引擎主页</string>
     <string name="homepage_search_engine_desc">打开所选搜索引擎的主页</string>
@@ -2019,13 +2019,13 @@
     <string name="homepage_image_full_brightness_title">全亮度背景图</string>
     <string name="homepage_image_full_brightness_summary">按原样显示图片，不叠加暗化遮罩</string>
     <string name="homepage_show_favorites_title">显示常用网站</string>
-    <string name="homepage_show_favorites_summary">在 Clint主页上显示固定的网站和文件夹</string>
+    <string name="homepage_show_favorites_summary">在 BrowserG主页上显示固定的网站和文件夹</string>
     <string name="homepage_show_quick_actions_title">显示快捷操作</string>
-    <string name="homepage_show_quick_actions_summary">在 Clint主页上显示书签、历史记录、下载和无痕模式按钮</string>
+    <string name="homepage_show_quick_actions_summary">在 BrowserG主页上显示书签、历史记录、下载和无痕模式按钮</string>
     <string name="homepage_show_recent_title">显示最近访问</string>
-    <string name="homepage_show_recent_summary">在 Clint主页上显示最近访问的网站</string>
+    <string name="homepage_show_recent_summary">在 BrowserG主页上显示最近访问的网站</string>
     <string name="homepage_center_content_title">主页内容垂直居中</string>
-    <string name="homepage_center_content_summary">使 Clint主页内容在屏幕上垂直居中显示</string>
+    <string name="homepage_center_content_summary">使 BrowserG主页内容在屏幕上垂直居中显示</string>
     <string name="homepage_image_error">无法使用该图片，请重试其他图片。</string>
     <string name="homepage_section_header">页眉</string>
     <string name="homepage_section_shortcuts">快捷方式与样式</string>
@@ -2205,7 +2205,7 @@
     <string name="shared_compile_action_retry">重试</string>
     <string name="ext_title">扩展</string>
     <string name="ext_settings_summary">附加组件、权限和更新</string>
-    <string name="ext_hero_tagline">借助 Firefox 社区的附加组件，把 Clint 变成您的专属浏览器。</string>
+    <string name="ext_hero_tagline">借助 Firefox 社区的附加组件，把 BrowserG 变成您的专属浏览器。</string>
     <string name="ext_hero_summary">%1$d 个已开启 · %2$d 个已关闭</string>
     <string name="ext_get_addons">浏览附加组件</string>
     <string name="ext_install_file">从文件安装</string>
@@ -2262,7 +2262,7 @@
     <string name="ext_sites_some">读取和更改以下网站上的数据</string>
     <string name="ext_sites_more">另有 %1$d 项</string>
     <string name="ext_remove_title">移除“%1$s”？</string>
-    <string name="ext_remove_message">该扩展及其数据将从 Clint 中删除。</string>
+    <string name="ext_remove_message">该扩展及其数据将从 BrowserG 中删除。</string>
     <string name="ext_remove_action">移除</string>
     <string name="ext_link_title">从链接安装</string>
     <string name="ext_link_message">粘贴扩展安装包的直接链接。请只安装来自可信来源的扩展。</string>
@@ -2313,16 +2313,16 @@
     <string name="ext_toast_no_extensions">没有需要更新的扩展</string>
     <string name="ext_err_network">下载失败。请检查网络连接后重试。</string>
     <string name="ext_err_corrupt">扩展文件已损坏。</string>
-    <string name="ext_err_file">Clint 无法打开该扩展文件。</string>
+    <string name="ext_err_file">BrowserG 无法打开该扩展文件。</string>
     <string name="ext_err_unsigned">此扩展未经 Mozilla 签名，无法安装。</string>
     <string name="ext_err_unsupported">不支持这种类型的扩展。</string>
     <string name="ext_err_blocked">此扩展已知有害，因此已被拦截。</string>
-    <string name="ext_err_incompatible">此扩展与当前版本的 Clint 不兼容。</string>
+    <string name="ext_err_incompatible">此扩展与当前版本的 BrowserG 不兼容。</string>
     <string name="ext_err_insecure">只能通过安全（https）链接安装扩展。</string>
     <string name="ext_err_generic">无法安装该扩展。</string>
     <string name="ext_unsigned_title">安装未经验证的扩展？</string>
     <string name="ext_unsigned_message">Mozilla 尚未审核或签名此扩展。它可能查看或更改您在网站上的操作，因此请仅在信任其来源时安装。</string>
-    <string name="ext_unsigned_note">未经验证的扩展不会自动更新，Clint 每次启动时都会重新加载它们。</string>
+    <string name="ext_unsigned_note">未经验证的扩展不会自动更新，BrowserG 每次启动时都会重新加载它们。</string>
     <string name="ext_unsigned_install_anyway">仍然安装</string>
     <string name="ext_unsigned_failed">无法安装这个未经验证的扩展。</string>
     <string name="ext_perm_unknown">使用“%1$s”功能</string>
@@ -2346,13 +2346,13 @@
     <string name="ext_perm_nativeMessaging">与您设备上的其他应用通信</string>
     <string name="ext_perm_notifications">显示通知</string>
     <string name="ext_perm_privacy">更改隐私设置</string>
-    <string name="ext_perm_proxy">控制 Clint 连接互联网的方式</string>
+    <string name="ext_perm_proxy">控制 BrowserG 连接互联网的方式</string>
     <string name="ext_perm_scripting">在网站上运行脚本</string>
     <string name="ext_perm_search">使用搜索引擎</string>
     <string name="ext_perm_sessions">查看最近关闭的标签页</string>
     <string name="ext_perm_storage">保存自身数据</string>
     <string name="ext_perm_tabs">查看您的标签页的标题和网址</string>
-    <string name="ext_perm_theme">更改 Clint 的外观</string>
+    <string name="ext_perm_theme">更改 BrowserG 的外观</string>
     <string name="ext_perm_topSites">查看您访问最多的网站</string>
     <string name="ext_perm_unlimitedStorage">存储大量数据</string>
     <string name="ext_perm_userScripts">在网站上运行用户脚本</string>
@@ -2401,7 +2401,7 @@
     <string name="custom_themes_intro">完全自主挑选每一种颜色来定制专属主题。每个主题均支持浅色与深色双重调色板，自动匹配当前明暗模式。</string>
     <string name="custom_theme_create">新建主题</string>
     <string name="custom_theme_empty_title">暂无自定义主题</string>
-    <string name="custom_theme_empty_message">创建你的第一个配色方案，让 Clint展现专属个性风采。</string>
+    <string name="custom_theme_empty_message">创建你的第一个配色方案，让 BrowserG展现专属个性风采。</string>
     <string name="custom_theme_active">使用中</string>
     <string name="custom_theme_tap_to_apply">点击应用此主题</string>
     <string name="custom_theme_edit">编辑</string>
@@ -2740,7 +2740,7 @@
     <string name="mega_error_blocked">MEGA 已封锁此链接的访问请求</string>
     <string name="mega_error_quota">MEGA 免费下载流量配额已耗尽，请稍后再试</string>
     <string name="mega_error_invalid_key">链接中的解密密钥无效或不完整</string>
-    <string name="mega_error_unsupported">Clint 暂不支持下载此类型的 MEGA 资源</string>
+    <string name="mega_error_unsupported">BrowserG 暂不支持下载此类型的 MEGA 资源</string>
     <string name="mega_error_busy">MEGA 服务器当前繁忙，请稍后再试</string>
     <string name="mega_error_generic">MEGA 无法打开此链接（错误代码 %d）</string>
     <string name="mega_error_network">无法连接到 MEGA，请检查网络连接后重试</string>
@@ -2813,7 +2813,7 @@
     <string name="video_player_site_fullscreen_summary">点按网站自带的全屏按钮时，在 Clint 的播放器中打开视频。关闭后将使用网站自己的播放器，只有点按悬浮视频按钮时才会打开 Clint 的播放器</string>
     <string name="video_player_floating_button_title">视频悬浮按钮</string>
     <string name="video_player_floating_button_summary">在视频上方显示按钮，用 Clint 播放器打开视频。关闭后，网站全屏功能仍可正常使用</string>
-    <string name="custom_tab_open_in_clint">在 Clint 中打开</string>
+    <string name="custom_tab_open_in_clint">在 BrowserG 中打开</string>
     <string name="menu_find_in_page">在页面中查找</string>
     <string name="find_hint">在页面中查找</string>
     <string name="find_counter">%1$d/%2$d</string>

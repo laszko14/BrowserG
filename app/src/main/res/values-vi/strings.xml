@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clint Gecko</string>
-    <string name="clint_downloader_label">Trình tải xuống Clint</string>
+    <string name="app_name">BrowserG</string>
+    <string name="clint_downloader_label">BrowserG Downloader</string>
     <string name="back">Quay lại</string>
     <string name="forward">Tiến tới</string>
     <string name="refresh">Làm mới</string>
@@ -105,7 +105,7 @@
     <string name="incognito_search_history_title">Hiện lịch sử tìm kiếm ở chế độ Ẩn danh</string>
     <string name="incognito_search_history_summary">Đưa lịch sử tìm kiếm đã lưu vào phần gợi ý khi duyệt web ở chế độ Ẩn danh</string>
     <string name="remember_browsing_mode_title">Ghi nhớ chế độ duyệt web</string>
-    <string name="remember_browsing_mode_summary">Mở lại Clint ở chế độ Ẩn danh hoặc chế độ thường, tùy chế độ bạn dùng gần nhất</string>
+    <string name="remember_browsing_mode_summary">Mở lại BrowserG ở chế độ Ẩn danh hoặc chế độ thường, tùy chế độ bạn dùng gần nhất</string>
     <string name="incognito_notification_channel_name">Thẻ ẩn danh</string>
     <string name="incognito_notification_channel_desc">Hiển thị khi có thẻ Ẩn danh đang mở để bạn đóng tất cả chỉ với một lần chạm</string>
     <string name="incognito_notification_title">Có thẻ Ẩn danh đang mở</string>
@@ -221,7 +221,7 @@
     <string name="suggestions_api_custom_desc">Thêm API gợi ý của riêng bạn</string>
     <string name="suggestions_api_off">Tắt</string>
     <string name="suggestions_api_off_desc">Không có gợi ý từ web</string>
-    <string name="suggestions_google_warning_message">Google sẽ nhận được mọi ký tự bạn gõ khi tìm kiếm, gắn với tài khoản hoặc địa chỉ IP của bạn. Clint không thể ngăn điều này.\n\nĐể riêng tư hơn, hãy tiếp tục dùng DuckDuckGo.</string>
+    <string name="suggestions_google_warning_message">Google sẽ nhận được mọi ký tự bạn gõ khi tìm kiếm, gắn với tài khoản hoặc địa chỉ IP của bạn. BrowserG không thể ngăn điều này.\n\nĐể riêng tư hơn, hãy tiếp tục dùng DuckDuckGo.</string>
     <string name="custom_search_suggestions_api_dialog_title">API gợi ý tìm kiếm tùy chỉnh</string>
     <string name="custom_search_suggestions_api_name_hint">Tên</string>
     <string name="custom_search_suggestions_api_name_required">Bắt buộc nhập tên</string>
@@ -236,7 +236,7 @@
     <string name="js_warning_message">Nhiều tính năng của ứng dụng cần đến JavaScript, bao gồm thông báo web, chế độ máy tính và chế độ đọc. Các trang web cũng có thể bị lỗi hoặc hiển thị không đúng.\n\nBạn có chắc muốn tắt không?</string>
     <string name="action_turn_off_anyway">Vẫn tắt</string>
     <string name="google_warning_title">Thông báo về quyền riêng tư</string>
-    <string name="google_warning_message">Google sẽ thu thập dữ liệu tìm kiếm của bạn và gắn với tài khoản hoặc địa chỉ IP của bạn. Clint không thể ngăn điều này.\n\nĐể riêng tư hơn, hãy cân nhắc dùng DuckDuckGo hoặc Brave.</string>
+    <string name="google_warning_message">Google sẽ thu thập dữ liệu tìm kiếm của bạn và gắn với tài khoản hoặc địa chỉ IP của bạn. BrowserG không thể ngăn điều này.\n\nĐể riêng tư hơn, hãy cân nhắc dùng DuckDuckGo hoặc Brave.</string>
     <string name="use_google_anyway">Vẫn dùng Google</string>
     <string name="choose_another">Chọn công cụ khác</string>
     <string name="new_tab">Thẻ mới</string>
@@ -253,7 +253,7 @@
     <string name="about_section_license">GIẤY PHÉP</string>
     <string name="about_section_repository">MÃ NGUỒN</string>
     <string name="about_created_by">Tạo bởi</string>
-    <string name="about_description">Clint Gecko là trình duyệt mã nguồn mở dựa trên Firefox, tích hợp sẵn ADM (Advanced Download Manager – Trình quản lý tải xuống nâng cao) và Media Capture (Thu thập phương tiện). Mục tiêu của Clint Gecko là trở thành trình duyệt đa năng tốt nhất dành cho bạn, đồng thời vẫn dễ chịu khi sử dụng và có khả năng tùy biến cao. Sau mỗi bản cập nhật, Clint Gecko lại tiến gần hơn đến mục tiêu đó.\n\nHệ sinh thái Jhaiian mang đến tới 500 tổ hợp giao diện, cho phép bạn cá nhân hóa trải nghiệm duyệt web theo đúng ý mình.\n\nQuyền riêng tư cũng là một ưu tiên. Clint Gecko được cấu hình để từ chối gửi dữ liệu đo từ xa của GeckoView và Mozilla, nên không có dữ liệu đo từ xa nào được gửi đến Mozilla qua các dịch vụ đó. Bản thân Clint không thu thập dữ liệu cá nhân của bạn vì không có máy chủ backend, phân tích hay thu thập dữ liệu. Mọi thứ đều được thiết kế để hoạt động trực tiếp trên thiết bị của bạn.</string>
+    <string name="about_description">BrowserG là trình duyệt mã nguồn mở dựa trên Firefox, tích hợp sẵn ADM (Advanced Download Manager – Trình quản lý tải xuống nâng cao) và Media Capture (Thu thập phương tiện). Mục tiêu của BrowserG là trở thành trình duyệt đa năng tốt nhất dành cho bạn, đồng thời vẫn dễ chịu khi sử dụng và có khả năng tùy biến cao. Sau mỗi bản cập nhật, BrowserG lại tiến gần hơn đến mục tiêu đó.\n\nHệ sinh thái Jhaiian mang đến tới 500 tổ hợp giao diện, cho phép bạn cá nhân hóa trải nghiệm duyệt web theo đúng ý mình.\n\nQuyền riêng tư cũng là một ưu tiên. BrowserG được cấu hình để từ chối gửi dữ liệu đo từ xa của GeckoView và Mozilla, nên không có dữ liệu đo từ xa nào được gửi đến Mozilla qua các dịch vụ đó. Bản thân BrowserG không thu thập dữ liệu cá nhân của bạn vì không có máy chủ backend, phân tích hay thu thập dữ liệu. Mọi thứ đều được thiết kế để hoạt động trực tiếp trên thiết bị của bạn.</string>
     <string name="about_version_info">Phiên bản: %1$s (bản dựng %2$d)\nKiến trúc thiết bị: %3$s</string>
     <string name="about_license_text">Mã nguồn của dự án này được cấp phép theo Giấy phép Công cộng GNU phiên bản 3.0 (GPLv3).\n\nTên \"Clint\" và \"Clint Gecko\", logo, ảnh chụp màn hình và mọi tài sản thương hiệu liên quan là nhãn hiệu hoặc tài sản độc quyền của tác giả và không được cấp phép theo GPL. Việc sử dụng các tài sản này cần có sự cho phép rõ ràng từ tác giả.</string>
     <string name="about_license_link_label">Xem giấy phép GPL v3.0 ↗</string>
@@ -366,7 +366,7 @@
     <string name="download_manager_title">Trình quản lý tải xuống</string>
     <string name="download_manager_summary">Chọn ứng dụng xử lý các lượt tải xuống mới</string>
     <string name="download_manager_dialog_title">Chọn trình quản lý tải xuống</string>
-    <string name="download_manager_option_clint">Clint (Mặc định)</string>
+    <string name="download_manager_option_clint">BrowserG (Mặc định)</string>
     <string name="download_manager_option_1dm">1DM</string>
     <string name="download_manager_option_1dm_plus">1DM+</string>
     <string name="download_manager_option_1dm_lite">1DM Lite</string>
@@ -496,7 +496,7 @@
     <string name="download_appearance_notif_live_title">Cập nhật trực tiếp</string>
     <string name="download_appearance_notif_live_summary">Hiện các lượt tải xuống đang chạy dưới dạng cập nhật trực tiếp trên thanh trạng thái, màn hình khóa hoặc đảo</string>
     <string name="download_appearance_notif_live_blocked_title">Cho phép trong cài đặt hệ thống</string>
-    <string name="download_appearance_notif_live_blocked_summary">Android đang chặn cập nhật trực tiếp của Clint. Chạm để mở cài đặt</string>
+    <string name="download_appearance_notif_live_blocked_summary">Android đang chặn cập nhật trực tiếp của BrowserG. Chạm để mở cài đặt</string>
     <string name="download_dialog_ui_title">Giao diện</string>
     <string name="download_dialog_ui_standard">Tiêu chuẩn</string>
     <string name="download_dialog_ui_standard_desc">Bố cục thoáng với tiêu đề phần và mô tả</string>
@@ -559,7 +559,7 @@
     <string name="crash_copy">Sao chép báo cáo sự cố</string>
     <string name="crash_delete">Xóa báo cáo</string>
     <string name="crash_report_title">GỬI BÁO CÁO LỖI</string>
-    <string name="crash_report_instructions">Hãy giúp cải thiện Clint bằng cách báo lỗi trên GitHub. Không có dữ liệu nào được gửi tự động — bạn tự chọn nội dung muốn chia sẻ.</string>
+    <string name="crash_report_instructions">Hãy giúp cải thiện BrowserG bằng cách báo lỗi trên GitHub. Không có dữ liệu nào được gửi tự động — bạn tự chọn nội dung muốn chia sẻ.</string>
     <string name="crash_steps_title">Cách gửi báo cáo</string>
     <string name="crash_step_reproduce">Tái hiện sự cố hoặc lỗi</string>
     <string name="crash_step_expand">Mở mục sự cố để mở rộng nó</string>
@@ -821,7 +821,7 @@
     <string name="download_storage_permission_message">Cần quyền truy cập bộ nhớ để lưu các tệp đã tải xuống vào thư mục Tải xuống của bạn.</string>
     <string name="voice_search">Tìm kiếm bằng giọng nói</string>
     <string name="voice_search_permission_title">Quyền truy cập micrô</string>
-    <string name="voice_search_permission_message">Clint cần quyền truy cập micrô để dùng tìm kiếm bằng giọng nói.</string>
+    <string name="voice_search_permission_message">BrowserG cần quyền truy cập micrô để dùng tìm kiếm bằng giọng nói.</string>
     <string name="voice_search_not_available">Tìm kiếm bằng giọng nói không khả dụng trên thiết bị này</string>
     <string name="toast_downloading">Đang tải xuống %1$s</string>
     <string name="download_added_paused">Đã thêm %1$s vào Tải xuống, đang tạm dừng</string>
@@ -830,7 +830,7 @@
     <string name="install_apk_dialog_message">Bạn có muốn cài đặt \"%1$s\" không?\n\nChỉ cài đặt APK từ những nguồn bạn tin cậy.</string>
     <string name="install_apk_dialog_confirm">Cài đặt</string>
     <string name="install_apk_permission_title">Cần cấp quyền</string>
-    <string name="install_apk_permission_message">Để cài đặt tệp APK, Clint cần quyền cài đặt ứng dụng không rõ nguồn gốc. Bạn sẽ được chuyển đến Cài đặt để bật quyền này.</string>
+    <string name="install_apk_permission_message">Để cài đặt tệp APK, BrowserG cần quyền cài đặt ứng dụng không rõ nguồn gốc. Bạn sẽ được chuyển đến Cài đặt để bật quyền này.</string>
     <string name="restart_required_title">Cần khởi động lại</string>
     <string name="restart_required_message">Ứng dụng cần khởi động lại để thay đổi này có hiệu lực.</string>
     <string name="restart_required_confirm">Khởi động lại ngay</string>
@@ -858,7 +858,7 @@
     <string name="download_info_with_time">%1$s  \u2022  %2$s</string>
     <string name="download_error_unknown">Lỗi không xác định</string>
     <string name="download_error_playlist_unavailable">Không thể lấy danh sách phát video. Có thể nó đã hết hạn — hãy thử phát hiện lại phương tiện.</string>
-    <string name="download_error_stream_encryption_unsupported">Luồng này dùng mã hóa %1$s mà Clint không thể giải mã.</string>
+    <string name="download_error_stream_encryption_unsupported">Luồng này dùng mã hóa %1$s mà BrowserG không thể giải mã.</string>
     <string name="download_error_stream_key_unavailable">Không lấy được khóa cần để giải mã luồng này. Có thể nó đã hết hạn — hãy thử phát hiện lại phương tiện.</string>
     <string name="download_error_link_expired">Liên kết tải xuống đã hết hạn trong lúc tạm dừng. Hãy khởi động lại lượt tải xuống để lấy liên kết mới.</string>
     <string name="download_error_mux_failed">Không thể ghép video và âm thanh đã tải thành một tệp.</string>
@@ -885,7 +885,7 @@
     <string name="download_eta_seconds">%1$d giây</string>
     <string name="download_eta_minutes">%1$d phút %2$d giây</string>
     <string name="download_eta_hours">%1$d giờ %2$d phút</string>
-    <string name="download_notification_channel_name">Tải xuống Clint</string>
+    <string name="download_notification_channel_name">Tải xuống BrowserG</string>
     <string name="download_notification_channel_desc">Tiến trình tải tệp</string>
     <string name="download_event_notification_channel_name">Cảnh báo tải xuống</string>
     <string name="download_event_notification_channel_desc">Thông báo cho các lượt tải xuống đã hoàn tất, thất bại và đang thử lại</string>
@@ -913,7 +913,7 @@
     <string name="download_concurrent_segments_title">Phân đoạn đồng thời</string>
     <string name="download_concurrent_segments_desc">Số phân đoạn video/âm thanh tối đa được tải cùng lúc khi thu thập luồng HLS hoặc DASH. Công cụ sẽ tự điều chỉnh theo tốc độ, tối đa đến giới hạn này.</string>
     <string name="download_setting_auto">Tự động</string>
-    <string name="download_setting_auto_hint">Kéo hết sang phải để chọn Tự động, Clint sẽ tự điều chỉnh trong lúc tải xuống.</string>
+    <string name="download_setting_auto_hint">Kéo hết sang phải để chọn Tự động, BrowserG sẽ tự điều chỉnh trong lúc tải xuống.</string>
     <string name="downloads_setting_auto_value">Tự động · %1$s</string>
     <string name="download_section_speed_limit">GIỚI HẠN TỐC ĐỘ</string>
     <string name="download_speed_limit_title">Giới hạn tốc độ</string>
@@ -935,7 +935,7 @@
     <string name="download_resumable_yes">Tiếp tục được: Có</string>
     <string name="download_resumable_no">Tiếp tục được: Không</string>
     <string name="setup_default_browser_title">Trình duyệt mặc định</string>
-    <string name="setup_default_browser_description">Đặt Clint Gecko làm trình duyệt mặc định để các liên kết từ ứng dụng khác tự động mở tại đây. Việc này hoàn toàn không bắt buộc, bạn có thể thay đổi bất cứ lúc nào trong cài đặt thiết bị.</string>
+    <string name="setup_default_browser_description">Đặt BrowserG làm trình duyệt mặc định để các liên kết từ ứng dụng khác tự động mở tại đây. Việc này hoàn toàn không bắt buộc, bạn có thể thay đổi bất cứ lúc nào trong cài đặt thiết bị.</string>
     <string name="setup_default_browser_set_button">Đặt làm trình duyệt mặc định</string>
     <string name="document_viewer_error">Không thể tải tài liệu.\nVui lòng kiểm tra kết nối và thử lại.</string>
     <string name="document_viewer_privacy_policy_title">Chính sách quyền riêng tư</string>
@@ -1065,7 +1065,7 @@
     <string name="surface_intensity_amoled_no_tint_dark_desc">Bề mặt đen tuyền, chỉ có nút và biểu tượng mang màu nhấn</string>
     <string name="surface_intensity_amoled_no_tint_light_desc">Bề mặt trắng tinh, chỉ có nút và biểu tượng mang màu nhấn</string>
     <string name="pref_misc_title">Khác</string>
-    <string name="pref_misc_summary">Đặt Clint làm trình duyệt mặc định hoặc chạy lại trình hướng dẫn thiết lập</string>
+    <string name="pref_misc_summary">Đặt BrowserG làm trình duyệt mặc định hoặc chạy lại trình hướng dẫn thiết lập</string>
     <string name="pref_rerun_setup_title">Chạy lại trình hướng dẫn thiết lập</string>
     <string name="pref_rerun_setup_summary">Bắt đầu lại quy trình thiết lập ban đầu</string>
     <string name="rerun_setup_confirm_title">Chạy lại trình hướng dẫn thiết lập?</string>
@@ -1091,7 +1091,7 @@
     <string name="setup_terms_agree">Tôi đã đọc và đồng ý với Chính sách quyền riêng tư và Điều khoản dịch vụ</string>
     <string name="setup_terms_continue">Đồng ý &amp; Tiếp tục</string>
     <string name="setup_restore_title">Khôi phục từ bản sao lưu</string>
-    <string name="setup_restore_subtitle">Bạn có bản sao lưu Clint Gecko? Hãy khôi phục ngay để lấy lại cài đặt và dữ liệu, hoặc bỏ qua để thiết lập như mới.</string>
+    <string name="setup_restore_subtitle">Bạn có bản sao lưu BrowserG? Hãy khôi phục ngay để lấy lại cài đặt và dữ liệu, hoặc bỏ qua để thiết lập như mới.</string>
     <string name="setup_restore_card_desc">Chọn tệp .clintbackup từ thiết bị của bạn</string>
     <string name="setup_restore_button">Khôi phục bản sao lưu</string>
     <string name="setup_next">Tiếp</string>
@@ -1322,11 +1322,11 @@
     <string name="back_close_tab_opener">Thẻ mở từ liên kết</string>
     <string name="back_close_tab_opener_desc">Đóng thẻ được mở từ liên kết và đưa bạn về thẻ đã mở nó</string>
     <string name="back_close_tab_any">Mọi thẻ</string>
-    <string name="back_close_tab_any_desc">Đóng thẻ hiện tại và chuyển sang thẻ bạn dùng gần nhất. Thẻ đã ghim sẽ không bị đóng</string>
+    <string name="back_close_tab_any_desc">Đóng thẻ hiện tại và quay về thẻ đã mở nó hoặc thẻ được dùng gần nhất trong cùng ngữ cảnh duyệt web. Nếu không có thẻ nào phù hợp, trang chủ sẽ mở. Các thẻ đã ghim vẫn mở</string>
     <string name="back_close_tab_never">Không bao giờ</string>
     <string name="back_close_tab_never_desc">Nút Quay lại chỉ về trang trước và không bao giờ đóng thẻ</string>
     <string name="exit_dialog_title">Thoát?</string>
-    <string name="exit_dialog_message">Bạn có chắc muốn thoát Clint không?</string>
+    <string name="exit_dialog_message">Bạn có chắc muốn thoát BrowserG không?</string>
     <string name="exit_dialog_confirm">Thoát</string>
     <string name="image_open_in_new_tab">Mở ảnh trong thẻ mới</string>
     <string name="image_open_incognito">Mở ảnh ở chế độ ẩn danh</string>
@@ -1421,7 +1421,7 @@
     <string name="history_delete_desc">Xóa khỏi lịch sử</string>
     <string name="suggestion_url_desc">URL trang</string>
     <string name="suggestion_section_search">Gợi ý tìm kiếm</string>
-    <string name="suggestion_section_clint">Các trang của Clint</string>
+    <string name="suggestion_section_clint">Các trang của BrowserG</string>
     <string name="history_title">Lịch sử</string>
     <string name="history_summary">Xem và quản lý lịch sử duyệt web và tìm kiếm</string>
     <string name="history_empty">Chưa có lịch sử</string>
@@ -1542,7 +1542,7 @@
     <string name="site_info_cookies_desc">Xem, xuất, nhập hoặc xóa cookie của trang web này</string>
     <string name="site_info_site_settings_desc">Quản lý quyền cho tất cả trang web</string>
     <string name="battery_opt_rationale_title">Cho phép tải xuống nền</string>
-    <string name="battery_opt_rationale_message">Để các lượt tải xuống tiếp tục chạy khi bạn chuyển sang ứng dụng khác, hãy cho phép Clint bỏ qua tối ưu hóa pin. Nếu không, hệ thống có thể tạm dừng hoặc hủy các lượt tải xuống đang chạy khi ứng dụng ở chế độ nền.</string>
+    <string name="battery_opt_rationale_message">Để các lượt tải xuống tiếp tục chạy khi bạn chuyển sang ứng dụng khác, hãy cho phép BrowserG bỏ qua tối ưu hóa pin. Nếu không, hệ thống có thể tạm dừng hoặc hủy các lượt tải xuống đang chạy khi ứng dụng ở chế độ nền.</string>
     <string name="download_metered_warning_title">Đã phát hiện mạng tính phí theo dung lượng</string>
     <string name="download_metered_warning_message">Tùy chọn Chỉ mạng không giới hạn đang bật, nhưng bạn đang kết nối mạng tính phí theo dung lượng. Bạn có muốn dùng mạng này để tải tệp này không?</string>
     <string name="action_download_anyway">Vẫn tải xuống</string>
@@ -1553,7 +1553,7 @@
     <string name="download_conflict_update_link">Cập nhật liên kết</string>
     <string name="download_already_active_title">Đang tải xuống</string>
     <string name="download_already_active_message">\"%1$s\" đang được tải xuống. Tải lại thành một tệp riêng?</string>
-    <string name="download_foreground_notification_title">Tải xuống Clint</string>
+    <string name="download_foreground_notification_title">Tải xuống BrowserG</string>
     <string name="download_foreground_notification_text">Các lượt tải xuống đang chạy ở chế độ nền</string>
     <plurals name="download_notification_group_summary">
         <item quantity="other">%1$d lượt tải xuống đang diễn ra</item>
@@ -1791,7 +1791,7 @@
     <string name="restore_confirm_title">Khôi phục dữ liệu?</string>
     <string name="restore_confirm_message">Việc khôi phục sẽ ghi đè dữ liệu hiện tại của bạn ở các danh mục đã chọn. Không thể hoàn tác thao tác này.</string>
     <string name="restore_result_success_title">Khôi phục hoàn tất</string>
-    <string name="restore_result_success_message">Dữ liệu của bạn đã được khôi phục. Clint cần khởi động lại để áp dụng các thay đổi.</string>
+    <string name="restore_result_success_message">Dữ liệu của bạn đã được khôi phục. BrowserG cần khởi động lại để áp dụng các thay đổi.</string>
     <string name="restore_result_partial_note">Không tìm thấy trong bản sao lưu này: %1$s</string>
     <string name="restore_result_error_title">Khôi phục thất bại</string>
     <string name="restore_result_error_message">Đã xảy ra lỗi khi khôi phục dữ liệu của bạn.</string>
@@ -1995,7 +1995,7 @@
     <string name="open_in_app_mode_open_desc">Mở liên kết trong ứng dụng của chúng mà không hỏi</string>
     <string name="open_in_app_dont_ask_again">Không hỏi lại</string>
     <string name="homepage_title">Trang chủ</string>
-    <string name="homepage_clint">Trang chủ Clint</string>
+    <string name="homepage_clint">Trang chủ BrowserG</string>
     <string name="homepage_clint_desc">Trang bắt đầu gọn gàng với các mục yêu thích và lối tắt của bạn</string>
     <string name="homepage_search_engine">Trang chủ của công cụ tìm kiếm</string>
     <string name="homepage_search_engine_desc">Mở trang chủ của công cụ tìm kiếm bạn đã chọn</string>
@@ -2019,13 +2019,13 @@
     <string name="homepage_image_full_brightness_title">Ảnh hiển thị độ sáng tối đa</string>
     <string name="homepage_image_full_brightness_summary">Hiển thị ảnh của bạn nguyên bản, không có lớp phủ làm tối</string>
     <string name="homepage_show_favorites_title">Hiện mục yêu thích</string>
-    <string name="homepage_show_favorites_summary">Hiển thị các trang web và thư mục đã ghim trên trang chủ Clint</string>
+    <string name="homepage_show_favorites_summary">Hiển thị các trang web và thư mục đã ghim trên trang chủ BrowserG</string>
     <string name="homepage_show_quick_actions_title">Hiện thao tác nhanh</string>
-    <string name="homepage_show_quick_actions_summary">Hiển thị các nút thao tác nhanh trên trang chủ Clint</string>
+    <string name="homepage_show_quick_actions_summary">Hiển thị các nút thao tác nhanh trên trang chủ BrowserG</string>
     <string name="homepage_show_recent_title">Hiện trang đã truy cập gần đây</string>
-    <string name="homepage_show_recent_summary">Hiển thị các trang web bạn đã truy cập gần đây trên trang chủ Clint</string>
+    <string name="homepage_show_recent_summary">Hiển thị các trang web bạn đã truy cập gần đây trên trang chủ BrowserG</string>
     <string name="homepage_center_content_title">Căn giữa nội dung</string>
-    <string name="homepage_center_content_summary">Căn giữa theo chiều dọc nội dung trang chủ Clint trên màn hình</string>
+    <string name="homepage_center_content_summary">Căn giữa theo chiều dọc nội dung trang chủ BrowserG trên màn hình</string>
     <string name="homepage_image_error">Không thể dùng ảnh đó. Vui lòng thử ảnh khác.</string>
     <string name="homepage_section_header">Phần đầu</string>
     <string name="homepage_section_shortcuts">Lối tắt và kiểu dáng</string>
@@ -2205,7 +2205,7 @@
     <string name="shared_compile_action_retry">Thử lại</string>
     <string name="ext_title">Tiện ích mở rộng</string>
     <string name="ext_settings_summary">Tiện ích bổ sung, quyền và bản cập nhật</string>
-    <string name="ext_hero_tagline">Biến Clint thành của riêng bạn với các tiện ích bổ sung từ cộng đồng Firefox.</string>
+    <string name="ext_hero_tagline">Biến BrowserG thành của riêng bạn với các tiện ích bổ sung từ cộng đồng Firefox.</string>
     <string name="ext_hero_summary">%1$d bật · %2$d tắt</string>
     <string name="ext_get_addons">Duyệt tiện ích bổ sung</string>
     <string name="ext_install_file">Từ tệp</string>
@@ -2262,7 +2262,7 @@
     <string name="ext_sites_some">Đọc và thay đổi dữ liệu trên những trang web này</string>
     <string name="ext_sites_more">+%1$d trang khác</string>
     <string name="ext_remove_title">Gỡ %1$s?</string>
-    <string name="ext_remove_message">Tiện ích mở rộng và dữ liệu của nó sẽ bị xóa khỏi Clint.</string>
+    <string name="ext_remove_message">Tiện ích mở rộng và dữ liệu của nó sẽ bị xóa khỏi BrowserG.</string>
     <string name="ext_remove_action">Gỡ bỏ</string>
     <string name="ext_link_title">Cài từ liên kết</string>
     <string name="ext_link_message">Dán liên kết trực tiếp đến gói tiện ích mở rộng. Chỉ cài tiện ích mở rộng từ những nguồn bạn tin cậy.</string>
@@ -2313,16 +2313,16 @@
     <string name="ext_toast_no_extensions">Không có tiện ích mở rộng nào để cập nhật</string>
     <string name="ext_err_network">Tải xuống thất bại. Hãy kiểm tra kết nối và thử lại.</string>
     <string name="ext_err_corrupt">Tệp tiện ích mở rộng bị hỏng.</string>
-    <string name="ext_err_file">Clint không thể mở tệp tiện ích mở rộng.</string>
+    <string name="ext_err_file">BrowserG không thể mở tệp tiện ích mở rộng.</string>
     <string name="ext_err_unsigned">Tiện ích mở rộng này không được Mozilla ký nên không thể cài đặt.</string>
     <string name="ext_err_unsupported">Đây không phải loại tiện ích mở rộng được hỗ trợ.</string>
     <string name="ext_err_blocked">Tiện ích mở rộng này bị chặn vì đã được biết là có hại.</string>
-    <string name="ext_err_incompatible">Tiện ích mở rộng này không tương thích với phiên bản Clint này.</string>
+    <string name="ext_err_incompatible">Tiện ích mở rộng này không tương thích với phiên bản BrowserG này.</string>
     <string name="ext_err_insecure">Chỉ có thể cài tiện ích mở rộng từ các liên kết an toàn (https).</string>
     <string name="ext_err_generic">Không thể cài đặt tiện ích mở rộng.</string>
     <string name="ext_unsigned_title">Cài tiện ích mở rộng chưa xác minh?</string>
     <string name="ext_unsigned_message">Mozilla chưa xem xét hoặc ký tiện ích mở rộng này. Nó có thể thấy hoặc thay đổi những gì bạn làm trên các trang web, vì vậy chỉ cài đặt nếu bạn tin tưởng nguồn gốc của nó.</string>
-    <string name="ext_unsigned_note">Tiện ích mở rộng chưa xác minh không tự động cập nhật. Clint tải lại chúng mỗi lần khởi động.</string>
+    <string name="ext_unsigned_note">Tiện ích mở rộng chưa xác minh không tự động cập nhật. BrowserG tải lại chúng mỗi lần khởi động.</string>
     <string name="ext_unsigned_install_anyway">Vẫn cài đặt</string>
     <string name="ext_unsigned_failed">Không thể cài tiện ích mở rộng chưa xác minh này.</string>
     <string name="ext_perm_unknown">Dùng tính năng “%1$s”</string>
@@ -2346,13 +2346,13 @@
     <string name="ext_perm_nativeMessaging">Trao đổi với các ứng dụng khác trên thiết bị của bạn</string>
     <string name="ext_perm_notifications">Hiển thị thông báo</string>
     <string name="ext_perm_privacy">Thay đổi cài đặt quyền riêng tư</string>
-    <string name="ext_perm_proxy">Kiểm soát cách Clint kết nối Internet</string>
+    <string name="ext_perm_proxy">Kiểm soát cách BrowserG kết nối Internet</string>
     <string name="ext_perm_scripting">Chạy tập lệnh trên các trang web</string>
     <string name="ext_perm_search">Dùng công cụ tìm kiếm</string>
     <string name="ext_perm_sessions">Xem các thẻ đã đóng gần đây</string>
     <string name="ext_perm_storage">Lưu dữ liệu của riêng nó</string>
     <string name="ext_perm_tabs">Xem tiêu đề và địa chỉ của các thẻ của bạn</string>
-    <string name="ext_perm_theme">Thay đổi giao diện của Clint</string>
+    <string name="ext_perm_theme">Thay đổi giao diện của BrowserG</string>
     <string name="ext_perm_topSites">Xem các trang web bạn truy cập nhiều nhất</string>
     <string name="ext_perm_unlimitedStorage">Lưu trữ lượng dữ liệu lớn</string>
     <string name="ext_perm_userScripts">Chạy tập lệnh người dùng trên các trang web</string>
@@ -2401,7 +2401,7 @@
     <string name="custom_themes_intro">Tạo chủ đề bằng cách tự chọn từng màu. Mỗi chủ đề có một bảng màu sáng và một bảng màu tối, và bảng khớp với chủ đề ứng dụng của bạn sẽ được dùng.</string>
     <string name="custom_theme_create">Tạo chủ đề</string>
     <string name="custom_theme_empty_title">Chưa có chủ đề tùy chỉnh nào</string>
-    <string name="custom_theme_empty_message">Hãy tạo chủ đề đầu tiên và làm cho Clint Browser trông đúng như ý bạn.</string>
+    <string name="custom_theme_empty_message">Hãy tạo chủ đề đầu tiên và làm cho BrowserG trông đúng như ý bạn.</string>
     <string name="custom_theme_active">Đang dùng</string>
     <string name="custom_theme_tap_to_apply">Chạm để dùng chủ đề này</string>
     <string name="custom_theme_edit">Sửa</string>
@@ -2740,7 +2740,7 @@
     <string name="mega_error_blocked">MEGA đã chặn truy cập vào liên kết này</string>
     <string name="mega_error_quota">Bạn đã đạt giới hạn truyền tải của MEGA trong lúc này. Hãy thử lại sau.</string>
     <string name="mega_error_invalid_key">Khóa giải mã trong liên kết này sai hoặc chưa đầy đủ</string>
-    <string name="mega_error_unsupported">Clint chưa thể tải tệp MEGA này</string>
+    <string name="mega_error_unsupported">BrowserG chưa thể tải tệp MEGA này</string>
     <string name="mega_error_busy">MEGA đang bận. Hãy thử lại sau giây lát.</string>
     <string name="mega_error_generic">MEGA không thể mở liên kết này (lỗi %d)</string>
     <string name="mega_error_network">Không thể kết nối MEGA. Hãy kiểm tra kết nối và thử lại.</string>
@@ -2813,7 +2813,7 @@
     <string name="video_player_site_fullscreen_summary">Mở video trong trình phát của Clint khi bạn chạm vào nút toàn màn hình của chính trang web. Khi tắt, trình phát của trang web được dùng và trình phát của Clint chỉ mở từ nút video nổi</string>
     <string name="video_player_floating_button_title">Nút video nổi</string>
     <string name="video_player_floating_button_summary">Hiện các nút trên video để mở trong trình phát của Clint. Chế độ toàn màn hình của trang web vẫn hoạt động khi tắt tùy chọn này</string>
-    <string name="custom_tab_open_in_clint">Mở trong Clint</string>
+    <string name="custom_tab_open_in_clint">Mở trong BrowserG</string>
     <string name="menu_find_in_page">Tìm trong trang</string>
     <string name="find_hint">Tìm trong trang</string>
     <string name="find_counter">%1$d/%2$d</string>

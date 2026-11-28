@@ -528,11 +528,11 @@ fun BackCloseTabDialog(
         onDismiss = onDismiss,
         scrollState = scrollState
     ) {
-        data class BackOption(val key: String, val titleRes: Int, val descRes: Int, val showDefault: Boolean)
+        data class BackOption(val key: String, val titleRes: Int, val descRes: Int)
         listOf(
-            BackOption("opener", R.string.back_close_tab_opener, R.string.back_close_tab_opener_desc, true),
-            BackOption("any", R.string.back_close_tab_any, R.string.back_close_tab_any_desc, false),
-            BackOption("never", R.string.back_close_tab_never, R.string.back_close_tab_never_desc, false)
+            BackOption("opener", R.string.back_close_tab_opener, R.string.back_close_tab_opener_desc),
+            BackOption("any", R.string.back_close_tab_any, R.string.back_close_tab_any_desc),
+            BackOption("never", R.string.back_close_tab_never, R.string.back_close_tab_never_desc)
         ).forEach { option ->
             val sel = current == option.key
             SelectableCard(
@@ -546,7 +546,9 @@ fun BackCloseTabDialog(
                     Text(stringResource(option.titleRes), color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     Text(stringResource(option.descRes), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                 }
-                if (option.showDefault) DefaultChip(stringResource(R.string.default_label), colors.primary)
+                if (option.key == com.jhaiian.clint.browser.delegates.DEFAULT_BACK_CLOSE_TAB) {
+                    DefaultChip(stringResource(R.string.default_label), colors.primary)
+                }
             }
         }
     }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clint Gecko</string>
-    <string name="clint_downloader_label">Clint Downloader</string>
+    <string name="app_name">BrowserG</string>
+    <string name="clint_downloader_label">BrowserG Downloader</string>
     <string name="back">Zurück</string>
     <string name="forward">Vorwärts</string>
     <string name="refresh">Aktualisieren</string>
@@ -108,7 +108,7 @@
     <string name="incognito_search_history_title">Suchverlauf im Inkognito-Modus anzeigen</string>
     <string name="incognito_search_history_summary">Gespeicherten Suchverlauf beim Surfen im Inkognito-Modus als Vorschläge einbeziehen</string>
     <string name="remember_browsing_mode_title">Browsing-Modus merken</string>
-    <string name="remember_browsing_mode_summary">Clint im Inkognito- oder im normalen Modus öffnen, je nachdem, was du zuletzt verwendet hast</string>
+    <string name="remember_browsing_mode_summary">BrowserG im Inkognito- oder im normalen Modus öffnen, je nachdem, was du zuletzt verwendet hast</string>
     <string name="incognito_notification_channel_name">Inkognito-Tabs</string>
     <string name="incognito_notification_channel_desc">Wird angezeigt, solange Inkognito-Tabs geöffnet sind, damit du sie mit einem Fingertipp alle schließen kannst</string>
     <string name="incognito_notification_title">Inkognito-Tabs sind geöffnet</string>
@@ -225,7 +225,7 @@
     <string name="suggestions_api_custom_desc">Füge deine eigene Vorschlags-API hinzu</string>
     <string name="suggestions_api_off">Aus</string>
     <string name="suggestions_api_off_desc">Keine Vorschläge aus dem Web</string>
-    <string name="suggestions_google_warning_message">Google erhält jedes Zeichen, das du bei der Suche eingibst, verknüpft mit deinem Konto oder deiner IP-Adresse. Clint kann das nicht verhindern.\n\nFür mehr Datenschutz solltest du weiterhin DuckDuckGo verwenden.</string>
+    <string name="suggestions_google_warning_message">Google erhält jedes Zeichen, das du bei der Suche eingibst, verknüpft mit deinem Konto oder deiner IP-Adresse. BrowserG kann das nicht verhindern.\n\nFür mehr Datenschutz solltest du weiterhin DuckDuckGo verwenden.</string>
     <string name="custom_search_suggestions_api_dialog_title">Benutzerdefinierte API für Suchvorschläge</string>
     <string name="custom_search_suggestions_api_name_hint">Name</string>
     <string name="custom_search_suggestions_api_name_required">Ein Name ist erforderlich</string>
@@ -240,7 +240,7 @@
     <string name="js_warning_message">Viele Funktionen der App benötigen JavaScript, darunter Web-Benachrichtigungen, der Desktop-Modus und der Lesemodus. Außerdem können Websites nicht mehr funktionieren oder falsch dargestellt werden.\n\nMöchtest du es wirklich ausschalten?</string>
     <string name="action_turn_off_anyway">Trotzdem ausschalten</string>
     <string name="google_warning_title">Datenschutzhinweis</string>
-    <string name="google_warning_message">Google erfasst deine Suchdaten und verknüpft sie mit deinem Konto oder deiner IP-Adresse. Clint kann das nicht verhindern.\n\nFür mehr Datenschutz solltest du stattdessen DuckDuckGo oder Brave in Betracht ziehen.</string>
+    <string name="google_warning_message">Google erfasst deine Suchdaten und verknüpft sie mit deinem Konto oder deiner IP-Adresse. BrowserG kann das nicht verhindern.\n\nFür mehr Datenschutz solltest du stattdessen DuckDuckGo oder Brave in Betracht ziehen.</string>
     <string name="use_google_anyway">Google trotzdem verwenden</string>
     <string name="choose_another">Andere wählen</string>
     <string name="new_tab">Neuer Tab</string>
@@ -257,7 +257,7 @@
     <string name="about_section_license">LIZENZ</string>
     <string name="about_section_repository">QUELLCODE</string>
     <string name="about_created_by">Erstellt von</string>
-    <string name="about_description">Clint Gecko ist ein Open-Source-Browser auf Firefox-Basis mit integriertem ADM (Advanced Download Manager) und Medienerfassung (Media Capture). Das Ziel von Clint Gecko ist es, dein ultimativer All-in-One-Browser zu sein, der dabei angenehm zu bedienen und stark anpassbar bleibt. Mit jedem Update kommt Clint Gecko diesem Ziel ein Stück näher.\n\nDas Jhaiian-Ökosystem bietet bis zu 500 mögliche Designkombinationen, mit denen du dein Surferlebnis nach deinem Geschmack gestalten kannst.\n\nDatenschutz ist ebenfalls eine Priorität. Clint Gecko ist so konfiguriert, dass die Telemetrie von GeckoView und Mozilla deaktiviert ist, sodass über diese Dienste keine Telemetriedaten an Mozilla gesendet werden. Clint selbst erfasst keine persönlichen Daten, da es weder Backend noch Analyse- oder Datenerfassungsserver gibt. Alles ist darauf ausgelegt, direkt auf deinem Gerät zu funktionieren.</string>
+    <string name="about_description">BrowserG ist ein Open-Source-Browser auf Firefox-Basis mit integriertem ADM (Advanced Download Manager) und Medienerfassung (Media Capture). Das Ziel von BrowserG ist es, dein ultimativer All-in-One-Browser zu sein, der dabei angenehm zu bedienen und stark anpassbar bleibt. Mit jedem Update kommt BrowserG diesem Ziel ein Stück näher.\n\nDas Jhaiian-Ökosystem bietet bis zu 500 mögliche Designkombinationen, mit denen du dein Surferlebnis nach deinem Geschmack gestalten kannst.\n\nDatenschutz ist ebenfalls eine Priorität. BrowserG ist so konfiguriert, dass die Telemetrie von GeckoView und Mozilla deaktiviert ist, sodass über diese Dienste keine Telemetriedaten an Mozilla gesendet werden. BrowserG selbst erfasst keine persönlichen Daten, da es weder Backend noch Analyse- oder Datenerfassungsserver gibt. Alles ist darauf ausgelegt, direkt auf deinem Gerät zu funktionieren.</string>
     <string name="about_version_info">Version: %1$s (Build %2$d)\nGerätearchitektur: %3$s</string>
     <string name="about_license_text">Der Quellcode dieses Projekts steht unter der GNU General Public License v3.0 (GPLv3).\n\nDie Namen „Clint“ und „Clint Gecko“, das Logo, die Screenshots und alle zugehörigen Markenelemente sind Marken oder proprietäres Eigentum des Autors und nicht unter der GPL lizenziert. Für die Verwendung dieser Elemente ist die ausdrückliche Erlaubnis des Autors erforderlich.</string>
     <string name="about_license_link_label">GPL-v3.0-Lizenz ansehen ↗</string>
@@ -370,7 +370,7 @@
     <string name="download_manager_title">Download-Manager</string>
     <string name="download_manager_summary">Wähle die App, die neue Downloads verarbeitet</string>
     <string name="download_manager_dialog_title">Download-Manager wählen</string>
-    <string name="download_manager_option_clint">Clint (Standard)</string>
+    <string name="download_manager_option_clint">BrowserG (Standard)</string>
     <string name="download_manager_option_1dm">1DM</string>
     <string name="download_manager_option_1dm_plus">1DM+</string>
     <string name="download_manager_option_1dm_lite">1DM Lite</string>
@@ -500,7 +500,7 @@
     <string name="download_appearance_notif_live_title">Live-Updates</string>
     <string name="download_appearance_notif_live_summary">Aktive Downloads als Live-Update in der Statusleiste, auf dem Sperrbildschirm oder in der Insel anzeigen</string>
     <string name="download_appearance_notif_live_blocked_title">In den Systemeinstellungen erlauben</string>
-    <string name="download_appearance_notif_live_blocked_summary">Android blockiert Live-Updates für Clint. Tippe, um die Einstellungen zu öffnen</string>
+    <string name="download_appearance_notif_live_blocked_summary">Android blockiert Live-Updates für BrowserG. Tippe, um die Einstellungen zu öffnen</string>
     <string name="download_dialog_ui_title">Oberfläche</string>
     <string name="download_dialog_ui_standard">Standard</string>
     <string name="download_dialog_ui_standard_desc">Großzügiges Layout mit Abschnittsüberschriften und Beschreibungen</string>
@@ -563,7 +563,7 @@
     <string name="crash_copy">Absturzbericht kopieren</string>
     <string name="crash_delete">Bericht löschen</string>
     <string name="crash_report_title">FEHLERBERICHT EINREICHEN</string>
-    <string name="crash_report_instructions">Hilf mit, Clint zu verbessern, indem du Fehler auf GitHub meldest. Es werden keine Daten automatisch gesendet — du entscheidest, was du teilst.</string>
+    <string name="crash_report_instructions">Hilf mit, BrowserG zu verbessern, indem du Fehler auf GitHub meldest. Es werden keine Daten automatisch gesendet — du entscheidest, was du teilst.</string>
     <string name="crash_steps_title">So reichst du einen Bericht ein</string>
     <string name="crash_step_reproduce">Den Absturz oder Fehler reproduzieren</string>
     <string name="crash_step_expand">Den Absturzeintrag öffnen, um ihn aufzuklappen</string>
@@ -825,7 +825,7 @@
     <string name="download_storage_permission_message">Der Speicherzugriff wird benötigt, um heruntergeladene Dateien in deinem Download-Ordner zu speichern.</string>
     <string name="voice_search">Sprachsuche</string>
     <string name="voice_search_permission_title">Mikrofonzugriff</string>
-    <string name="voice_search_permission_message">Clint benötigt Mikrofonzugriff, um die Sprachsuche zu verwenden.</string>
+    <string name="voice_search_permission_message">BrowserG benötigt Mikrofonzugriff, um die Sprachsuche zu verwenden.</string>
     <string name="voice_search_not_available">Die Sprachsuche ist auf diesem Gerät nicht verfügbar</string>
     <string name="toast_downloading">%1$s wird heruntergeladen</string>
     <string name="download_added_paused">%1$s zu den Downloads hinzugefügt, pausiert</string>
@@ -834,7 +834,7 @@
     <string name="install_apk_dialog_message">Möchtest du „%1$s“ installieren?\n\nInstalliere APKs nur aus vertrauenswürdigen Quellen.</string>
     <string name="install_apk_dialog_confirm">Installieren</string>
     <string name="install_apk_permission_title">Berechtigung erforderlich</string>
-    <string name="install_apk_permission_message">Um APK-Dateien zu installieren, benötigt Clint die Berechtigung zum Installieren unbekannter Apps. Du wirst zu den Einstellungen weitergeleitet, um sie zu aktivieren.</string>
+    <string name="install_apk_permission_message">Um APK-Dateien zu installieren, benötigt BrowserG die Berechtigung zum Installieren unbekannter Apps. Du wirst zu den Einstellungen weitergeleitet, um sie zu aktivieren.</string>
     <string name="restart_required_title">Neustart erforderlich</string>
     <string name="restart_required_message">Die App muss neu gestartet werden, damit diese Änderung wirksam wird.</string>
     <string name="restart_required_confirm">Jetzt neu starten</string>
@@ -862,7 +862,7 @@
     <string name="download_info_with_time">%1$s  \u2022  %2$s</string>
     <string name="download_error_unknown">Unbekannter Fehler</string>
     <string name="download_error_playlist_unavailable">Die Video-Playlist konnte nicht abgerufen werden. Sie ist möglicherweise abgelaufen – versuche, die Medien erneut zu erkennen.</string>
-    <string name="download_error_stream_encryption_unsupported">Dieser Stream verwendet die Verschlüsselung %1$s, die Clint nicht entschlüsseln kann.</string>
+    <string name="download_error_stream_encryption_unsupported">Dieser Stream verwendet die Verschlüsselung %1$s, die BrowserG nicht entschlüsseln kann.</string>
     <string name="download_error_stream_key_unavailable">Der zum Entschlüsseln dieses Streams nötige Schlüssel konnte nicht abgerufen werden. Er ist möglicherweise abgelaufen – versuche, die Medien erneut zu erkennen.</string>
     <string name="download_error_link_expired">Der Download-Link ist während der Pause abgelaufen. Starte den Download neu, um einen neuen Link zu erhalten.</string>
     <string name="download_error_mux_failed">Das heruntergeladene Video und Audio konnten nicht zu einer Datei zusammengeführt werden.</string>
@@ -889,7 +889,7 @@
     <string name="download_eta_seconds">%1$d s</string>
     <string name="download_eta_minutes">%1$d Min. %2$d s</string>
     <string name="download_eta_hours">%1$d Std. %2$d Min.</string>
-    <string name="download_notification_channel_name">Clint-Downloads</string>
+    <string name="download_notification_channel_name">BrowserG-Downloads</string>
     <string name="download_notification_channel_desc">Fortschritt beim Herunterladen von Dateien</string>
     <string name="download_event_notification_channel_name">Download-Hinweise</string>
     <string name="download_event_notification_channel_desc">Benachrichtigungen für abgeschlossene, fehlgeschlagene und erneut versuchte Downloads</string>
@@ -917,7 +917,7 @@
     <string name="download_concurrent_segments_title">Gleichzeitige Segmente</string>
     <string name="download_concurrent_segments_desc">Maximale Anzahl an Video-/Audiosegmenten, die beim Erfassen von HLS- oder DASH-Streams gleichzeitig heruntergeladen werden. Die Engine passt dies automatisch an die Geschwindigkeit an, bis zu diesem Limit.</string>
     <string name="download_setting_auto">Automatisch</string>
-    <string name="download_setting_auto_hint">Schiebe ganz nach rechts für „Automatisch“, dann passt Clint den Wert während des Downloads selbstständig an.</string>
+    <string name="download_setting_auto_hint">Schiebe ganz nach rechts für „Automatisch“, dann passt BrowserG den Wert während des Downloads selbstständig an.</string>
     <string name="downloads_setting_auto_value">Automatisch · %1$s</string>
     <string name="download_section_speed_limit">GESCHWINDIGKEITSLIMIT</string>
     <string name="download_speed_limit_title">Geschwindigkeitslimit</string>
@@ -939,7 +939,7 @@
     <string name="download_resumable_yes">Fortsetzbar: Ja</string>
     <string name="download_resumable_no">Fortsetzbar: Nein</string>
     <string name="setup_default_browser_title">Standardbrowser</string>
-    <string name="setup_default_browser_description">Mach Clint Gecko zu deinem Standardbrowser, damit Links aus anderen Apps automatisch hier geöffnet werden. Das ist völlig optional und lässt sich jederzeit in den Einstellungen deines Geräts ändern.</string>
+    <string name="setup_default_browser_description">Mach BrowserG zu deinem Standardbrowser, damit Links aus anderen Apps automatisch hier geöffnet werden. Das ist völlig optional und lässt sich jederzeit in den Einstellungen deines Geräts ändern.</string>
     <string name="setup_default_browser_set_button">Als Standardbrowser festlegen</string>
     <string name="document_viewer_error">Das Dokument konnte nicht geladen werden.\nBitte überprüfe deine Verbindung und versuche es erneut.</string>
     <string name="document_viewer_privacy_policy_title">Datenschutzerklärung</string>
@@ -1069,7 +1069,7 @@
     <string name="surface_intensity_amoled_no_tint_dark_desc">Tiefschwarze Flächen, nur Schaltflächen und Symbole in der Akzentfarbe</string>
     <string name="surface_intensity_amoled_no_tint_light_desc">Reinweiße Flächen, nur Schaltflächen und Symbole in der Akzentfarbe</string>
     <string name="pref_misc_title">Sonstiges</string>
-    <string name="pref_misc_summary">Clint als Standardbrowser festlegen oder den Einrichtungsassistenten erneut ausführen</string>
+    <string name="pref_misc_summary">BrowserG als Standardbrowser festlegen oder den Einrichtungsassistenten erneut ausführen</string>
     <string name="pref_rerun_setup_title">Einrichtungsassistent erneut ausführen</string>
     <string name="pref_rerun_setup_summary">Den ersten Einrichtungsvorgang neu starten</string>
     <string name="rerun_setup_confirm_title">Einrichtungsassistent erneut ausführen?</string>
@@ -1095,7 +1095,7 @@
     <string name="setup_terms_agree">Ich habe die Datenschutzerklärung und die Nutzungsbedingungen gelesen und stimme ihnen zu</string>
     <string name="setup_terms_continue">Zustimmen &amp; fortfahren</string>
     <string name="setup_restore_title">Aus Backup wiederherstellen</string>
-    <string name="setup_restore_subtitle">Du hast ein Clint-Gecko-Backup? Stelle es jetzt wieder her, um deine Einstellungen und Daten zurückzuholen, oder überspringe das, um neu einzurichten.</string>
+    <string name="setup_restore_subtitle">Du hast ein BrowserG-Gecko-Backup? Stelle es jetzt wieder her, um deine Einstellungen und Daten zurückzuholen, oder überspringe das, um neu einzurichten.</string>
     <string name="setup_restore_card_desc">Wähle eine .clintbackup-Datei von deinem Gerät</string>
     <string name="setup_restore_button">Backup wiederherstellen</string>
     <string name="setup_next">Weiter</string>
@@ -1331,11 +1331,11 @@
     <string name="back_close_tab_opener">Aus Links geöffnete Tabs</string>
     <string name="back_close_tab_opener_desc">Schließt einen aus einem Link geöffneten Tab und bringt dich zurück zum Tab, aus dem er geöffnet wurde</string>
     <string name="back_close_tab_any">Jeder Tab</string>
-    <string name="back_close_tab_any_desc">Schließt den aktuellen Tab und wechselt zum zuletzt genutzten Tab. Angeheftete Tabs bleiben offen</string>
+    <string name="back_close_tab_any_desc">Schließt den aktuellen Tab und kehrt zum öffnenden oder zuletzt verwendeten Tab im selben Browserkontext zurück. Ist keiner verfügbar, wird die Startseite geöffnet. Angeheftete Tabs bleiben offen</string>
     <string name="back_close_tab_never">Nie</string>
     <string name="back_close_tab_never_desc">Zurück springt nur zur vorherigen Seite und schließt nie Tabs</string>
     <string name="exit_dialog_title">Beenden?</string>
-    <string name="exit_dialog_message">Möchtest du Clint wirklich beenden?</string>
+    <string name="exit_dialog_message">Möchtest du BrowserG wirklich beenden?</string>
     <string name="exit_dialog_confirm">Beenden</string>
     <string name="image_open_in_new_tab">Bild in neuem Tab öffnen</string>
     <string name="image_open_incognito">Bild im Inkognito-Modus öffnen</string>
@@ -1430,7 +1430,7 @@
     <string name="history_delete_desc">Aus dem Verlauf entfernen</string>
     <string name="suggestion_url_desc">Seiten-URL</string>
     <string name="suggestion_section_search">Suchvorschläge</string>
-    <string name="suggestion_section_clint">Clint-Seiten</string>
+    <string name="suggestion_section_clint">BrowserG-Seiten</string>
     <string name="history_title">Verlauf</string>
     <string name="history_summary">Browser- und Suchverlauf anzeigen und verwalten</string>
     <string name="history_empty">Noch kein Verlauf</string>
@@ -1555,7 +1555,7 @@
     <string name="site_info_cookies_desc">Cookies dieser Website anzeigen, exportieren, importieren oder löschen</string>
     <string name="site_info_site_settings_desc">Berechtigungen für alle Websites verwalten</string>
     <string name="battery_opt_rationale_title">Downloads im Hintergrund erlauben</string>
-    <string name="battery_opt_rationale_message">Damit Downloads weiterlaufen, wenn du zu einer anderen App wechselst, erlaube Clint, die Akku-Optimierung zu ignorieren. Andernfalls kann das System aktive Downloads pausieren oder abbrechen, während die App im Hintergrund ist.</string>
+    <string name="battery_opt_rationale_message">Damit Downloads weiterlaufen, wenn du zu einer anderen App wechselst, erlaube BrowserG, die Akku-Optimierung zu ignorieren. Andernfalls kann das System aktive Downloads pausieren oder abbrechen, während die App im Hintergrund ist.</string>
     <string name="download_metered_warning_title">Getaktetes Netzwerk erkannt</string>
     <string name="download_metered_warning_message">„Nur ungemessene Verbindungen“ ist aktiviert, aber du bist mit einem getakteten Netzwerk verbunden. Möchtest du das getaktete Netzwerk für diesen Download verwenden?</string>
     <string name="action_download_anyway">Trotzdem herunterladen</string>
@@ -1566,7 +1566,7 @@
     <string name="download_conflict_update_link">Link aktualisieren</string>
     <string name="download_already_active_title">Wird bereits heruntergeladen</string>
     <string name="download_already_active_message">„%1$s“ wird bereits heruntergeladen. Als separate Datei erneut herunterladen?</string>
-    <string name="download_foreground_notification_title">Clint-Downloads</string>
+    <string name="download_foreground_notification_title">BrowserG-Downloads</string>
     <string name="download_foreground_notification_text">Downloads laufen im Hintergrund</string>
     <plurals name="download_notification_group_summary">
         <item quantity="one">%1$d Download läuft</item>
@@ -1814,7 +1814,7 @@
     <string name="restore_confirm_title">Daten wiederherstellen?</string>
     <string name="restore_confirm_message">Beim Wiederherstellen werden deine aktuellen Daten für die ausgewählten Kategorien überschrieben. Das lässt sich nicht rückgängig machen.</string>
     <string name="restore_result_success_title">Wiederherstellung abgeschlossen</string>
-    <string name="restore_result_success_message">Deine Daten wurden wiederhergestellt. Clint muss neu gestartet werden, um die Änderungen zu übernehmen.</string>
+    <string name="restore_result_success_message">Deine Daten wurden wiederhergestellt. BrowserG muss neu gestartet werden, um die Änderungen zu übernehmen.</string>
     <string name="restore_result_partial_note">In dieser Sicherung nicht gefunden: %1$s</string>
     <string name="restore_result_error_title">Wiederherstellung fehlgeschlagen</string>
     <string name="restore_result_error_message">Beim Wiederherstellen deiner Daten ist etwas schiefgelaufen.</string>
@@ -2018,7 +2018,7 @@
     <string name="open_in_app_mode_open_desc">Links ohne Nachfrage in ihrer App öffnen</string>
     <string name="open_in_app_dont_ask_again">Nicht erneut fragen</string>
     <string name="homepage_title">Startseite</string>
-    <string name="homepage_clint">Clint-Startseite</string>
+    <string name="homepage_clint">BrowserG-Startseite</string>
     <string name="homepage_clint_desc">Eine aufgeräumte Startseite mit deinen Favoriten und Verknüpfungen</string>
     <string name="homepage_search_engine">Startseite der Suchmaschine</string>
     <string name="homepage_search_engine_desc">Die Startseite deiner gewählten Suchmaschine öffnen</string>
@@ -2042,13 +2042,13 @@
     <string name="homepage_image_full_brightness_title">Bild in voller Helligkeit</string>
     <string name="homepage_image_full_brightness_summary">Dein Foto unverändert anzeigen, ohne abdunkelnde Überlagerung</string>
     <string name="homepage_show_favorites_title">Favoriten anzeigen</string>
-    <string name="homepage_show_favorites_summary">Deine angehefteten Websites und Ordner auf der Clint-Startseite anzeigen</string>
+    <string name="homepage_show_favorites_summary">Deine angehefteten Websites und Ordner auf der BrowserG-Startseite anzeigen</string>
     <string name="homepage_show_quick_actions_title">Schnellaktionen anzeigen</string>
-    <string name="homepage_show_quick_actions_summary">Deine Schnellaktionsschaltflächen auf der Clint-Startseite anzeigen</string>
+    <string name="homepage_show_quick_actions_summary">Deine Schnellaktionsschaltflächen auf der BrowserG-Startseite anzeigen</string>
     <string name="homepage_show_recent_title">Zuletzt besuchte Websites anzeigen</string>
-    <string name="homepage_show_recent_summary">Kürzlich besuchte Websites auf der Clint-Startseite anzeigen</string>
+    <string name="homepage_show_recent_summary">Kürzlich besuchte Websites auf der BrowserG-Startseite anzeigen</string>
     <string name="homepage_center_content_title">Inhalt zentrieren</string>
-    <string name="homepage_center_content_summary">Den Inhalt der Clint-Startseite auf dem Bildschirm vertikal zentrieren</string>
+    <string name="homepage_center_content_summary">Den Inhalt der BrowserG-Startseite auf dem Bildschirm vertikal zentrieren</string>
     <string name="homepage_image_error">Dieses Bild konnte nicht verwendet werden. Bitte versuche ein anderes.</string>
     <string name="homepage_section_header">Kopfbereich</string>
     <string name="homepage_section_shortcuts">Verknüpfungen und Stil</string>
@@ -2228,7 +2228,7 @@
     <string name="shared_compile_action_retry">Erneut versuchen</string>
     <string name="ext_title">Erweiterungen</string>
     <string name="ext_settings_summary">Add-ons, Berechtigungen und Updates</string>
-    <string name="ext_hero_tagline">Mach Clint mit Add-ons aus der Firefox-Community zu deinem eigenen Browser.</string>
+    <string name="ext_hero_tagline">Mach BrowserG mit Add-ons aus der Firefox-Community zu deinem eigenen Browser.</string>
     <string name="ext_hero_summary">%1$d an · %2$d aus</string>
     <string name="ext_get_addons">Add-ons durchstöbern</string>
     <string name="ext_install_file">Aus Datei</string>
@@ -2285,7 +2285,7 @@
     <string name="ext_sites_some">Daten auf diesen Websites lesen und ändern</string>
     <string name="ext_sites_more">+%1$d weitere</string>
     <string name="ext_remove_title">%1$s entfernen?</string>
-    <string name="ext_remove_message">Die Erweiterung und ihre Daten werden aus Clint gelöscht.</string>
+    <string name="ext_remove_message">Die Erweiterung und ihre Daten werden aus BrowserG gelöscht.</string>
     <string name="ext_remove_action">Entfernen</string>
     <string name="ext_link_title">Über Link installieren</string>
     <string name="ext_link_message">Füge einen direkten Link zu einem Erweiterungspaket ein. Installiere Erweiterungen nur aus vertrauenswürdigen Quellen.</string>
@@ -2336,16 +2336,16 @@
     <string name="ext_toast_no_extensions">Keine Erweiterungen zum Aktualisieren</string>
     <string name="ext_err_network">Download fehlgeschlagen. Überprüfe deine Verbindung und versuche es erneut.</string>
     <string name="ext_err_corrupt">Die Erweiterungsdatei ist beschädigt.</string>
-    <string name="ext_err_file">Clint konnte die Erweiterungsdatei nicht öffnen.</string>
+    <string name="ext_err_file">BrowserG konnte die Erweiterungsdatei nicht öffnen.</string>
     <string name="ext_err_unsigned">Diese Erweiterung ist nicht von Mozilla signiert und kann daher nicht installiert werden.</string>
     <string name="ext_err_unsupported">Dies ist kein unterstützter Erweiterungstyp.</string>
     <string name="ext_err_blocked">Diese Erweiterung ist blockiert, da sie als schädlich bekannt ist.</string>
-    <string name="ext_err_incompatible">Diese Erweiterung ist mit dieser Version von Clint nicht kompatibel.</string>
+    <string name="ext_err_incompatible">Diese Erweiterung ist mit dieser Version von BrowserG nicht kompatibel.</string>
     <string name="ext_err_insecure">Erweiterungen können nur über sichere Links (https) installiert werden.</string>
     <string name="ext_err_generic">Die Erweiterung konnte nicht installiert werden.</string>
     <string name="ext_unsigned_title">Nicht verifizierte Erweiterung installieren?</string>
     <string name="ext_unsigned_message">Mozilla hat diese Erweiterung weder geprüft noch signiert. Sie könnte sehen oder ändern, was du auf Websites tust. Installiere sie daher nur, wenn du der Quelle vertraust.</string>
-    <string name="ext_unsigned_note">Nicht verifizierte Erweiterungen werden nicht automatisch aktualisiert. Clint lädt sie bei jedem Start erneut.</string>
+    <string name="ext_unsigned_note">Nicht verifizierte Erweiterungen werden nicht automatisch aktualisiert. BrowserG lädt sie bei jedem Start erneut.</string>
     <string name="ext_unsigned_install_anyway">Trotzdem installieren</string>
     <string name="ext_unsigned_failed">Diese nicht verifizierte Erweiterung konnte nicht installiert werden.</string>
     <string name="ext_perm_unknown">Die Funktion „%1$s“ verwenden</string>
@@ -2369,13 +2369,13 @@
     <string name="ext_perm_nativeMessaging">Mit anderen Apps auf deinem Gerät kommunizieren</string>
     <string name="ext_perm_notifications">Benachrichtigungen anzeigen</string>
     <string name="ext_perm_privacy">Datenschutzeinstellungen ändern</string>
-    <string name="ext_perm_proxy">Steuern, wie Clint sich mit dem Internet verbindet</string>
+    <string name="ext_perm_proxy">Steuern, wie BrowserG sich mit dem Internet verbindet</string>
     <string name="ext_perm_scripting">Skripte auf Websites ausführen</string>
     <string name="ext_perm_search">Suchmaschinen verwenden</string>
     <string name="ext_perm_sessions">Kürzlich geschlossene Tabs sehen</string>
     <string name="ext_perm_storage">Eigene Daten speichern</string>
     <string name="ext_perm_tabs">Die Titel und Adressen deiner Tabs sehen</string>
-    <string name="ext_perm_theme">Das Aussehen von Clint ändern</string>
+    <string name="ext_perm_theme">Das Aussehen von BrowserG ändern</string>
     <string name="ext_perm_topSites">Deine am häufigsten besuchten Websites sehen</string>
     <string name="ext_perm_unlimitedStorage">Große Datenmengen speichern</string>
     <string name="ext_perm_userScripts">Benutzerskripte auf Websites ausführen</string>
@@ -2424,7 +2424,7 @@
     <string name="custom_themes_intro">Erstelle ein Design, indem du jede Farbe selbst auswählst. Jedes Design hat eine helle und eine dunkle Palette; es wird die verwendet, die zu deinem App-Design passt.</string>
     <string name="custom_theme_create">Design erstellen</string>
     <string name="custom_theme_empty_title">Noch keine eigenen Designs</string>
-    <string name="custom_theme_empty_message">Erstelle dein erstes Design und lass Clint Browser genau so aussehen, wie du es magst.</string>
+    <string name="custom_theme_empty_message">Erstelle dein erstes Design und lass BrowserG genau so aussehen, wie du es magst.</string>
     <string name="custom_theme_active">In Verwendung</string>
     <string name="custom_theme_tap_to_apply">Tippe, um dieses Design zu verwenden</string>
     <string name="custom_theme_edit">Bearbeiten</string>
@@ -2765,7 +2765,7 @@
     <string name="mega_error_blocked">MEGA hat den Zugriff auf diesen Link blockiert</string>
     <string name="mega_error_quota">Du hast das Übertragungslimit von MEGA vorerst erreicht. Versuche es später erneut.</string>
     <string name="mega_error_invalid_key">Der Entschlüsselungsschlüssel in diesem Link ist falsch oder unvollständig</string>
-    <string name="mega_error_unsupported">Clint kann diese MEGA-Datei noch nicht herunterladen</string>
+    <string name="mega_error_unsupported">BrowserG kann diese MEGA-Datei noch nicht herunterladen</string>
     <string name="mega_error_busy">MEGA ist gerade ausgelastet. Versuche es gleich noch einmal.</string>
     <string name="mega_error_generic">MEGA konnte diesen Link nicht öffnen (Fehler %d)</string>
     <string name="mega_error_network">MEGA war nicht erreichbar. Überprüfe deine Verbindung und versuche es erneut.</string>
@@ -2841,7 +2841,7 @@
     <string name="video_player_site_fullscreen_summary">Videos im Clint-Player öffnen, wenn du auf die Vollbild-Schaltfläche einer Website tippst. Wenn aus, wird der Player der Website verwendet, und der Clint-Player öffnet sich nur über die schwebende Video-Schaltfläche</string>
     <string name="video_player_floating_button_title">Schwebende Video-Buttons</string>
     <string name="video_player_floating_button_summary">Zeigt Buttons über Videos, um sie im Player von Clint zu öffnen. Der Vollbildmodus von Websites funktioniert auch, wenn das aus ist</string>
-    <string name="custom_tab_open_in_clint">In Clint öffnen</string>
+    <string name="custom_tab_open_in_clint">In BrowserG öffnen</string>
     <string name="menu_find_in_page">Auf Seite suchen</string>
     <string name="find_hint">Auf Seite suchen</string>
     <string name="find_counter">%1$d/%2$d</string>

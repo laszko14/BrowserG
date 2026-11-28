@@ -6,7 +6,6 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DataSaverOn
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
@@ -41,7 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jhaiian.clint.BuildConfig
 import com.jhaiian.clint.R
 import com.jhaiian.clint.settings.common.RowDivider
 import com.jhaiian.clint.settings.common.SettingsRow
@@ -84,17 +82,10 @@ fun MainSettingsScreen(
     onAboutClick: () -> Unit,
     onSupportClintClick: () -> Unit
 ) {
-    val updatesItem = if (BuildConfig.IS_FOSS) {
-        MainSettingsItem(
-            MainSettingsEntry.UPDATES, androidx.compose.material.icons.Icons.Filled.History,
-            stringResource(R.string.view_changelog_title), stringResource(R.string.view_changelog_summary), onUpdatesClick
-        )
-    } else {
-        MainSettingsItem(
-            MainSettingsEntry.UPDATES, androidx.compose.material.icons.Icons.Filled.Update,
-            stringResource(R.string.pref_updates_title), stringResource(R.string.pref_updates_summary), onUpdatesClick
-        )
-    }
+    val updatesItem = MainSettingsItem(
+        MainSettingsEntry.UPDATES, androidx.compose.material.icons.Icons.Filled.Update,
+        stringResource(R.string.pref_updates_title), stringResource(R.string.browserg_manual_updates), onUpdatesClick
+    )
 
     val groups = listOf(
         stringResource(R.string.settings_group_general) to listOf(

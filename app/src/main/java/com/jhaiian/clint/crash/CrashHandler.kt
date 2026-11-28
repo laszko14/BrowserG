@@ -122,7 +122,7 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
 
             val report = buildString {
                 appendLine("============================")
-                appendLine("CLINT GECKO CRASH REPORT")
+                appendLine("BrowserG CRASH REPORT")
                 appendLine("============================")
                 appendLine("Time          : $timestamp")
                 appendLine()

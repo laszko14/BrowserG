@@ -1,16 +1,6 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
-}
-
-val localProperties = Properties()
-val localPropertiesFile = rootProject.file("local.properties")
-if (localPropertiesFile.exists()) {
-    localPropertiesFile.inputStream().use { stream ->
-        localProperties.load(stream)
-    }
 }
 
 val ccacheExecutable: String? = (System.getenv("PATH") ?: "")
@@ -36,11 +26,11 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.jhaiian.clint.gecko"
+        applicationId = "io.github.laszko14.browserg"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.0.6-r2"
+        versionCode = 1
+        versionName = "0.1"
 
         externalNativeBuild {
             cmake {
@@ -62,19 +52,6 @@ android {
         cmake {
             path = rootProject.file("native/websiteblocker-cpp/CMakeLists.txt")
             version = "3.22.1"
-        }
-    }
-
-    val hasSigningConfig = localProperties.getProperty("signingConfig.storePassword") != null
-
-    if (hasSigningConfig) {
-        signingConfigs {
-            create("release") {
-                storeFile = rootProject.file(localProperties.getProperty("signingConfig.storeFile", "app/release_keystore.jks"))
-                storePassword = localProperties.getProperty("signingConfig.storePassword")
-                keyAlias = localProperties.getProperty("signingConfig.keyAlias")
-                keyPassword = localProperties.getProperty("signingConfig.keyPassword")
-            }
         }
     }
 
@@ -101,9 +78,6 @@ android {
             isMinifyEnabled = !skipMinify
             isShrinkResources = !skipMinify
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (hasSigningConfig) {
-                signingConfig = signingConfigs["release"]
-            }
         }
         debug {
             applicationIdSuffix = ".debug"

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clint Gecko</string>
-    <string name="clint_downloader_label">Clint Downloader</string>
+    <string name="app_name">BrowserG</string>
+    <string name="clint_downloader_label">BrowserG Downloader</string>
     <string name="back">Bumalik</string>
     <string name="forward">Pasulong</string>
     <string name="refresh">I-refresh</string>
@@ -108,7 +108,7 @@
     <string name="incognito_search_history_title">Ipakita ang history ng paghahanap sa Incognito Mode</string>
     <string name="incognito_search_history_summary">Isama ang naka-save mong history ng paghahanap bilang mga suggestion habang nagba-browse sa Incognito</string>
     <string name="remember_browsing_mode_title">Tandaan ang browsing mode</string>
-    <string name="remember_browsing_mode_summary">Buksan ulit ang Clint sa Incognito o normal na mode, kung alin ang huli mong ginamit</string>
+    <string name="remember_browsing_mode_summary">Buksan ulit ang BrowserG sa Incognito o normal na mode, kung alin ang huli mong ginamit</string>
     <string name="incognito_notification_channel_name">Mga Incognito tab</string>
     <string name="incognito_notification_channel_desc">Lumalabas habang may bukas na Incognito tab para maisara mo lahat sa isang tap</string>
     <string name="incognito_notification_title">May bukas na Incognito tab</string>
@@ -225,7 +225,7 @@
     <string name="suggestions_api_custom_desc">Magdagdag ng sarili mong suggestions API</string>
     <string name="suggestions_api_off">Naka-off</string>
     <string name="suggestions_api_off_desc">Walang suggestion mula sa web</string>
-    <string name="suggestions_google_warning_message">Makikita ng Google ang bawat letrang tina-type mo habang naghahanap, at maiuugnay ito sa account o IP address mo. Hindi ito kayang pigilan ng Clint.\n\nPara mas protektado ang privacy mo, manatili na lang sa DuckDuckGo.</string>
+    <string name="suggestions_google_warning_message">Makikita ng Google ang bawat letrang tina-type mo habang naghahanap, at maiuugnay ito sa account o IP address mo. Hindi ito kayang pigilan ng BrowserG.\n\nPara mas protektado ang privacy mo, manatili na lang sa DuckDuckGo.</string>
     <string name="custom_search_suggestions_api_dialog_title">Custom na Search Suggestions API</string>
     <string name="custom_search_suggestions_api_name_hint">Pangalan</string>
     <string name="custom_search_suggestions_api_name_required">Kailangan ng pangalan</string>
@@ -240,7 +240,7 @@
     <string name="js_warning_message">Maraming feature ng app ang umaasa sa JavaScript, gaya ng web notifications, desktop mode, at reader mode. Puwede ring masira o hindi maayos na lumabas ang mga website.\n\nSigurado ka bang gusto mong i-off ito?</string>
     <string name="action_turn_off_anyway">I-off pa rin</string>
     <string name="google_warning_title">Paalala sa privacy</string>
-    <string name="google_warning_message">Kokolektahin ng Google ang search data mo at iuugnay ito sa account o IP address mo. Hindi ito kayang pigilan ng Clint.\n\nPara mas protektado ang privacy mo, subukan na lang ang DuckDuckGo o Brave.</string>
+    <string name="google_warning_message">Kokolektahin ng Google ang search data mo at iuugnay ito sa account o IP address mo. Hindi ito kayang pigilan ng BrowserG.\n\nPara mas protektado ang privacy mo, subukan na lang ang DuckDuckGo o Brave.</string>
     <string name="use_google_anyway">Gamitin pa rin ang Google</string>
     <string name="choose_another">Pumili ng iba</string>
     <string name="new_tab">Bagong Tab</string>
@@ -257,7 +257,7 @@
     <string name="about_section_license">LISENSYA</string>
     <string name="about_section_repository">SOURCE CODE</string>
     <string name="about_created_by">Ginawa ni</string>
-    <string name="about_description">Ang Clint Gecko ay isang open-source na browser na batay sa Firefox, na may built-in na ADM (Advanced Download Manager) at Media Capture. Layunin ng Clint Gecko na maging all-in-one mong browser habang nananatiling kaaya-aya gamitin at lubos na customizable. Sa bawat update, palapit nang palapit ang Clint Gecko sa layuning iyon.\n\nAng Jhaiian ecosystem ay may hanggang 500 posibleng kombinasyon ng theme para maiayon mo ang iyong karanasan sa pagba-browse sa gusto mo.\n\nPrayoridad din ang privacy. Naka-opt out ang Clint Gecko sa telemetry ng GeckoView at Mozilla, kaya walang telemetry data na naipapadala sa Mozilla sa pamamagitan ng mga serbisyong iyon. Hindi kumokolekta ng personal mong data ang Clint dahil wala itong backend, analytics, o server para sa pangongolekta ng data. Idinisenyo ang lahat para gumana mismo sa iyong device.</string>
+    <string name="about_description">Ang BrowserG ay isang open-source na browser na batay sa Firefox, na may built-in na ADM (Advanced Download Manager) at Media Capture. Layunin ng BrowserG na maging all-in-one mong browser habang nananatiling kaaya-aya gamitin at lubos na customizable. Sa bawat update, palapit nang palapit ang BrowserG sa layuning iyon.\n\nAng Jhaiian ecosystem ay may hanggang 500 posibleng kombinasyon ng theme para maiayon mo ang iyong karanasan sa pagba-browse sa gusto mo.\n\nPrayoridad din ang privacy. Naka-opt out ang BrowserG sa telemetry ng GeckoView at Mozilla, kaya walang telemetry data na naipapadala sa Mozilla sa pamamagitan ng mga serbisyong iyon. Hindi kumokolekta ng personal mong data ang BrowserG dahil wala itong backend, analytics, o server para sa pangongolekta ng data. Idinisenyo ang lahat para gumana mismo sa iyong device.</string>
     <string name="about_version_info">Bersyon: %1$s (build %2$d)\nDevice architecture: %3$s</string>
     <string name="about_license_text">Ang source code ng proyektong ito ay lisensyado sa ilalim ng GNU General Public License v3.0 (GPLv3).\n\nAng mga pangalang \"Clint\" at \"Clint Gecko,\" ang logo, mga screenshot, at lahat ng kaugnay na branding asset ay mga trademark o proprietary asset ng may-akda at hindi sakop ng GPL license. Kailangan ng malinaw na pahintulot mula sa may-akda para magamit ang mga asset na ito.</string>
     <string name="about_license_link_label">Tingnan ang GPL v3.0 license \u2197</string>
@@ -370,7 +370,7 @@
     <string name="download_manager_title">Download Manager</string>
     <string name="download_manager_summary">Piliin kung aling app ang hahawak sa mga bagong download</string>
     <string name="download_manager_dialog_title">Piliin ang download manager</string>
-    <string name="download_manager_option_clint">Clint (Default)</string>
+    <string name="download_manager_option_clint">BrowserG (Default)</string>
     <string name="download_manager_option_1dm">1DM</string>
     <string name="download_manager_option_1dm_plus">1DM+</string>
     <string name="download_manager_option_1dm_lite">1DM Lite</string>
@@ -500,7 +500,7 @@
     <string name="download_appearance_notif_live_title">Mga live update</string>
     <string name="download_appearance_notif_live_summary">Ipakita ang mga kasalukuyang download bilang live update sa status bar, lock screen, o island</string>
     <string name="download_appearance_notif_live_blocked_title">Payagan sa mga setting ng system</string>
-    <string name="download_appearance_notif_live_blocked_summary">Hinaharang ng Android ang mga live update ng Clint. I-tap para buksan ang mga setting</string>
+    <string name="download_appearance_notif_live_blocked_summary">Hinaharang ng Android ang mga live update ng BrowserG. I-tap para buksan ang mga setting</string>
     <string name="download_dialog_ui_title">UI</string>
     <string name="download_dialog_ui_standard">Standard</string>
     <string name="download_dialog_ui_standard_desc">Maluwag na layout na may mga heading ng seksyon at paglalarawan</string>
@@ -563,7 +563,7 @@
     <string name="crash_copy">Kopyahin ang crash report</string>
     <string name="crash_delete">Burahin ang report</string>
     <string name="crash_report_title">MAGSUMITE NG BUG REPORT</string>
-    <string name="crash_report_instructions">Tulungang pagandahin ang Clint sa pag-report ng mga bug sa GitHub. Walang data na awtomatikong ipinapadala \u2014 ikaw ang pipili kung ano ang ibabahagi.</string>
+    <string name="crash_report_instructions">Tulungang pagandahin ang BrowserG sa pag-report ng mga bug sa GitHub. Walang data na awtomatikong ipinapadala \u2014 ikaw ang pipili kung ano ang ibabahagi.</string>
     <string name="crash_steps_title">Paano magsumite ng report</string>
     <string name="crash_step_reproduce">I-reproduce ang crash o bug</string>
     <string name="crash_step_expand">Buksan ang crash entry para i-expand ito</string>
@@ -827,7 +827,7 @@
     <string name="download_storage_permission_message">Kailangan ang access sa storage para i-save ang mga na-download na file sa iyong Downloads folder.</string>
     <string name="voice_search">Voice search</string>
     <string name="voice_search_permission_title">Access sa microphone</string>
-    <string name="voice_search_permission_message">Kailangan ng Clint ng access sa microphone para gamitin ang voice search.</string>
+    <string name="voice_search_permission_message">Kailangan ng BrowserG ng access sa microphone para gamitin ang voice search.</string>
     <string name="voice_search_not_available">Hindi available ang voice search sa device na ito</string>
 
     <string name="toast_downloading">Dina-download ang %1$s</string>
@@ -838,7 +838,7 @@
     <string name="install_apk_dialog_message">Gusto mo bang i-install ang \"%1$s\"?\n\nMag-install lang ng APK mula sa mga source na pinagkakatiwalaan mo.</string>
     <string name="install_apk_dialog_confirm">I-install</string>
     <string name="install_apk_permission_title">Kailangan ng permission</string>
-    <string name="install_apk_permission_message">Para makapag-install ng APK, kailangan ng Clint ng permission na mag-install ng mga app mula sa hindi kilalang source. Dadalhin ka sa Settings para i-enable ito.</string>
+    <string name="install_apk_permission_message">Para makapag-install ng APK, kailangan ng BrowserG ng permission na mag-install ng mga app mula sa hindi kilalang source. Dadalhin ka sa Settings para i-enable ito.</string>
 
     <string name="restart_required_title">Kailangan ng restart</string>
     <string name="restart_required_message">Kailangang mag-restart ang app para mailapat ang pagbabagong ito.</string>
@@ -870,7 +870,7 @@
     <string name="download_info_with_time">%1$s  \u2022  %2$s</string>
     <string name="download_error_unknown">Hindi kilalang error</string>
     <string name="download_error_playlist_unavailable">Hindi makuha ang playlist ng video. Baka expired na ito — subukang i-detect ulit ang media.</string>
-    <string name="download_error_stream_encryption_unsupported">Gumagamit ang stream na ito ng %1$s encryption, na hindi kayang i-decrypt ng Clint.</string>
+    <string name="download_error_stream_encryption_unsupported">Gumagamit ang stream na ito ng %1$s encryption, na hindi kayang i-decrypt ng BrowserG.</string>
     <string name="download_error_stream_key_unavailable">Hindi makuha ang key na kailangan para i-decrypt ang stream na ito. Baka expired na ito — subukang i-detect ulit ang media.</string>
     <string name="download_error_link_expired">Nag-expire ang download link habang naka-pause. I-restart ang download para makakuha ng bagong link.</string>
     <string name="download_error_mux_failed">Hindi napagsama ang na-download na video at audio sa isang file.</string>
@@ -897,7 +897,7 @@
     <string name="download_eta_seconds">%1$ds</string>
     <string name="download_eta_minutes">%1$dm %2$ds</string>
     <string name="download_eta_hours">%1$dh %2$dm</string>
-    <string name="download_notification_channel_name">Mga Download ng Clint</string>
+    <string name="download_notification_channel_name">Mga Download ng BrowserG</string>
     <string name="download_notification_channel_desc">Progress ng pag-download ng file</string>
     <string name="download_event_notification_channel_name">Mga Alerto sa Download</string>
     <string name="download_event_notification_channel_desc">Mga notification kapag natapos, nabigo, o nire-retry ang isang download</string>
@@ -925,7 +925,7 @@
     <string name="download_concurrent_segments_title">Sabay-sabay na Segments</string>
     <string name="download_concurrent_segments_desc">Pinakamataas na bilang ng video/audio segments na ida-download nang sabay-sabay kapag kumukuha ng HLS o DASH streams. Awtomatikong inaayos ito ng engine batay sa bilis, hanggang sa limitasyong ito.</string>
     <string name="download_setting_auto">Awtomatiko</string>
-    <string name="download_setting_auto_hint">I-slide hanggang dulo pakanan para sa Awtomatiko, at kusa itong aayusin ng Clint habang nagda-download.</string>
+    <string name="download_setting_auto_hint">I-slide hanggang dulo pakanan para sa Awtomatiko, at kusa itong aayusin ng BrowserG habang nagda-download.</string>
     <string name="downloads_setting_auto_value">Awtomatiko · %1$s</string>
     <string name="download_section_speed_limit">SPEED LIMIT</string>
     <string name="download_speed_limit_title">Speed Limit</string>
@@ -948,7 +948,7 @@
     <string name="download_resumable_no">Puwedeng ituloy: Hindi</string>
 
     <string name="setup_default_browser_title">Default na Browser</string>
-    <string name="setup_default_browser_description">Gawing default browser mo ang Clint Gecko para awtomatikong dito magbukas ang mga link mula sa ibang app. Opsyonal lang ito, puwede mo itong baguhin anumang oras sa settings ng iyong device.</string>
+    <string name="setup_default_browser_description">Gawing default browser mo ang BrowserG para awtomatikong dito magbukas ang mga link mula sa ibang app. Opsyonal lang ito, puwede mo itong baguhin anumang oras sa settings ng iyong device.</string>
     <string name="setup_default_browser_set_button">Itakda bilang Default na Browser</string>
 
     <string name="document_viewer_error">Hindi na-load ang dokumento.\nPaki-check ang iyong koneksyon at subukan ulit.</string>
@@ -1080,7 +1080,7 @@
     <string name="surface_intensity_amoled_no_tint_dark_desc">Purong itim na surface, accent color lang sa mga button at icon</string>
     <string name="surface_intensity_amoled_no_tint_light_desc">Purong puting surface, accent color lang sa mga button at icon</string>
     <string name="pref_misc_title">Miscellaneous</string>
-    <string name="pref_misc_summary">Gawing default browser ang Clint o ulitin ang setup wizard</string>
+    <string name="pref_misc_summary">Gawing default browser ang BrowserG o ulitin ang setup wizard</string>
     <string name="pref_rerun_setup_title">Ulitin ang Setup Wizard</string>
     <string name="pref_rerun_setup_summary">Ulitin ang unang setup ng app</string>
     <string name="rerun_setup_confirm_title">Ulitin ang Setup Wizard?</string>
@@ -1108,7 +1108,7 @@
     <string name="setup_terms_continue">Sumang-ayon at Magpatuloy</string>
 
     <string name="setup_restore_title">I-restore mula sa Backup</string>
-    <string name="setup_restore_subtitle">May backup ka ba ng Clint Gecko? I-restore ito ngayon para maibalik ang mga setting at data mo, o laktawan para mag-set up mula sa simula.</string>
+    <string name="setup_restore_subtitle">May backup ka ba ng BrowserG? I-restore ito ngayon para maibalik ang mga setting at data mo, o laktawan para mag-set up mula sa simula.</string>
     <string name="setup_restore_card_desc">Pumili ng .clintbackup file mula sa iyong device</string>
     <string name="setup_restore_button">I-restore ang Backup</string>
     <string name="setup_next">Susunod</string>
@@ -1348,11 +1348,11 @@
     <string name="back_close_tab_opener">Mga tab na binuksan mula sa link</string>
     <string name="back_close_tab_opener_desc">Isinasara ang tab na binuksan mula sa link at ibinabalik ka sa tab na nagbukas nito</string>
     <string name="back_close_tab_any">Kahit anong tab</string>
-    <string name="back_close_tab_any_desc">Isinasara ang kasalukuyang tab at lilipat sa huling tab na ginamit mo. Hindi isinasara ang mga naka-pin na tab</string>
+    <string name="back_close_tab_any_desc">Isinasara ang kasalukuyang tab at bumabalik sa tab na nagbukas nito o sa huling ginamit sa parehong konteksto ng pagba-browse. Kung wala, bubuksan ang home page. Mananatiling bukas ang mga naka-pin na tab</string>
     <string name="back_close_tab_never">Hindi kailanman</string>
     <string name="back_close_tab_never_desc">Babalik lang ang Back sa nakaraang page at hindi kailanman magsasara ng tab</string>
     <string name="exit_dialog_title">Mag-exit?</string>
-    <string name="exit_dialog_message">Sigurado ka bang gusto mong mag-exit sa Clint?</string>
+    <string name="exit_dialog_message">Sigurado ka bang gusto mong mag-exit sa BrowserG?</string>
     <string name="exit_dialog_confirm">Mag-exit</string>
 
     <string name="image_open_in_new_tab">Buksan ang larawan sa bagong tab</string>
@@ -1452,7 +1452,7 @@
     <string name="history_delete_desc">Alisin sa history</string>
     <string name="suggestion_url_desc">URL ng pahina</string>
     <string name="suggestion_section_search">Mga search suggestion</string>
-    <string name="suggestion_section_clint">Mga page ng Clint</string>
+    <string name="suggestion_section_clint">Mga page ng BrowserG</string>
     <string name="history_title">History</string>
     <string name="history_summary">Tingnan at i-manage ang history ng pag-browse at paghahanap</string>
     <string name="history_empty">Wala pang history</string>
@@ -1581,7 +1581,7 @@
     <string name="site_info_site_settings_desc">Pamahalaan ang mga permiso ng lahat ng website</string>
 
     <string name="battery_opt_rationale_title">Payagan ang pag-download sa background</string>
-    <string name="battery_opt_rationale_message">Para magpatuloy ang mga download kapag lumipat ka sa ibang app, payagan ang Clint na i-ignore ang battery optimization. Kung hindi, maaaring i-pause o i-cancel ng system ang mga aktibong download habang nasa background ang app.</string>
+    <string name="battery_opt_rationale_message">Para magpatuloy ang mga download kapag lumipat ka sa ibang app, payagan ang BrowserG na i-ignore ang battery optimization. Kung hindi, maaaring i-pause o i-cancel ng system ang mga aktibong download habang nasa background ang app.</string>
     <string name="download_metered_warning_title">May nakitang metered na network</string>
     <string name="download_metered_warning_message">Naka-enable ang \u201cUnmetered lang\u201d, pero nakakonekta ka sa metered na network. Gusto mo bang gamitin ang metered na network para i-download ang file na ito?</string>
     <string name="action_download_anyway">I-download pa rin</string>
@@ -1592,7 +1592,7 @@
     <string name="download_conflict_update_link">I-update ang Link</string>
     <string name="download_already_active_title">Dina-download na</string>
     <string name="download_already_active_message">Dina-download na ang \"%1$s\". I-download ulit ito bilang hiwalay na file?</string>
-    <string name="download_foreground_notification_title">Mga Download ng Clint</string>
+    <string name="download_foreground_notification_title">Mga Download ng BrowserG</string>
     <string name="download_foreground_notification_text">Tumatakbo ang mga download sa background</string>
     <plurals name="download_notification_group_summary">
         <item quantity="other">%1$d download ang isinasagawa</item>
@@ -1879,7 +1879,7 @@
     <string name="restore_confirm_message">Papalitan ng restore ang kasalukuyan mong data sa mga napiling kategorya. Hindi na ito mababawi.</string>
 
     <string name="restore_result_success_title">Kumpleto na ang Restore</string>
-    <string name="restore_result_success_message">Naibalik na ang data mo. Kailangang mag-restart ng Clint para mailapat ang mga pagbabago.</string>
+    <string name="restore_result_success_message">Naibalik na ang data mo. Kailangang mag-restart ng BrowserG para mailapat ang mga pagbabago.</string>
     <string name="restore_result_partial_note">Hindi nakita sa backup na ito: %1$s</string>
     <string name="restore_result_error_title">Nabigo ang Restore</string>
     <string name="restore_result_error_message">May naganap na error habang ibinabalik ang iyong data.</string>
@@ -2090,7 +2090,7 @@
     <string name="open_in_app_mode_open_desc">Buksan agad ang mga link sa kanilang app nang hindi nagtatanong</string>
     <string name="open_in_app_dont_ask_again">Huwag nang itanong ulit</string>
     <string name="homepage_title">Homepage</string>
-    <string name="homepage_clint">Homepage ng Clint</string>
+    <string name="homepage_clint">Homepage ng BrowserG</string>
     <string name="homepage_clint_desc">Malinis na panimulang pahina na may mga paborito at shortcut mo</string>
     <string name="homepage_search_engine">Homepage ng Search Engine</string>
     <string name="homepage_search_engine_desc">Buksan ang homepage ng napili mong search engine</string>
@@ -2114,13 +2114,13 @@
     <string name="homepage_image_full_brightness_title">Larawan sa Buong Liwanag</string>
     <string name="homepage_image_full_brightness_summary">Ipakita ang larawan mo kung ano talaga ito, nang walang pampadilim na overlay</string>
     <string name="homepage_show_favorites_title">Ipakita ang mga paborito</string>
-    <string name="homepage_show_favorites_summary">Ipakita ang mga naka-pin mong site at folder sa homepage ng Clint</string>
+    <string name="homepage_show_favorites_summary">Ipakita ang mga naka-pin mong site at folder sa homepage ng BrowserG</string>
     <string name="homepage_show_quick_actions_title">Ipakita ang mga mabilisang shortcut</string>
-    <string name="homepage_show_quick_actions_summary">Ipakita ang iyong mga button ng mabilisang aksyon sa homepage ng Clint</string>
+    <string name="homepage_show_quick_actions_summary">Ipakita ang iyong mga button ng mabilisang aksyon sa homepage ng BrowserG</string>
     <string name="homepage_show_recent_title">Ipakita ang kamakailang binisita</string>
-    <string name="homepage_show_recent_summary">Ipakita ang mga site na kamakailan mong binisita sa homepage ng Clint</string>
+    <string name="homepage_show_recent_summary">Ipakita ang mga site na kamakailan mong binisita sa homepage ng BrowserG</string>
     <string name="homepage_center_content_title">I-center ang nilalaman</string>
-    <string name="homepage_center_content_summary">I-center nang patayo ang nilalaman ng homepage ng Clint sa screen</string>
+    <string name="homepage_center_content_summary">I-center nang patayo ang nilalaman ng homepage ng BrowserG sa screen</string>
     <string name="homepage_image_error">Hindi magamit ang larawang iyon. Subukan ang iba.</string>
     <string name="homepage_section_header">Header</string>
     <string name="homepage_section_shortcuts">Mga shortcut at istilo</string>
@@ -2300,7 +2300,7 @@
     <string name="shared_compile_action_retry">Subukan ulit</string>
     <string name="ext_title">Mga Extension</string>
     <string name="ext_settings_summary">Mga add-on, pahintulot, at update</string>
-    <string name="ext_hero_tagline">Gawing sa iyo ang Clint gamit ang mga add-on mula sa Firefox community.</string>
+    <string name="ext_hero_tagline">Gawing sa iyo ang BrowserG gamit ang mga add-on mula sa Firefox community.</string>
     <string name="ext_hero_summary">%1$d naka-on · %2$d naka-off</string>
     <string name="ext_get_addons">Mag-browse ng mga add-on</string>
     <string name="ext_install_file">Mula sa file</string>
@@ -2357,7 +2357,7 @@
     <string name="ext_sites_some">Magbasa at magbago ng data sa mga website na ito</string>
     <string name="ext_sites_more">+%1$d pa</string>
     <string name="ext_remove_title">Alisin ang %1$s?</string>
-    <string name="ext_remove_message">Mabubura sa Clint ang extension at ang data nito.</string>
+    <string name="ext_remove_message">Mabubura sa BrowserG ang extension at ang data nito.</string>
     <string name="ext_remove_action">Alisin</string>
     <string name="ext_link_title">Mag-install mula sa link</string>
     <string name="ext_link_message">I-paste ang direktang link sa package ng extension. Mag-install lang ng mga extension mula sa mga source na pinagkakatiwalaan mo.</string>
@@ -2408,16 +2408,16 @@
     <string name="ext_toast_no_extensions">Walang extension na ia-update</string>
     <string name="ext_err_network">Nabigo ang download. Tingnan ang koneksyon mo at subukan ulit.</string>
     <string name="ext_err_corrupt">Sira ang file ng extension.</string>
-    <string name="ext_err_file">Hindi mabuksan ng Clint ang file ng extension.</string>
+    <string name="ext_err_file">Hindi mabuksan ng BrowserG ang file ng extension.</string>
     <string name="ext_err_unsigned">Hindi pirmado ng Mozilla ang extension na ito kaya hindi ito mai-install.</string>
     <string name="ext_err_unsupported">Hindi ito sinusuportahang uri ng extension.</string>
     <string name="ext_err_blocked">Naka-block ang extension na ito dahil kilala itong mapanganib.</string>
-    <string name="ext_err_incompatible">Hindi compatible ang extension na ito sa bersyong ito ng Clint.</string>
+    <string name="ext_err_incompatible">Hindi compatible ang extension na ito sa bersyong ito ng BrowserG.</string>
     <string name="ext_err_insecure">Sa mga secure na link (https) lang puwedeng mag-install ng extension.</string>
     <string name="ext_err_generic">Hindi ma-install ang extension.</string>
     <string name="ext_unsigned_title">I-install ang hindi beripikadong extension?</string>
     <string name="ext_unsigned_message">Hindi pa ito nire-review o pinipirmahan ng Mozilla. Puwede nitong makita o baguhin ang ginagawa mo sa mga website, kaya i-install lang kung tiwala ka sa pinanggalingan nito.</string>
-    <string name="ext_unsigned_note">Hindi kusang nag-a-update ang mga hindi beripikadong extension. Nilo-load ulit ito ng Clint tuwing magbubukas ito.</string>
+    <string name="ext_unsigned_note">Hindi kusang nag-a-update ang mga hindi beripikadong extension. Nilo-load ulit ito ng BrowserG tuwing magbubukas ito.</string>
     <string name="ext_unsigned_install_anyway">I-install pa rin</string>
     <string name="ext_unsigned_failed">Hindi ma-install ang hindi beripikadong extension na ito.</string>
     <string name="ext_perm_unknown">Gamitin ang feature na “%1$s”</string>
@@ -2441,13 +2441,13 @@
     <string name="ext_perm_nativeMessaging">Makipag-usap sa ibang app sa device mo</string>
     <string name="ext_perm_notifications">Magpakita ng mga notification</string>
     <string name="ext_perm_privacy">Magpalit ng mga setting ng privacy</string>
-    <string name="ext_perm_proxy">Kontrolin kung paano kumokonekta ang Clint sa internet</string>
+    <string name="ext_perm_proxy">Kontrolin kung paano kumokonekta ang BrowserG sa internet</string>
     <string name="ext_perm_scripting">Magpatakbo ng mga script sa mga website</string>
     <string name="ext_perm_search">Gumamit ng mga search engine</string>
     <string name="ext_perm_sessions">Makita ang mga kamakailang isinarang tab</string>
     <string name="ext_perm_storage">Mag-save ng sarili nitong data</string>
     <string name="ext_perm_tabs">Makita ang mga pamagat at address ng mga tab mo</string>
-    <string name="ext_perm_theme">Baguhin ang itsura ng Clint</string>
+    <string name="ext_perm_theme">Baguhin ang itsura ng BrowserG</string>
     <string name="ext_perm_topSites">Makita ang mga pinakamadalas mong binibisita</string>
     <string name="ext_perm_unlimitedStorage">Mag-imbak ng maraming data</string>
     <string name="ext_perm_userScripts">Magpatakbo ng mga user script sa mga website</string>
@@ -2496,7 +2496,7 @@
     <string name="custom_themes_intro">Bumuo ng tema sa pamamagitan ng pagpili ng bawat kulay. May light at dark na palette ang bawat tema, at ang tumutugma sa tema ng app ang gagamitin.</string>
     <string name="custom_theme_create">Gumawa ng tema</string>
     <string name="custom_theme_empty_title">Wala ka pang custom na tema</string>
-    <string name="custom_theme_empty_message">Gawin ang una mong tema at ayusin ang Clint Browser ayon sa gusto mo.</string>
+    <string name="custom_theme_empty_message">Gawin ang una mong tema at ayusin ang BrowserG ayon sa gusto mo.</string>
     <string name="custom_theme_active">Ginagamit</string>
     <string name="custom_theme_tap_to_apply">I-tap para gamitin ang temang ito</string>
     <string name="custom_theme_edit">I-edit</string>
@@ -2837,7 +2837,7 @@
     <string name="mega_error_blocked">Hinarangan ng MEGA ang access sa link na ito</string>
     <string name="mega_error_quota">Naabot mo na ang transfer limit ng MEGA sa ngayon. Subukan ulit mamaya.</string>
     <string name="mega_error_invalid_key">Mali o kulang ang decryption key sa link na ito</string>
-    <string name="mega_error_unsupported">Hindi pa kayang i-download ng Clint ang MEGA file na ito</string>
+    <string name="mega_error_unsupported">Hindi pa kayang i-download ng BrowserG ang MEGA file na ito</string>
     <string name="mega_error_busy">Abala ang MEGA ngayon. Subukan ulit maya-maya.</string>
     <string name="mega_error_generic">Hindi mabuksan ng MEGA ang link na ito (error %d)</string>
     <string name="mega_error_network">Hindi maabot ang MEGA. Tingnan ang koneksyon mo at subukan ulit.</string>
@@ -2913,7 +2913,7 @@
     <string name="video_player_site_fullscreen_summary">Buksan ang video sa player ng Clint kapag pinindot mo ang sariling fullscreen button ng website. Kapag naka-off, ang player ng website ang gagamitin at bubukas lang ang player ng Clint mula sa floating na video button</string>
     <string name="video_player_floating_button_title">Floating na video button</string>
     <string name="video_player_floating_button_summary">Magpakita ng mga button sa ibabaw ng video para buksan ito sa player ng Clint. Gagana pa rin ang fullscreen ng website kahit naka-off ito</string>
-    <string name="custom_tab_open_in_clint">Buksan sa Clint</string>
+    <string name="custom_tab_open_in_clint">Buksan sa BrowserG</string>
     <string name="menu_find_in_page">Maghanap sa pahina</string>
     <string name="find_hint">Maghanap sa pahina</string>
     <string name="find_counter">%1$d/%2$d</string>

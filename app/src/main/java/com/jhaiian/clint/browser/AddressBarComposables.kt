@@ -27,6 +27,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.alpha
@@ -82,10 +84,14 @@ import com.jhaiian.clint.browser.delegates.copyCurrentPageLink
 import com.jhaiian.clint.browser.delegates.pasteAndGo
 import com.jhaiian.clint.browser.delegates.pasteIntoSearch
 import com.jhaiian.clint.browser.delegates.openTranslatePage
+import com.jhaiian.clint.browser.delegates.closeTabFromStrip
+import com.jhaiian.clint.browser.toolbar.ToolbarButton
+import com.jhaiian.clint.browser.toolbar.icon
 import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.extensions.ExtensionIconTile
 import com.jhaiian.clint.extensions.ExtensionInfo
 import com.jhaiian.clint.extensions.ExtensionStatus
+import com.jhaiian.clint.tabs.BrowserTab
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 @Composable
@@ -330,113 +336,150 @@ internal fun AddressBarRow(
                 }
             }
         }
-        activity.uiState.toolbarLayout.visibleButtons.forEach { button ->
-            when (button) {
-                com.jhaiian.clint.browser.toolbar.ToolbarButton.EXTENSIONS -> {
-                    val pinnedLimit = ClintExtensions.pinnedLimit(LocalConfiguration.current.screenWidthDp)
-                    val pinnedExtensions = visiblePinnedExtensions(isIncognito)
-                    val overflowIds = pinnedExtensions.drop(pinnedLimit).map { it.id }.toSet()
-                    PinnedExtensionButtons(activity, pinnedExtensions.take(pinnedLimit))
-                    if (ClintExtensions.buttonPinned || overflowIds.isNotEmpty()) {
-                        com.jhaiian.clint.browser.menu.ExtensionsSearchBarButton(activity, overflowIds)
-                    }
-                }
-                com.jhaiian.clint.browser.toolbar.ToolbarButton.MEDIA_CAPTURE -> {
-                    if (isMediaCaptureEnabled) {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 10.dp)
-                                .size(34.dp)
-                        ) {
+        BoxWithConstraints {
+            val addressWidth = minOf(88.dp, maxWidth / 2)
+            Row(
+                modifier = Modifier
+                    .widthIn(max = maxWidth - addressWidth)
+                    .horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                activity.uiState.toolbarLayout.visibleButtons.forEach { button ->
+                    when (button) {
+                        ToolbarButton.EXTENSIONS -> {
+                            val pinnedLimit = ClintExtensions.pinnedLimit(LocalConfiguration.current.screenWidthDp)
+                            val pinnedExtensions = visiblePinnedExtensions(isIncognito)
+                            val overflowIds = pinnedExtensions.drop(pinnedLimit).map { it.id }.toSet()
+                            PinnedExtensionButtons(activity, pinnedExtensions.take(pinnedLimit))
+                            if (ClintExtensions.buttonPinned || overflowIds.isNotEmpty()) {
+                                com.jhaiian.clint.browser.menu.ExtensionsSearchBarButton(activity, overflowIds)
+                            }
+                        }
+                        ToolbarButton.MEDIA_CAPTURE -> {
+                            if (isMediaCaptureEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 10.dp)
+                                        .size(34.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onMediaCaptureClick)
+                                    ) {
+                                        Icon(
+                                            imageVector = androidx.compose.material.icons.Icons.Filled.VideoLibrary,
+                                            contentDescription = stringResource(R.string.menu_media_capture),
+                                            tint = colors.iconTint,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    if (mediaCaptureCount > 0) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 2.dp, y = (-2).dp)
+                                                .defaultMinSize(minWidth = 13.dp)
+                                                .height(13.dp)
+                                                .clip(RoundedCornerShape(6.5.dp))
+                                                .background(colors.primary)
+                                                .padding(horizontal = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = com.jhaiian.clint.ui.status.formatCompactCount(mediaCaptureCount.toLong()),
+                                                color = colors.onPrimary,
+                                                fontSize = 9.sp,
+                                                lineHeight = 9.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        ToolbarButton.PROFILE -> {
+                            if (!isIncognito) com.jhaiian.clint.profiles.ProfileToolbarButton(activity)
+                        }
+                        ToolbarButton.TAB_COUNT -> {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .matchParentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onMediaCaptureClick)
+                                    .padding(start = 10.dp)
+                                    .defaultMinSize(minWidth = 34.dp, minHeight = 26.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .border(2.dp, colors.primary, RoundedCornerShape(5.dp))
+                                    .combinedClickable(
+                                        onClick = onTabCountClick,
+                                        onLongClickLabel = stringResource(if (isIncognito) R.string.new_incognito_tab else R.string.new_tab),
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (isIncognito) activity.onNewIncognitoTab() else activity.onNewTab()
+                                        }
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = tabCountText,
+                                    color = colors.primary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 12.sp,
+                                    letterSpacing = 0.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = LocalTextStyle.current.copy(
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        lineHeightStyle = LineHeightStyle(
+                                            alignment = LineHeightStyle.Alignment.Center,
+                                            trim = LineHeightStyle.Trim.Both
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                        ToolbarButton.CLOSE_TAB -> {
+                            val activeTab = activity.tabManager.activeTab
+                            if (activeTab == null || activeTab.id != activeTabId ||
+                                !activity.canCloseFromAddressBar(activeTab)
+                            ) return@forEach
+                            Box(
+                                modifier = Modifier
+                                    .size(if (activity.uiState.toolbarLayout.compact) 36.dp else 40.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        activity.tabManager.activeTab
+                                            ?.takeIf { activity.canCloseFromAddressBar(it) }
+                                            ?.let { activity.closeTabFromStrip(it.id) }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Filled.VideoLibrary,
-                                    contentDescription = stringResource(R.string.menu_media_capture),
+                                    imageVector = button.icon(),
+                                    contentDescription = stringResource(R.string.close_tab),
                                     tint = colors.iconTint,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
-                            if (mediaCaptureCount > 0) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 2.dp, y = (-2).dp)
-                                        .defaultMinSize(minWidth = 13.dp)
-                                        .height(13.dp)
-                                        .clip(RoundedCornerShape(6.5.dp))
-                                        .background(colors.primary)
-                                        .padding(horizontal = 3.dp)
-                                ) {
-                                    Text(
-                                        text = com.jhaiian.clint.ui.status.formatCompactCount(mediaCaptureCount.toLong()),
-                                        color = colors.onPrimary,
-                                        fontSize = 9.sp,
-                                        lineHeight = 9.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
+                        }
+                        ToolbarButton.MENU -> {
+                            Box(modifier = Modifier.padding(start = 4.dp).size(40.dp), contentAlignment = Alignment.Center) {
+                                com.jhaiian.clint.browser.menu.MenuTriggerButton(activity)
                             }
                         }
-                    }
-                }
-                com.jhaiian.clint.browser.toolbar.ToolbarButton.PROFILE -> {
-                    if (!isIncognito) com.jhaiian.clint.profiles.ProfileToolbarButton(activity)
-                }
-                com.jhaiian.clint.browser.toolbar.ToolbarButton.TAB_COUNT -> {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .padding(start = 10.dp)
-                            .defaultMinSize(minWidth = 34.dp, minHeight = 26.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .border(2.dp, colors.primary, RoundedCornerShape(5.dp))
-                            .combinedClickable(
-                                onClick = onTabCountClick,
-                                onLongClickLabel = stringResource(if (isIncognito) R.string.new_incognito_tab else R.string.new_tab),
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (isIncognito) activity.onNewIncognitoTab() else activity.onNewTab()
-                                }
-                            )
-                            .padding(horizontal = 5.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = tabCountText,
-                            color = colors.primary,
-                            fontSize = 12.sp,
-                            lineHeight = 12.sp,
-                            letterSpacing = 0.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false,
-                            style = LocalTextStyle.current.copy(
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                lineHeightStyle = LineHeightStyle(
-                                    alignment = LineHeightStyle.Alignment.Center,
-                                    trim = LineHeightStyle.Trim.Both
-                                )
-                            )
-                        )
-                    }
-                }
-                com.jhaiian.clint.browser.toolbar.ToolbarButton.MENU -> {
-                    Box(modifier = Modifier.padding(start = 4.dp).size(40.dp), contentAlignment = Alignment.Center) {
-                        com.jhaiian.clint.browser.menu.MenuTriggerButton(activity)
                     }
                 }
             }
         }
     }
 }
+
+private fun MainActivity.canCloseFromAddressBar(tab: BrowserTab): Boolean =
+    !tab.isRefreshLinkTab && tabManager.effectiveShortcutId(tab) == null
 
 private fun visiblePinnedExtensions(isIncognito: Boolean): List<ExtensionInfo> {
     val pinnedIds = ClintExtensions.pinnedIds

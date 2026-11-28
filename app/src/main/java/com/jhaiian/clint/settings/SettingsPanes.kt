@@ -18,6 +18,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
+import com.jhaiian.clint.browser.delegates.DEFAULT_BACK_CLOSE_TAB
+import com.jhaiian.clint.browser.delegates.PREF_BACK_CLOSE_TAB
 import com.jhaiian.clint.browser.webview.ClintGecko
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,7 +75,6 @@ import com.jhaiian.clint.settings.site.SiteSettingsUiState
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionActivity
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase
 import com.jhaiian.clint.settings.update.UpdateSettingsScreen
-import com.jhaiian.clint.settings.update.UpdateSettingsUiState
 import com.jhaiian.clint.setup.SetupActivity
 import com.jhaiian.clint.ui.ClintTimePickerDialog
 import com.jhaiian.clint.ui.DocumentViewer
@@ -123,13 +124,6 @@ private const val PREF_HTTPS_ONLY = "https_only"
 private const val DEFAULT_CUSTOM_USER_AGENT = true
 private const val DEFAULT_HTTPS_ONLY = true
 
-private const val PREF_CHECK_UPDATE_ON_LAUNCH = "check_update_on_launch"
-private const val PREF_SKIP_UPDATE_ON_METERED = "skip_update_on_metered"
-private const val PREF_BETA_CHANNEL = "beta_channel"
-private const val DEFAULT_CHECK_UPDATE_ON_LAUNCH = true
-private const val DEFAULT_SKIP_UPDATE_ON_METERED = true
-private const val DEFAULT_BETA_CHANNEL = false
-
 @Composable
 private fun OnResume(action: () -> Unit) {
     val owner = LocalLifecycleOwner.current
@@ -164,7 +158,7 @@ fun LookAndFeelPane(activity: SettingsActivity) {
             initialTabGroupsEnabled = com.jhaiian.clint.tabs.TabGroupPrefs.isEnabled(prefs),
             initialTabGroupBarPosition = com.jhaiian.clint.tabs.TabBarPlacement.normalize(prefs.getString(com.jhaiian.clint.tabs.TabBarPlacement.PREF_TAB_GROUP_BAR_POSITION, null)),
             initialExitConfirmation = prefs.getString("exit_confirmation", "toast") ?: "toast",
-            initialBackCloseTab = prefs.getString("back_close_tab", "opener") ?: "opener",
+            initialBackCloseTab = prefs.getString(PREF_BACK_CLOSE_TAB, DEFAULT_BACK_CLOSE_TAB) ?: DEFAULT_BACK_CLOSE_TAB,
             initialPopupAlertStyle = prefs.getString("popup_alert_style", "dialog") ?: "dialog",
             initialPopupExtensionsFirst = prefs.getBoolean("popup_extensions_first", true)
         )
@@ -184,7 +178,7 @@ fun LookAndFeelPane(activity: SettingsActivity) {
         uiState.tabGroupsEnabled = com.jhaiian.clint.tabs.TabGroupPrefs.isEnabled(prefs)
         uiState.tabGroupBarPosition = com.jhaiian.clint.tabs.TabBarPlacement.normalize(prefs.getString(com.jhaiian.clint.tabs.TabBarPlacement.PREF_TAB_GROUP_BAR_POSITION, null))
         uiState.exitConfirmation = prefs.getString("exit_confirmation", "toast") ?: "toast"
-        uiState.backCloseTab = prefs.getString("back_close_tab", "opener") ?: "opener"
+        uiState.backCloseTab = prefs.getString(PREF_BACK_CLOSE_TAB, DEFAULT_BACK_CLOSE_TAB) ?: DEFAULT_BACK_CLOSE_TAB
         uiState.popupAlertStyle = prefs.getString("popup_alert_style", "dialog") ?: "dialog"
         uiState.popupExtensionsFirst = prefs.getBoolean("popup_extensions_first", true)
         uiState.language = prefs.getString(LocaleHelper.PREF_APP_LANGUAGE, LocaleHelper.LANGUAGE_SYSTEM) ?: LocaleHelper.LANGUAGE_SYSTEM
@@ -373,7 +367,7 @@ fun LookAndFeelPane(activity: SettingsActivity) {
             uiState.openDialog = null
         },
         onBackCloseTabSelected = { value ->
-            prefs.edit().putString("back_close_tab", value).apply()
+            prefs.edit().putString(PREF_BACK_CLOSE_TAB, value).apply()
             uiState.backCloseTab = value
             uiState.openDialog = null
         },
@@ -1002,46 +996,9 @@ fun AccessibilityPane(activity: SettingsActivity) {
 
 @Composable
 fun UpdateSettingsPane(activity: SettingsActivity) {
-    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(activity) }
-    val uiState = remember {
-        UpdateSettingsUiState(
-            initialCheckOnLaunch = prefs.getBoolean(PREF_CHECK_UPDATE_ON_LAUNCH, DEFAULT_CHECK_UPDATE_ON_LAUNCH),
-            initialSkipOnMetered = prefs.getBoolean(PREF_SKIP_UPDATE_ON_METERED, DEFAULT_SKIP_UPDATE_ON_METERED),
-            initialBetaChannel = prefs.getBoolean(PREF_BETA_CHANNEL, DEFAULT_BETA_CHANNEL),
-            hideStatusBar = prefs.getBoolean("hide_status_bar", false),
-            hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)
-        )
+    UpdateSettingsScreen {
+        DocumentViewer.show(activity, activity.getString(R.string.upstream_changelog_title), DocumentViewer.CHANGELOG_URL)
     }
-
-    fun toggle(prefKey: String, current: Boolean, apply: (Boolean) -> Unit) {
-        val newValue = !current
-        prefs.edit().putBoolean(prefKey, newValue).apply()
-        apply(newValue)
-    }
-
-    UpdateSettingsScreen(
-        state = uiState,
-        onCheckOnLaunchClick = { toggle(PREF_CHECK_UPDATE_ON_LAUNCH, uiState.checkOnLaunch) { uiState.checkOnLaunch = it } },
-        onSkipOnMeteredClick = {
-            if (uiState.checkOnLaunch) toggle(PREF_SKIP_UPDATE_ON_METERED, uiState.skipOnMetered) { uiState.skipOnMetered = it }
-        },
-        onCheckForUpdatesClick = { com.jhaiian.clint.update.UpdateChecker.check(activity, uiState.betaChannel, silent = false) },
-        onViewChangelogClick = {
-            DocumentViewer.show(activity, activity.getString(R.string.document_viewer_changelog_title), DocumentViewer.CHANGELOG_URL)
-        },
-        onBetaChannelClick = {
-            if (uiState.betaChannel) {
-                toggle(PREF_BETA_CHANNEL, true) { uiState.betaChannel = it }
-            } else {
-                uiState.betaConfirmDialogOpen = true
-            }
-        },
-        onBetaConfirm = {
-            prefs.edit().putBoolean(PREF_BETA_CHANNEL, true).apply()
-            uiState.betaChannel = true
-            uiState.betaConfirmDialogOpen = false
-        }
-    )
 }
 
 private fun defaultBrowserSummaryText(context: Context): String {
@@ -1192,7 +1149,7 @@ fun DebugPane(activity: SettingsActivity) {
             }
         },
         onOpenGithub = {
-            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/jhaiian/ClintGecko/issues/new"))) }
+            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/laszko14/BrowserG/issues/new"))) }
         }
     )
 }

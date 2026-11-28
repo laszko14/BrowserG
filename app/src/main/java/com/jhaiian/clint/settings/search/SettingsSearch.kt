@@ -153,7 +153,6 @@ import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material.icons.filled.WebAsset
 import androidx.compose.material.icons.filled.Wifi
@@ -329,11 +328,7 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
     category(DEST_DOWNLOADS, R.string.download_settings_title, R.string.download_settings_summary, Icons.Filled.Download)
     category(DEST_DATA_SAVER, R.string.data_saver_title, R.string.data_saver_settings_summary, Icons.Filled.DataSaverOn)
     category(DEST_BACKUP_RESTORE, R.string.backup_restore_title, R.string.backup_restore_summary, Icons.Filled.SettingsBackupRestore)
-    if (BuildConfig.IS_FOSS) {
-        category(DEST_UPDATES, R.string.view_changelog_title, R.string.view_changelog_summary, Icons.Filled.Update)
-    } else {
-        category(DEST_UPDATES, R.string.pref_updates_title, R.string.pref_updates_summary, Icons.Filled.Update)
-    }
+    category(DEST_UPDATES, R.string.pref_updates_title, R.string.browserg_manual_updates, Icons.Filled.Update)
     category(DEST_PERFORMANCE, R.string.perf_boost_title, R.string.perf_boost_settings_summary, Icons.Filled.Bolt)
     category(DEST_MISC, R.string.pref_misc_title, R.string.pref_misc_summary, Icons.Filled.Tune)
     category(DEST_DEBUG, R.string.debug_title, R.string.debug_summary, Icons.Filled.BugReport)
@@ -670,14 +665,8 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
         item(R.string.restore_row_title, R.string.restore_row_summary, icon = Icons.Filled.Restore)
     }
 
-    if (!BuildConfig.IS_FOSS) {
-        page(DEST_UPDATES, R.string.pref_updates_title, Icons.Filled.Update) {
-            item(R.string.check_update_on_launch_title, R.string.check_update_on_launch_summary, R.string.update_section_updates, icon = Icons.Filled.Refresh)
-            item(R.string.skip_update_on_metered_title, R.string.skip_update_on_metered_summary, R.string.update_section_updates, icon = Icons.Filled.Wifi)
-            item(R.string.check_for_updates_title, R.string.check_for_updates_summary, R.string.update_section_updates, icon = Icons.Filled.Update)
-            item(R.string.view_changelog_title, R.string.view_changelog_summary, R.string.update_section_updates, icon = Icons.Filled.History)
-            item(R.string.beta_channel_title, R.string.beta_channel_summary, R.string.update_section_channel, icon = Icons.Filled.Warning)
-        }
+    page(DEST_UPDATES, R.string.pref_updates_title, Icons.Filled.Update) {
+        item(R.string.upstream_changelog_title, R.string.upstream_changelog_summary, R.string.update_section_updates, icon = Icons.Filled.History)
     }
 
     page(DEST_TRANSLATIONS, R.string.translation_settings_title, Icons.Filled.Translate) {

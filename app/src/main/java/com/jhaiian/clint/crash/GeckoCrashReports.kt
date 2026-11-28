@@ -105,7 +105,7 @@ object GeckoCrashReports {
 
     private fun StringBuilder.appendReportHeader(context: Context, title: String) {
         appendLine("============================")
-        appendLine("CLINT GECKO $title REPORT")
+        appendLine("BrowserG $title REPORT")
         appendLine("============================")
         appendLine("Time          : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
         appendLine()

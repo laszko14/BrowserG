@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FindInPage
@@ -50,6 +51,7 @@ enum class ToolbarButton(val id: String, val canHide: Boolean) {
     MEDIA_CAPTURE("media_capture", true),
     PROFILE("profile", true),
     TAB_COUNT("tab_count", true),
+    CLOSE_TAB("close_tab", true),
     MENU("menu", false);
 
     companion object {
@@ -62,6 +64,7 @@ fun ToolbarButton.icon(): ImageVector = when (this) {
     ToolbarButton.MEDIA_CAPTURE -> Icons.Filled.VideoLibrary
     ToolbarButton.PROFILE -> Icons.Filled.AccountCircle
     ToolbarButton.TAB_COUNT -> Icons.Filled.Tab
+    ToolbarButton.CLOSE_TAB -> Icons.Filled.Close
     ToolbarButton.MENU -> Icons.Filled.MoreVert
 }
 
@@ -70,6 +73,7 @@ fun ToolbarButton.titleRes(): Int = when (this) {
     ToolbarButton.MEDIA_CAPTURE -> R.string.menu_media_capture
     ToolbarButton.PROFILE -> R.string.profiles_toolbar_button
     ToolbarButton.TAB_COUNT -> R.string.toolbar_customization_tab_counter
+    ToolbarButton.CLOSE_TAB -> R.string.close_tab
     ToolbarButton.MENU -> R.string.menu
 }
 
@@ -167,8 +171,12 @@ object ToolbarCustomizationStore {
         val stored = ids(prefs, PREF_ORDER).mapNotNull { ToolbarButton.fromId(it) }.distinct()
         val order = stored.toMutableList().also { list ->
             ToolbarButton.entries.filter { it !in stored }.forEach { missing ->
-                val anchor = list.indexOf(ToolbarButton.TAB_COUNT)
-                if (missing == ToolbarButton.PROFILE && anchor >= 0) list.add(anchor, missing) else list.add(missing)
+                val tabCountIndex = list.indexOf(ToolbarButton.TAB_COUNT)
+                when {
+                    missing == ToolbarButton.PROFILE && tabCountIndex >= 0 -> list.add(tabCountIndex, missing)
+                    missing == ToolbarButton.CLOSE_TAB -> list.add(tabCountIndex + 1, missing)
+                    else -> list.add(missing)
+                }
             }
         }
         val hidden = ids(prefs, PREF_HIDDEN).mapNotNull { ToolbarButton.fromId(it) }.filter { it.canHide }.toSet()
