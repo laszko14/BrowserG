@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser
 import com.jhaiian.clint.browser.home.ClintHomeScreen
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -49,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,27 +59,49 @@ import com.jhaiian.clint.tabs.TabMenuScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.viewinterop.AndroidView
 import com.jhaiian.clint.R
+import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import kotlin.math.roundToInt
 
 @Composable
 internal fun MainScreen(activity: MainActivity, state: MainUiState) {
     val density = LocalDensity.current
     val colors = LocalClintColors.current
-    var tabSwitcherOpen by remember { mutableStateOf(false) }
+    val tabSwitcherOpen = state.tabSwitcherOpen
+    val searchTransition = remember { MutableTransitionState(false) }
+    val tabSwitcherTransition = remember { MutableTransitionState(false) }
+    searchTransition.targetState = state.searchOverlayOpen
+    tabSwitcherTransition.targetState = tabSwitcherOpen
+    var videoBarBounds by remember { mutableStateOf<Rect?>(null) }
+    var megaFabBounds by remember { mutableStateOf<Rect?>(null) }
     val hideStatusBar = state.hideStatusBar
     val hideSystemNavigation = state.hideSystemNavigation
     val rawStatusBarPx = WindowInsets.statusBars.getTop(density)
@@ -85,6 +109,18 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
     val rawImePx = WindowInsets.ime.getBottom(density)
     @OptIn(ExperimentalLayoutApi::class)
     val imeTargetPx = WindowInsets.imeAnimationTarget.getBottom(density)
+    val safeDrawerTop = WindowInsets.safeDrawing.getTop(density)
+    val safeDrawerBottom = WindowInsets.safeDrawing.getBottom(density)
+    val chromeTransition = !searchTransition.isIdle || searchTransition.currentState ||
+        !tabSwitcherTransition.isIdle || tabSwitcherTransition.currentState
+    SideEffect {
+        activity.drawerSafeTopPx = safeDrawerTop
+        activity.drawerSafeBottomPx = safeDrawerBottom
+        activity.drawerImeVisible = rawImePx > 0 || imeTargetPx > 0
+        activity.drawerChromeTransition = chromeTransition
+        activity.drawerVideoBounds = videoBarBounds
+        activity.drawerMegaBounds = megaFabBounds
+    }
 
     LaunchedEffect(rawStatusBarPx) {
         if (rawStatusBarPx > 0) state.cachedStatusBarInsetPx = rawStatusBarPx
@@ -112,7 +148,14 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         activity.updateMainContentInsets()
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(colors.surface)) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(colors.surface)
+            .then(if (activity.sideDrawer.active) Modifier.clearAndSetSemantics {} else Modifier)
+            .onGloballyPositioned {
+                activity.drawerBounds = it.boundsInWindow()
+                activity.drawerRootInWindow = it.positionInWindow() - it.positionInRoot()
+            }
+    ) {
 
         AndroidView(
             factory = { activity.swipeRefreshView },
@@ -133,26 +176,55 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             )
         }
 
-        if (!state.isFullscreen && !state.isHomePage && !state.searchOverlayOpen && !tabSwitcherOpen && state.video.floatingButton) {
-            com.jhaiian.clint.browser.video.VideoFloatingBar(activity, state)
+        val floatingControlsVisible = !state.isFullscreen && !state.isHomePage &&
+            !state.searchOverlayOpen && !tabSwitcherOpen && !activity.sideDrawer.active
+        val tabId = state.activeTabId
+        if (tabId != null && floatingControlsVisible && state.isMediaCaptureEnabled &&
+            !state.isShortcutFrameless && activity.tabManager.activeTab?.isRefreshLinkTab != true &&
+            LocalWindowInfo.current.isWindowFocused && !hasQuickPlayOverlay(activity, state)
+        ) {
+            val topToolbar = state.topBarFullHeightPx -
+                ((state.topBarFullHeightPx - effectiveStatusBarPx).coerceAtLeast(0) * state.topBarFraction).roundToInt()
+            val bottomToolbar = (state.bottomBarFullHeightPx * (1f - state.bottomBarFraction)).roundToInt()
+            val horizontalInsets = WindowInsets.safeDrawing
+            val direction = LocalLayoutDirection.current
+            QuickPlayFab(
+                activity = activity,
+                tabId = tabId,
+                leftPx = horizontalInsets.getLeft(density, direction),
+                topPx = maxOf(topToolbar, effectiveStatusBarPx),
+                rightPx = horizontalInsets.getRight(density, direction),
+                bottomPx = maxOf(bottomToolbar, rawImePx, effectiveNavBarPx),
+                videoBarBounds = videoBarBounds,
+                megaFabBounds = megaFabBounds,
+                onDrawerBoundsChanged = { activity.drawerQuickPlayBounds = it }
+            )
+        }
+        if (floatingControlsVisible && state.video.floatingButton) {
+            com.jhaiian.clint.browser.video.VideoFloatingBar(activity, state) { videoBarBounds = it }
         }
         com.jhaiian.clint.downloads.mega.MegaDownloadFab(
             activity = activity,
             state = state,
-            visible = !state.isFullscreen && !state.isHomePage && !state.searchOverlayOpen && !tabSwitcherOpen,
-            modifier = Modifier.align(Alignment.BottomEnd)
+            visible = floatingControlsVisible,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            onBoundsChanged = { megaFabBounds = it }
         )
         if (state.isFullscreen && state.video.active && !state.video.inPip) {
             com.jhaiian.clint.browser.video.VideoPlayerOverlay(state.video, remember { activity.videoPlayerController() })
         }
 
         val openTabSwitcher: () -> Unit = {
-            activity.captureActiveTabThumbnail()
-            tabSwitcherOpen = true
+            if (!activity.sideDrawer.active) {
+                activity.captureActiveTabThumbnail()
+                state.tabSwitcherOpen = true
+            }
         }
         val openTabGroup: (String) -> Unit = { groupId ->
-            state.tabMenuFocusGroupId = groupId
-            openTabSwitcher()
+            if (!activity.sideDrawer.active) {
+                state.tabMenuFocusGroupId = groupId
+                openTabSwitcher()
+            }
         }
         val tabStripAtTop = resolveTabBarAtTop(state.tabStripPosition, state.addressBarPosition)
         val tabGroupBarAtTop = resolveTabBarAtTop(state.tabGroupBarPosition, state.addressBarPosition)
@@ -241,7 +313,7 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         )
 
         AnimatedVisibility(
-            visible = state.searchOverlayOpen,
+            visibleState = searchTransition,
             enter = fadeIn(tween(200)) + expandVertically(
                 animationSpec = tween(300),
                 expandFrom = if (state.searchOverlayIsBottom) Alignment.Bottom else Alignment.Top
@@ -298,11 +370,11 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         }
 
         AnimatedVisibility(
-            visible = tabSwitcherOpen,
+            visibleState = tabSwitcherTransition,
             enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = tween(220)),
             exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
         ) {
-            TabMenuScreen(activity = activity, onDismiss = { tabSwitcherOpen = false })
+            TabMenuScreen(activity = activity, onDismiss = { state.tabSwitcherOpen = false })
         }
 
         state.imageLongPressRequest?.let { req ->
@@ -454,6 +526,25 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
     }
 }
 
+internal fun hasQuickPlayOverlay(activity: MainActivity, state: MainUiState): Boolean =
+    state.find.open || state.translateBarRequest != null || hasMainModalOverlay(activity, state)
+
+internal fun hasMainModalOverlay(activity: MainActivity, state: MainUiState): Boolean =
+    activity.overlayContent != null ||
+        state.imageLongPressRequest != null || state.linkLongPressRequest != null ||
+        state.contentPreviewRequest != null || state.confirmDialogConfig != null ||
+        state.conflictDialogRequest != null || state.webPermissionDialogRequest != null ||
+        state.selectPickerRequest != null || state.dateTimePickerRequest != null ||
+        state.colorPickerRequest != null || state.jsDialogRequest != null || state.httpAuthRequest != null ||
+        state.sslWarningRequest != null || state.httpsOnlyRequest != null || state.popupAlertRequest != null ||
+        state.refreshLinkDialogRequest != null || state.siteInfoRequest != null ||
+        state.cookiesControlRequest != null || state.cookiesControlExportRequest != null ||
+        state.cookiesControlImportRequest != null || state.profilePickerOpen ||
+        state.tabStripNewGroupTabId != null || state.createShortcutRequest != null ||
+        state.favoriteRequest != null || state.openInAppRequest != null || state.parentalGate != null ||
+        state.bookmarkFolderDialogOpen || state.websiteBlockedRequest != null ||
+        ClintExtensions.popup != null || ClintExtensions.prompt != null || ClintExtensions.unsignedRequest != null
+
 @Composable
 private fun TopToolbar(
     activity: MainActivity,
@@ -467,6 +558,9 @@ private fun TopToolbar(
 ) {
     val colors = LocalClintColors.current
     val density = LocalDensity.current
+    val cutoutPadding = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+    } else Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -483,6 +577,7 @@ private fun TopToolbar(
                 }
             }
             .background(colors.surface)
+            .then(cutoutPadding)
             .padding(top = with(density) { statusBarPaddingPx.toDp() })
     ) {
         if (showTabStrip) TabStripSlot(activity, state, onOpenTabGroup)

@@ -172,7 +172,22 @@
         return null;
     }
 
+    var pointerDown = null;
+    window.addEventListener('pointerdown', function(e) {
+        if (!e.isTrusted || !e.isPrimary) return;
+        pointerDown = {
+            at: performance.timeOrigin + e.timeStamp,
+            x: e.screenX,
+            y: e.screenY,
+            secondaryMouse: e.pointerType === 'mouse' && e.button === 2
+        };
+    }, true);
+
     window.addEventListener('contextmenu', function(e) {
+        if (!e.isTrusted || !pointerDown) return;
+        var down = pointerDown;
+        pointerDown = null;
+        if (down.secondaryMouse && e.button !== 2) return;
         var image = null;
         var link = '';
         try {
@@ -181,8 +196,13 @@
             var a = target && target.closest ? target.closest('a[href]') : null;
             if (a) link = a.href || '';
         } catch (err) {}
-        try {
-            ClintImageHit.report(image ? image.u : '', image ? image.a : '', link);
-        } catch (err) {}
+        // This code runs in the extension's isolated content-script world.
+        // The page gets no exported function for issuing this message.
+        post({
+            k: 'imageHit', image: image ? image.u : '', alt: image ? image.a : '', link: link,
+            downAt: down.at, eventAt: performance.timeOrigin + e.timeStamp,
+            downX: down.x, downY: down.y, x: e.screenX, y: e.screenY,
+            secondaryMouse: down.secondaryMouse
+        }).catch(function () {});
     }, true);
 })();

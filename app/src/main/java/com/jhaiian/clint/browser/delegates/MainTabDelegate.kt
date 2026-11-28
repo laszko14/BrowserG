@@ -298,6 +298,7 @@ internal fun MainActivity.activeProfileId(): String = tabManager.activeProfileId
 
 internal fun MainActivity.applyActiveProfile(profileId: String) {
     val resolved = WebProfiles.resolve(this, profileId)
+    if (resolved != tabManager.activeProfileId) resetSideDrawer()
     tabManager.activeProfileId = resolved
     com.jhaiian.clint.profiles.ActiveProfile.set(this, resolved)
     com.jhaiian.clint.extensions.ClintExtensions.applyProfile(resolved)
@@ -430,6 +431,9 @@ internal fun MainActivity.switchToTabMode(incognito: Boolean) {
 
 internal fun MainActivity.attachActiveWebView() {
     val tab = tabManager.activeTab ?: return
+    if (sideDrawer.side == com.jhaiian.clint.browser.DrawerSide.RIGHT && sideDrawer.source?.tabId != tab.id) {
+        resetSideDrawer()
+    }
     closeFindForTab(tab.webView)
     val fullscreenWebView = fullscreenView as? ClintWebView
     if (fullscreenWebView != null && fullscreenWebView !== tab.webView) {

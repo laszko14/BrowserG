@@ -12,10 +12,11 @@ import java.io.File
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 
 object FaviconCache {
 
-    private val memoryCache = HashMap<String, Bitmap>()
+    private val memoryCache = ConcurrentHashMap<String, Bitmap>()
     private val executor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -41,7 +42,7 @@ object FaviconCache {
         val appContext = context.applicationContext
         val cacheOnly = cacheOnly || isNetworkBlocked(appContext)
         executor.execute {
-            val file = diskFile(appContext, key)
+            val file = diskFile(appContext, key, createDirectory = !cacheOnly)
             val cached = if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
             if (cached != null) {
                 memoryCache[key] = cached
@@ -128,9 +129,9 @@ object FaviconCache {
             .joinToString("") { "%02x".format(it) }
     }
 
-    private fun diskFile(context: Context, key: String): File {
+    private fun diskFile(context: Context, key: String, createDirectory: Boolean = true): File {
         val dir = File(context.cacheDir, "favicons")
-        dir.mkdirs()
+        if (createDirectory) dir.mkdirs()
         return File(dir, "$key.png")
     }
 }

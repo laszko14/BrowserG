@@ -122,6 +122,7 @@ fun MediaCaptureDialog(
     onDismiss: () -> Unit,
     onCopyLink: (String) -> Unit,
     onPreviewMediaStarted: () -> Unit,
+    onPlayVideo: ((DetectedMedia) -> Unit)?,
     onDownload: (DetectedMedia, DetectedMedia?, List<DetectedMedia>, Long?, String?) -> Unit,
     onDownloadSelected: (List<MediaCaptureEntry>, List<DetectedMedia>) -> Unit,
     isYouTube: Boolean = false,
@@ -285,6 +286,7 @@ fun MediaCaptureDialog(
                                 selected = option.key in selected,
                                 onToggleSelect = { toggle(option.key) },
                                 onLongClick = { longPress(option.key) },
+                                onPlay = onPlayVideo?.let { play -> { play(media) } },
                                 onPreview = { onPreviewMediaStarted(); VideoPreviewActivity.start(context, tabId, media.id, option.audio?.id) }
                             ) { estimatedBytes, containerExt -> onDownload(media, option.audio, detectedItems, estimatedBytes, containerExt) }
                         }
@@ -975,6 +977,7 @@ private fun MediaCaptureRow(
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
     onLongClick: () -> Unit = {},
+    onPlay: (() -> Unit)? = null,
     onPreview: (() -> Unit)? = null,
     onDownload: (Long?, String?) -> Unit
 ) {
@@ -994,7 +997,13 @@ private fun MediaCaptureRow(
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) colors.primary.copy(alpha = 0.14f) else colors.cardBackground)
             .combinedClickable(
-                onClick = { if (selectionMode) onToggleSelect() else onDownload(optionBytes, estimate?.containerExtension) },
+                onClick = {
+                    when {
+                        selectionMode -> onToggleSelect()
+                        onPlay != null -> onPlay()
+                        else -> onDownload(optionBytes, estimate?.containerExtension)
+                    }
+                },
                 onLongClick = onLongClick
             )
             .padding(start = if (selectionMode) 6.dp else 14.dp, end = if (selectionMode) 14.dp else 2.dp, top = 10.dp, bottom = 10.dp),

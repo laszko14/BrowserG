@@ -451,6 +451,7 @@ private fun TabGroupMenu(
     onCloseGroup: () -> Unit
 ) {
     val colors = LocalClintColors.current
+    com.jhaiian.clint.browser.DrawerOwnedWindow(expanded)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,

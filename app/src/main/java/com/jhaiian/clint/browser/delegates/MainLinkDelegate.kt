@@ -2,63 +2,100 @@ package com.jhaiian.clint.browser.delegates
 import com.jhaiian.clint.browser.webview.*
 import com.jhaiian.clint.browser.sheets.*
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.hasMainModalOverlay
 
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
+import android.os.SystemClock
+import android.view.ViewConfiguration
 import com.jhaiian.clint.browser.webview.ClintWebView
 import android.widget.Toast
+import kotlin.math.abs
+import org.json.JSONObject
 import com.jhaiian.clint.R
 
-private class LongPressHit {
+// GeckoView 160 APZ uses the default ui.click_hold_context_menus.delay (ms).
+private const val GECKO_TOUCH_HOLD_MS = 500L
+private const val EVENT_CLOCK_TOLERANCE_MS = 16L
+
+private data class ScriptHit(
+    val image: String,
+    val alt: String,
+    val link: String,
+    val screenX: Double,
+    val screenY: Double
+)
+
+private class LongPressHit(val press: WebPress) {
     var gecko: ContextMenuInfo? = null
-    var geckoSeen = false
-    var scriptSeen = false
-    var image = ""
-    var alt = ""
-    var link = ""
+    var script: ScriptHit? = null
 }
 
 private val longPressHits = java.util.WeakHashMap<ClintWebView, LongPressHit>()
-private var lastLongPressResolvedAt = 0L
 
-class ImageHitBridge(activity: MainActivity, webView: ClintWebView) {
-    private val activityRef = java.lang.ref.WeakReference(activity)
-    private val webViewRef = java.lang.ref.WeakReference(webView)
+private fun WebPress.reachedContextMenuThreshold(observedAt: Long): Boolean =
+    secondaryMouse || observedAt - startedAt >= GECKO_TOUCH_HOLD_MS
 
-    @android.webkit.JavascriptInterface
-    fun report(image: String?, alt: String?, link: String?) {
-        ClintGecko.main.post {
-            val activity = activityRef.get() ?: return@post
-            val webView = webViewRef.get() ?: return@post
-            activity.collectLongPress(webView) {
-                it.scriptSeen = true
-                it.image = image.orEmpty()
-                it.alt = alt.orEmpty()
-                it.link = link.orEmpty()
-            }
-        }
-    }
+private fun MainActivity.collectScriptHit(webView: ClintWebView, message: JSONObject) {
+    val press = webView.webPress ?: return
+    if (!webView.isWebPressCurrent(press) || press.resolved ||
+        message.optBoolean("secondaryMouse") != press.secondaryMouse
+    ) return
+
+    val observedUntil = press.upTime ?: SystemClock.uptimeMillis()
+    if (!press.reachedContextMenuThreshold(observedUntil)) return
+    val endEpoch = press.downEpochMs + (observedUntil - press.startedAt)
+    val downAt = message.optDouble("downAt")
+    val eventAt = message.optDouble("eventAt")
+    val x = message.optDouble("x")
+    val y = message.optDouble("y")
+    // Tap timeout bounds the delay of the DOM down only. The Android contact
+    // duration and the trusted DOM contextmenu time gate touch long-press.
+    if (!downAt.isFinite() || !eventAt.isFinite() ||
+        downAt < press.downEpochMs - EVENT_CLOCK_TOLERANCE_MS ||
+        downAt > press.downEpochMs + ViewConfiguration.getTapTimeout() ||
+        eventAt < downAt || eventAt > endEpoch + EVENT_CLOCK_TOLERANCE_MS ||
+        (!press.secondaryMouse && eventAt < press.downEpochMs + GECKO_TOUCH_HOLD_MS - EVENT_CLOCK_TOLERANCE_MS) ||
+        !webView.matchesWebPressPosition(press, message.optDouble("downX"), message.optDouble("downY")) ||
+        !webView.matchesWebPressPosition(press, x, y)
+    ) return
+
+    val script = ScriptHit(message.optString("image"), message.optString("alt"), message.optString("link"), x, y)
+    if (script.image.isEmpty() && script.link.isEmpty()) return
+    collectLongPress(webView, press) { it.script = script }
 }
 
 internal fun MainActivity.setupLinkLongPress(webView: ClintWebView) {
-    webView.addJavascriptInterface(ImageHitBridge(this, webView), "ClintImageHit")
-    webView.contextMenuListener = { info ->
-        collectLongPress(webView) {
+    webView.webPressContext = context@{ starting ->
+        val tab = tabManager.activeTab ?: return@context null
+        if (tab.webView !== webView || sideDrawer.active || !hasWindowFocus() ||
+            (starting && !webPressDownInContent) ||
+            uiState.isHomePage || uiState.searchOverlayOpen || uiState.tabSwitcherOpen ||
+            hasMainModalOverlay(this, uiState)
+        ) return@context null
+        val profile = activeProfileId()
+        if (com.jhaiian.clint.profiles.ActiveProfile.id(this) != profile) return@context null
+        WebPressContext(tab.id, profile, uiState.profileRevision, tab.isIncognito)
+    }
+    webView.imageHitListener = { message -> collectScriptHit(webView, message) }
+    webView.contextMenuListener = menu@{ info ->
+        val press = webView.webPress ?: return@menu
+        // With no timestamp or touch ID, Gecko data alone can only be considered
+        // while the original contact is still held.
+        if (press.upTime != null || !press.reachedContextMenuThreshold(SystemClock.uptimeMillis()) ||
+            !webView.matchesWebPressPosition(press, info.screenX.toDouble(), info.screenY.toDouble())
+        ) return@menu
+        collectLongPress(webView, press) {
             it.gecko = info
-            it.geckoSeen = true
         }
     }
 }
 
-private fun MainActivity.collectLongPress(webView: ClintWebView, update: (LongPressHit) -> Unit) {
-    var hit = longPressHits[webView]
-    if (hit == null) {
-        if (System.currentTimeMillis() - lastLongPressResolvedAt < 600) return
-        val created = LongPressHit()
+private fun MainActivity.collectLongPress(webView: ClintWebView, press: WebPress, update: (LongPressHit) -> Unit) {
+    if (press.resolved || !webView.isWebPressCurrent(press)) return
+    val hit = longPressHits[webView]?.takeIf { it.press === press } ?: LongPressHit(press).also { created ->
         longPressHits[webView] = created
         ClintGecko.main.postDelayed({
             if (longPressHits[webView] === created) {
@@ -66,46 +103,53 @@ private fun MainActivity.collectLongPress(webView: ClintWebView, update: (LongPr
                 resolveLongPress(webView, created)
             }
         }, 350)
-        hit = created
     }
     update(hit)
-    if (hit.geckoSeen && hit.scriptSeen) {
+    if (hit.gecko != null && hit.script != null) {
         longPressHits.remove(webView)
         resolveLongPress(webView, hit)
     }
 }
 
 private fun MainActivity.resolveLongPress(webView: ClintWebView, hit: LongPressHit) {
-    lastLongPressResolvedAt = System.currentTimeMillis()
-    if (tabManager.activeTab?.webView !== webView) return
-    if (uiState.linkLongPressRequest != null || uiState.imageLongPressRequest != null) return
-    val info = hit.gecko
+    val press = hit.press
+    if (press.resolved || !webView.isWebPressCurrent(press)) return
+    val script = hit.script
+    val info = hit.gecko?.takeIf { gecko ->
+        script == null || (abs(gecko.screenX - script.screenX) <= 1.0 &&
+            abs(gecko.screenY - script.screenY) <= 1.0 &&
+            (gecko.linkUrl.isNullOrEmpty() || script.link.isEmpty() || gecko.linkUrl == script.link))
+    }
     val geckoImage = if (info?.type == ContextMenuInfo.TYPE_IMAGE) info.srcUrl.orEmpty() else ""
-    val image = hit.image.ifEmpty { geckoImage }
-    val link = info?.linkUrl.orEmpty().ifEmpty { if (image.isNotEmpty()) hit.link else "" }
-    val alt = (info?.altText ?: info?.title).orEmpty().trim().ifEmpty { hit.alt.trim() }
+    val image = script?.image.orEmpty().ifEmpty { geckoImage }
+    val link = info?.linkUrl.orEmpty().ifEmpty { script?.link.orEmpty() }
+    val alt = (info?.altText ?: info?.title).orEmpty().trim().ifEmpty { script?.alt.orEmpty().trim() }
+    if (link.isEmpty() && image.isEmpty()) return
+    press.resolved = true
     when {
-        link.isNotEmpty() -> showTrackedLinkLongPressSheet(webView, link, image, alt)
-        image.isNotEmpty() -> showImageLongPressFor(webView, image, alt)
+        link.isNotEmpty() -> showTrackedLinkLongPressSheet(webView, press, link, image, alt)
+        image.isNotEmpty() -> showImageLongPressFor(webView, press, image, alt)
     }
 }
 
-private fun MainActivity.showImageLongPressFor(webView: ClintWebView, imageUrl: String, knownAlt: String) {
+private fun MainActivity.showImageLongPressFor(webView: ClintWebView, press: WebPress, imageUrl: String, knownAlt: String) {
     val currentPageUrl = webView.url ?: ""
     val isStandalone = isStandaloneImagePage(currentPageUrl)
     if (knownAlt.isNotEmpty() || imageUrl.startsWith("data:")) {
-        showImageLongPressSheet(imageUrl, knownAlt, isStandalone, currentPageUrl)
+        if (webView.isWebPressCurrent(press)) showImageLongPressSheet(imageUrl, knownAlt, isStandalone, currentPageUrl)
         return
     }
     val escapedUrl = imageUrl.replace("\\", "\\\\").replace("'", "\\'")
     val js = loadJsAsset("image_alt_text.js").replace("%URL%", escapedUrl)
     webView.evaluateJavascript(js) { raw ->
         val altText = raw?.removeSurrounding("\"")?.trim() ?: ""
-        showImageLongPressSheet(imageUrl, altText, isStandalone, currentPageUrl)
+        if (webView.isWebPressCurrent(press)) showImageLongPressSheet(imageUrl, altText, isStandalone, currentPageUrl)
     }
 }
 
-private fun MainActivity.showTrackedLinkLongPressSheet(webView: ClintWebView, linkUrl: String, imageUrl: String = "", imageAlt: String = "") {
+private fun MainActivity.showTrackedLinkLongPressSheet(
+    webView: ClintWebView, press: WebPress, linkUrl: String, imageUrl: String, imageAlt: String
+) {
     webView.queryLinkText { raw ->
         val result = raw?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
         val current = result?.optString("c").orEmpty()
@@ -113,11 +157,11 @@ private fun MainActivity.showTrackedLinkLongPressSheet(webView: ClintWebView, li
         val sameLink = current.isNotEmpty() && (current == linkUrl || original == linkUrl)
         val linkText = if (sameLink) result?.optString("t").orEmpty().trim().replace(Regex("\\s+"), " ") else ""
         val resolvedUrl = if (sameLink && original != linkUrl && (original.startsWith("https://") || original.startsWith("http://"))) original else linkUrl
-        showLinkLongPressSheet(resolvedUrl, linkText, imageUrl, imageAlt.ifEmpty { linkText })
+        if (webView.isWebPressCurrent(press)) showLinkLongPressSheet(resolvedUrl, linkText, imageUrl, imageAlt.ifEmpty { linkText })
     }
 }
 
-internal fun MainActivity.showLinkLongPressSheet(url: String, linkText: String, imageUrl: String = "", imageAlt: String = "") {
+private fun MainActivity.showLinkLongPressSheet(url: String, linkText: String, imageUrl: String, imageAlt: String) {
     if (uiState.linkLongPressRequest != null) return
     uiState.linkLongPressRequest = LinkLongPressRequest(url, linkText, imageUrl, imageAlt)
 }

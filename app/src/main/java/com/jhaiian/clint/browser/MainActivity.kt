@@ -11,6 +11,7 @@ import com.jhaiian.clint.browser.webview.*
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,19 +25,29 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import kotlin.math.abs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.R
 import com.jhaiian.clint.crash.CrashHandler
 import com.jhaiian.clint.downloads.ClintDownloadManager
+import com.jhaiian.clint.extensions.ClintExtensions
+import com.jhaiian.clint.profiles.ActiveProfile
 import com.jhaiian.clint.tabs.TabManager
 import com.jhaiian.clint.ui.ClintSnackbarHost
 import com.jhaiian.clint.ui.ConfirmDialogHostActivity
@@ -68,9 +79,23 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         val pageUrl: String = ""
     )
 
-    internal var refreshLinkSession: RefreshLinkSession? = null
+    internal var refreshLinkSession by mutableStateOf<RefreshLinkSession?>(null)
 
     internal val uiState = MainUiState()
+    internal val sideDrawer = SideDrawerController()
+    private val drawerTouch = SideDrawerTouch(sideDrawer)
+    internal var drawerBounds = Rect.Zero
+    internal var drawerRootInWindow = Offset.Zero
+    internal var drawerSafeTopPx = 0
+    internal var drawerSafeBottomPx = 0
+    internal var drawerImeVisible by mutableStateOf(false)
+    internal var drawerChromeTransition = false
+    internal var drawerQuickPlayBounds: Rect? = null
+    internal var drawerVideoBounds: Rect? = null
+    internal var drawerMegaBounds: Rect? = null
+    private var drawerSnackbarBounds: Rect? = null
+    internal var webPressDownInContent = false
+        private set
 
     override var confirmDialogConfig: com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig?
         get() = uiState.confirmDialogConfig
@@ -370,10 +395,17 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         val startTheme = prefs.getString("app_theme", "system") ?: "system"
         setContent {
             ClintComposeTheme(theme = startTheme) {
-                MainScreen(activity = this, state = uiState)
-                overlayContent?.invoke()
-                com.jhaiian.clint.extensions.ExtensionHost()
-                ClintSnackbarHost(hostState = snackbarHostState)
+                Box(Modifier.fillMaxSize()) {
+                    MainScreen(activity = this@MainActivity, state = uiState)
+                    overlayContent?.invoke()
+                    com.jhaiian.clint.extensions.ExtensionHost()
+                    ClintSnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.zIndex(if (sideDrawer.interactive && sideDrawer.side == DrawerSide.LEFT) 2f else 0f),
+                        onBoundsChanged = { drawerSnackbarBounds = it }
+                    )
+                    SideDrawerHost(this@MainActivity, Modifier.zIndex(1f))
+                }
             }
         }
 
@@ -522,6 +554,20 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applySystemUiVisibility()
+        else {
+            tabManager.activeTab?.webView?.invalidateWebPress()
+            if (sideDrawer.ownedWindows.isEmpty()) resetSideDrawer()
+        }
+    }
+
+    override fun onPause() {
+        resetSideDrawer()
+        super.onPause()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        resetSideDrawer()
+        super.onConfigurationChanged(newConfig)
     }
 
     override fun onStart() {
@@ -536,10 +582,12 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) resetSideDrawer()
         onVideoPipModeChanged(isInPictureInPictureMode)
     }
 
     override fun onStop() {
+        resetSideDrawer()
         super.onStop()
         if (isInPictureInPictureMode || uiState.video.inPip) scheduleVideoPipDismissCheck()
         recordBrowsingMode()
@@ -573,6 +621,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     }
 
     override fun onDestroy() {
+        resetSideDrawer()
         if (isFinishing) com.jhaiian.clint.profiles.ProfileWiper.purgeTemporary(this, synchronous = false)
         releaseVideoPipReceiver()
         teardownExtensions()
@@ -606,6 +655,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                tabManager.activeTab?.webView?.invalidateWebPress()
+                webPressDownInContent = canStartWebPressAt(ev.y)
                 swipeGuardInitX = ev.x
                 swipeGuardInitY = ev.y
                 swipeGuardBlocked = false
@@ -632,17 +683,119 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                 }
             }
         }
+        if (dispatchDrawerTouch(ev, slop)) return true
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && ev.isSecondaryMouseButton()) {
+            webPressDownInContent = canStartWebPressAt(ev.y)
+            val webView = tabManager.activeTab?.webView
+            val press = webView?.webPress
+            if (!webPressDownInContent || press?.downTime != ev.downTime) webView?.invalidateWebPress()
+        } else if (ev.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE && ev.isSecondaryMouseButton()) {
+            tabManager.activeTab?.webView?.releaseSecondaryMousePress(ev)
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    private fun canStartWebPressAt(y: Float): Boolean =
+        !sideDrawer.active && (uiState.isFullscreen || uiState.isShortcutFrameless || isInsideDrawerWebHeight(y))
+
+    internal fun resetSideDrawer() {
+        tabManager.activeTab?.webView?.invalidateWebPress()
+        drawerTouch.invalidate()
+        if (drawerTouch.ownsStream && swipeGuardBlocked && ::swipeRefreshView.isInitialized) {
+            swipeGuardBlocked = false
+            updateMainContentInsets()
+        }
+    }
+
+    internal fun drawerSource(): DrawerSource? {
+        val tab = tabManager.activeTab ?: return null
+        if (tab.isRefreshLinkTab) return null
+        val profile = tabManager.activeProfileId
+        if (ActiveProfile.id(this) != profile || (!tab.isIncognito && tab.profileId != profile)) return null
+        return DrawerSource(tab.id, profile, tab.isIncognito)
+    }
+
+    internal fun drawerBlocked(): Boolean =
+        uiState.isFullscreen || fullscreenView != null || uiState.video.inPip ||
+            isInPictureInPictureMode || uiState.isShortcutFrameless || refreshLinkSession != null ||
+            uiState.searchOverlayOpen || uiState.tabSwitcherOpen || hasQuickPlayOverlay(this, uiState) ||
+            ClintExtensions.popupDialog != null || ClintExtensions.popupFileRequest != null ||
+            ClintExtensions.parentalGate != null
+
+    private fun hasDrawerIme(): Boolean = drawerImeVisible ||
+        ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+
+    private fun canOpenSideDrawerAt(x: Float, y: Float): Boolean {
+        if (drawerBlocked() || drawerChromeTransition || hasDrawerIme() || !hasWindowFocus()) return false
+        if (!isInsideDrawerWebHeight(y)) return false
+        val inWindow = Offset(x, y)
+        val inRoot = inWindow - drawerRootInWindow
+        return drawerQuickPlayBounds?.contains(inWindow) != true &&
+            drawerVideoBounds?.contains(inRoot) != true && drawerMegaBounds?.contains(inRoot) != true &&
+            (snackbarHostState.currentSnackbarData == null || drawerSnackbarBounds?.contains(inWindow) != true)
+    }
+
+    private fun isInsideDrawerWebHeight(y: Float): Boolean {
+        val state = uiState
+        val topVisible = state.topBarFullHeightPx -
+            (state.topBarFullHeightPx - state.statusBarInsetPx).coerceAtLeast(0) * state.topBarFraction
+        val bottomVisible = state.bottomBarFullHeightPx * (1f - state.bottomBarFraction)
+        return y >= drawerBounds.top + maxOf(drawerSafeTopPx.toFloat(), topVisible) &&
+            y < drawerBounds.bottom - maxOf(drawerSafeBottomPx.toFloat(), bottomVisible)
+    }
+
+    private fun canCloseSideDrawerAt(x: Float, y: Float): Boolean =
+        !drawerBlocked() && hasWindowFocus() && y >= drawerBounds.top + drawerSafeTopPx &&
+            y < drawerBounds.bottom - drawerSafeBottomPx &&
+            (sideDrawer.side != DrawerSide.LEFT || snackbarHostState.currentSnackbarData == null ||
+                drawerSnackbarBounds?.contains(Offset(x, y)) != true)
+
+    private fun dispatchDrawerTouch(event: MotionEvent, slop: Int): Boolean {
+        val source = drawerSource()
+        val opening = sideDrawer.active && !sideDrawer.hasOpened
+        if (sideDrawer.active && (drawerBlocked() || source == null ||
+                source.profileId != sideDrawer.source?.profileId ||
+                (opening && (source != sideDrawer.source || hasDrawerIme()))
+            )
+        ) resetSideDrawer()
+
+        return drawerTouch.dispatch(
+            event, slop, resources.displayMetrics.density, drawerBounds, source,
+            canOpenAt = ::canOpenSideDrawerAt,
+            canCloseAt = ::canCloseSideDrawerAt,
+            cancelChild = {
+                tabManager.activeTab?.webView?.invalidateWebPress()
+                val cancel = MotionEvent.obtain(event)
+                try {
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                } finally {
+                    cancel.recycle()
+                }
+            },
+            onFirstOpen = { side, initialSource ->
+                if (drawerBlocked() || drawerSource() != initialSource || !hasWindowFocus() || hasDrawerIme()) {
+                    resetSideDrawer()
+                } else if (side == DrawerSide.LEFT) {
+                    captureActiveTabThumbnail()
+                }
+            }
+        )
+    }
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.action == android.view.KeyEvent.ACTION_DOWN && handleFindShortcut(event)) return true
+        if (!sideDrawer.active && event.action == android.view.KeyEvent.ACTION_DOWN && handleFindShortcut(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
     private fun setupBackPressedDispatcher() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (sideDrawer.back()) return
                 if (uiState.websiteBlockedRequest != null) {
                     dismissWebsiteBlockedOverlay()
                     return

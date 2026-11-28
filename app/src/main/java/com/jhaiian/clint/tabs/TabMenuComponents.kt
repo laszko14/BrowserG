@@ -467,6 +467,7 @@ private fun TabPinMenuButton(
 ) {
     val colors = LocalClintColors.current
     var expanded by remember { mutableStateOf(false) }
+    com.jhaiian.clint.browser.DrawerOwnedWindow(expanded)
     Box {
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(buttonSize)) {
             Icon(

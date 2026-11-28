@@ -17,14 +17,15 @@ internal class BookmarkDatabase(context: Context) :
                 $COL_FOLDER_PROFILE_ID  TEXT    NOT NULL DEFAULT '$DEFAULT_PROFILE'
             )"""
         )
-        createBookmarksTable(db, TABLE)
+        createBookmarksTable(db, TABLE, withManualPosition = true)
         db.execSQL("CREATE INDEX idx_bookmarks_folder_id ON $TABLE($COL_BOOKMARK_FOLDER_ID)")
         db.execSQL("CREATE INDEX idx_bookmarks_profile_id ON $TABLE($COL_PROFILE_ID)")
         db.execSQL("CREATE INDEX idx_bookmark_folders_parent_id ON $FOLDER_TABLE($COL_FOLDER_PARENT_ID)")
         db.execSQL("CREATE INDEX idx_bookmark_folders_profile_id ON $FOLDER_TABLE($COL_FOLDER_PROFILE_ID)")
     }
 
-    private fun createBookmarksTable(db: SQLiteDatabase, name: String) {
+    private fun createBookmarksTable(db: SQLiteDatabase, name: String, withManualPosition: Boolean) {
+        val manualColumn = if (withManualPosition) "$COL_MANUAL_POSITION INTEGER NOT NULL DEFAULT 0," else ""
         db.execSQL(
             """CREATE TABLE $name (
                 $COL_ID              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,6 +36,7 @@ internal class BookmarkDatabase(context: Context) :
                 $COL_LAST_VISIT      INTEGER NOT NULL DEFAULT 0,
                 $COL_BOOKMARK_FOLDER_ID INTEGER,
                 $COL_PROFILE_ID      TEXT    NOT NULL DEFAULT '$DEFAULT_PROFILE',
+                $manualColumn
                 UNIQUE($COL_URL, $COL_PROFILE_ID)
             )"""
         )
@@ -59,7 +61,7 @@ internal class BookmarkDatabase(context: Context) :
         }
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE $FOLDER_TABLE ADD COLUMN $COL_FOLDER_PROFILE_ID TEXT NOT NULL DEFAULT '$DEFAULT_PROFILE'")
-            createBookmarksTable(db, REBUILD_TABLE)
+            createBookmarksTable(db, REBUILD_TABLE, withManualPosition = false)
             db.execSQL(
                 """INSERT INTO $REBUILD_TABLE
                     ($COL_ID, $COL_URL, $COL_TITLE, $COL_FAVICON_URL, $COL_ADDED_AT, $COL_LAST_VISIT, $COL_BOOKMARK_FOLDER_ID)
@@ -72,11 +74,37 @@ internal class BookmarkDatabase(context: Context) :
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_bookmarks_profile_id ON $TABLE($COL_PROFILE_ID)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_bookmark_folders_profile_id ON $FOLDER_TABLE($COL_FOLDER_PROFILE_ID)")
         }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN $COL_MANUAL_POSITION INTEGER NOT NULL DEFAULT 0")
+            seedManualPositions(db)
+        }
+    }
+
+    private fun seedManualPositions(db: SQLiteDatabase) {
+        val idsByGroup = linkedMapOf<Pair<String, Long?>, MutableList<Long>>()
+        db.query(
+            TABLE, arrayOf(COL_ID, COL_PROFILE_ID, COL_BOOKMARK_FOLDER_ID), null, null, null, null,
+            "$COL_LAST_VISIT DESC, $COL_ADDED_AT DESC, $COL_ID DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val folderId = if (cursor.isNull(2)) null else cursor.getLong(2)
+                idsByGroup.getOrPut(cursor.getString(1) to folderId) { mutableListOf() }.add(cursor.getLong(0))
+            }
+        }
+        db.compileStatement("UPDATE $TABLE SET $COL_MANUAL_POSITION = ? WHERE $COL_ID = ?").use { update ->
+            idsByGroup.values.forEach { ids ->
+                ids.forEachIndexed { position, id ->
+                    update.bindLong(1, position.toLong())
+                    update.bindLong(2, id)
+                    update.executeUpdateDelete()
+                }
+            }
+        }
     }
 
     companion object {
         const val DB_NAME        = "clint_bookmarks.db"
-        const val DB_VERSION     = 4
+        const val DB_VERSION     = 5
         const val DEFAULT_PROFILE = "default"
         private const val REBUILD_TABLE = "bookmarks_rebuild"
 
@@ -89,6 +117,7 @@ internal class BookmarkDatabase(context: Context) :
         const val COL_LAST_VISIT         = "last_visit"
         const val COL_BOOKMARK_FOLDER_ID = "folder_id"
         const val COL_PROFILE_ID         = "profile_id"
+        const val COL_MANUAL_POSITION    = "manual_position"
 
         const val FOLDER_TABLE          = "bookmark_folders"
         const val COL_FOLDER_ID         = "id"

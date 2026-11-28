@@ -11,7 +11,12 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,7 +27,13 @@ import com.jhaiian.clint.browser.delegates.openMegaOffer
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 @Composable
-internal fun MegaDownloadFab(activity: MainActivity, state: MainUiState, visible: Boolean, modifier: Modifier = Modifier) {
+internal fun MegaDownloadFab(
+    activity: MainActivity,
+    state: MainUiState,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    onBoundsChanged: (Rect?) -> Unit
+) {
     val colors = LocalClintColors.current
     val density = LocalDensity.current
     val offer = state.activeTabId?.let { state.megaOffers[it] }
@@ -34,8 +45,17 @@ internal fun MegaDownloadFab(activity: MainActivity, state: MainUiState, visible
         exit = fadeOut() + scaleOut(targetScale = 0.6f),
         modifier = modifier.padding(end = 16.dp, bottom = with(density) { bottomPx.toDp() } + 16.dp)
     ) {
+        DisposableEffect(Unit) {
+            onDispose { onBoundsChanged(null) }
+        }
         FloatingActionButton(
             onClick = { state.activeTabId?.let { state.megaOffers[it] }?.let { activity.openMegaOffer(it) } },
+            modifier = Modifier.onGloballyPositioned {
+                val size = Size(it.size.width.toFloat(), it.size.height.toFloat())
+                val halfSize = Offset(size.width / 2, size.height / 2)
+                // Reserve the full button throughout the centered scale animation.
+                onBoundsChanged(Rect(it.localToRoot(halfSize) - halfSize, size))
+            },
             containerColor = colors.buttonBackground,
             contentColor = colors.buttonIconTint
         ) {

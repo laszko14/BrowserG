@@ -94,7 +94,6 @@ internal fun MainActivity.createClintWebView(isIncognito: Boolean, profileId: St
 internal fun MainActivity.syncBaseScripts() {
     val names = listOf(
         "link_touch_tracker" to "link_touch_tracker.js",
-        "image_hit_test" to "image_hit_test.js",
         "notification_bridge" to "web_notification_bridge.js",
         "date_time_picker" to "date_time_picker.js",
         "color_picker" to "color_picker.js",

@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.listscreen.ListSortOrder
 
-enum class BookmarksSortKey { TITLE, LAST_VISIT, DATE_ADDED }
+enum class BookmarksSortKey { TITLE, LAST_VISIT, DATE_ADDED, MANUAL }
 enum class BookmarksImportExportMode { NONE, IMPORT, EXPORT }
 
 sealed class BookmarkEntryKey {

@@ -4,6 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import androidx.core.database.sqlite.transaction
+import com.jhaiian.clint.bookmarks.BookmarkDatabase.Companion.COL_BOOKMARK_FOLDER_ID
+import com.jhaiian.clint.bookmarks.BookmarkDatabase.Companion.COL_ID
+import com.jhaiian.clint.bookmarks.BookmarkDatabase.Companion.COL_MANUAL_POSITION
+import com.jhaiian.clint.bookmarks.BookmarkDatabase.Companion.TABLE
 import com.jhaiian.clint.profiles.ActiveProfile
 import org.json.JSONArray
 import java.io.File
@@ -29,12 +34,13 @@ object BookmarkManager {
     private fun pid(context: Context): String = ActiveProfile.id(context)
 
     private const val IN_PROFILE = "${BookmarkDatabase.COL_PROFILE_ID} = ?"
+    private const val MANUAL_ORDER = "$COL_MANUAL_POSITION ASC, $COL_ID ASC"
 
     private fun db(context: Context): BookmarkDatabase {
         return db ?: synchronized(this) {
             db ?: BookmarkDatabase(context.applicationContext).also {
-                db = it
                 migrateLegacyPrefs(context, it.writableDatabase)
+                db = it
             }
         }
     }
@@ -42,21 +48,32 @@ object BookmarkManager {
     private fun migrateLegacyPrefs(context: Context, writable: SQLiteDatabase) {
         val prefs = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
         val json = prefs.getString(LEGACY_KEY, null) ?: return
-        runCatching {
+        val migrated = runCatching {
             val array = JSONArray(json)
-            for (i in 0 until array.length()) {
+            val entries = (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
-                val values = ContentValues().apply {
+                ContentValues().apply {
                     put(BookmarkDatabase.COL_URL, obj.getString("url"))
                     put(BookmarkDatabase.COL_TITLE, obj.optString("title", ""))
                     put(BookmarkDatabase.COL_FAVICON_URL, obj.optString("faviconUrl", ""))
                     put(BookmarkDatabase.COL_ADDED_AT, obj.optLong("addedAt", System.currentTimeMillis()))
                     put(BookmarkDatabase.COL_LAST_VISIT, obj.optLong("lastVisit", 0L))
                 }
-                writable.insertWithOnConflict(BookmarkDatabase.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE)
             }
-        }
-        prefs.edit().remove(LEGACY_KEY).apply()
+            val order = entries.indices.sortedWith(
+                compareByDescending<Int> { entries[it].getAsLong(BookmarkDatabase.COL_LAST_VISIT) }
+                    .thenByDescending { entries[it].getAsLong(BookmarkDatabase.COL_ADDED_AT) }
+                    .thenByDescending { it }
+            )
+            writable.transaction {
+                val start = nextPosition(this, BookmarkDatabase.DEFAULT_PROFILE, null)
+                order.forEachIndexed { position, index ->
+                    entries[index].put(COL_MANUAL_POSITION, start + position)
+                }
+                entries.forEach { insertWithOnConflict(TABLE, null, it, SQLiteDatabase.CONFLICT_IGNORE) }
+            }
+        }.isSuccess
+        if (migrated) prefs.edit().remove(LEGACY_KEY).apply()
     }
 
     private fun readBookmark(cursor: Cursor): Bookmark {
@@ -80,26 +97,78 @@ object BookmarkManager {
         )
     }
 
-    fun getAll(context: Context): MutableList<Bookmark> {
+    fun getAll(context: Context): MutableList<Bookmark> = getAll(context, pid(context))
+
+    private fun getAll(
+        context: Context,
+        profileId: String,
+        order: String = "${BookmarkDatabase.COL_ADDED_AT} DESC"
+    ): MutableList<Bookmark> {
         val cursor = db(context).readableDatabase.query(
             BookmarkDatabase.TABLE, BOOKMARK_COLUMNS,
-            IN_PROFILE, arrayOf(pid(context)), null, null,
-            "${BookmarkDatabase.COL_ADDED_AT} DESC"
+            IN_PROFILE, arrayOf(profileId), null, null,
+            order
         )
         val list = mutableListOf<Bookmark>()
         cursor.use { while (it.moveToNext()) list.add(readBookmark(it)) }
         return list
     }
 
-    fun getAllFoldersFlat(context: Context): List<BookmarkFolder> {
+    fun getAllFoldersFlat(context: Context): List<BookmarkFolder> = getAllFoldersFlat(context, pid(context))
+
+    private fun getAllFoldersFlat(context: Context, profileId: String): List<BookmarkFolder> {
         val cursor = db(context).readableDatabase.query(
             BookmarkDatabase.FOLDER_TABLE, FOLDER_COLUMNS,
-            "${BookmarkDatabase.COL_FOLDER_PROFILE_ID} = ?", arrayOf(pid(context)), null, null,
+            "${BookmarkDatabase.COL_FOLDER_PROFILE_ID} = ?", arrayOf(profileId), null, null,
             "${BookmarkDatabase.COL_FOLDER_NAME} COLLATE NOCASE ASC"
         )
         val list = mutableListOf<BookmarkFolder>()
         cursor.use { while (it.moveToNext()) list.add(readFolder(it)) }
         return list
+    }
+
+    internal data class ProfileBookmarks(val folders: List<BookmarkFolder>, val bookmarks: List<Bookmark>)
+
+    internal fun readForProfile(context: Context, profileId: String): ProfileBookmarks =
+        ProfileBookmarks(getAllFoldersFlat(context, profileId), getAll(context, profileId, MANUAL_ORDER))
+
+    private fun folderSelection(folderId: Long?): String =
+        "$IN_PROFILE AND " + if (folderId == null) "$COL_BOOKMARK_FOLDER_ID IS NULL" else "$COL_BOOKMARK_FOLDER_ID = ?"
+
+    private fun folderArgs(profileId: String, folderId: Long?): Array<String> =
+        if (folderId == null) arrayOf(profileId) else arrayOf(profileId, folderId.toString())
+
+    private fun nextPosition(db: SQLiteDatabase, profileId: String, folderId: Long?): Long =
+        db.query(
+            TABLE, arrayOf("MAX($COL_MANUAL_POSITION)"), folderSelection(folderId),
+            folderArgs(profileId, folderId), null, null, null
+        ).use { it.moveToFirst(); if (it.isNull(0)) 0L else it.getLong(0) + 1L }
+
+    internal fun saveManualOrder(
+        context: Context, profileId: String, folderId: Long?, original: List<Long>, reordered: List<Long>
+    ) {
+        val selection = folderSelection(folderId)
+        val args = folderArgs(profileId, folderId)
+        db(context).writableDatabase.transaction {
+            check(pid(context) == profileId)
+            if (folderId != null) {
+                check(query(
+                    BookmarkDatabase.FOLDER_TABLE, arrayOf(BookmarkDatabase.COL_FOLDER_ID),
+                    "${BookmarkDatabase.COL_FOLDER_PROFILE_ID} = ? AND ${BookmarkDatabase.COL_FOLDER_ID} = ?",
+                    args, null, null, null
+                ).use { it.moveToFirst() })
+            }
+            val stored = query(TABLE, arrayOf(COL_ID), selection, args, null, null, MANUAL_ORDER).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) }
+            }
+            check(stored == original && reordered.size == original.size && reordered.toSet() == original.toSet())
+            val values = ContentValues()
+            reordered.forEachIndexed { position, id ->
+                values.put(COL_MANUAL_POSITION, position.toLong())
+                check(update(TABLE, values, "$selection AND $COL_ID = ?", args + id.toString()) == 1)
+            }
+            check(pid(context) == profileId)
+        }
     }
 
     fun createFolder(context: Context, name: String, parentId: Long?): Long {
@@ -156,28 +225,32 @@ object BookmarkManager {
     }
 
     fun moveBookmark(context: Context, url: String, targetFolderId: Long?) {
+        val profileId = pid(context)
         val values = ContentValues().apply {
             if (targetFolderId == null) putNull(BookmarkDatabase.COL_BOOKMARK_FOLDER_ID) else put(BookmarkDatabase.COL_BOOKMARK_FOLDER_ID, targetFolderId)
         }
-        db(context).writableDatabase.update(
-            BookmarkDatabase.TABLE, values,
-            "${BookmarkDatabase.COL_URL} = ? AND $IN_PROFILE", arrayOf(url, pid(context))
-        )
+        val args = arrayOf(url, profileId)
+        val differentFolder = if (targetFolderId == null) "$COL_BOOKMARK_FOLDER_ID IS NOT NULL"
+            else "$COL_BOOKMARK_FOLDER_ID IS NOT ?"
+        db(context).writableDatabase.transaction {
+            values.put(COL_MANUAL_POSITION, nextPosition(this, profileId, targetFolderId))
+            update(TABLE, values, "${BookmarkDatabase.COL_URL} = ? AND $IN_PROFILE AND $differentFolder",
+                if (targetFolderId == null) args else args + targetFolderId.toString())
+        }
     }
 
     fun add(context: Context, bookmark: Bookmark) {
+        val profileId = pid(context)
         val values = ContentValues().apply {
             put(BookmarkDatabase.COL_URL, bookmark.url)
             put(BookmarkDatabase.COL_TITLE, bookmark.title)
             put(BookmarkDatabase.COL_FAVICON_URL, bookmark.faviconUrl)
             put(BookmarkDatabase.COL_ADDED_AT, System.currentTimeMillis())
-            put(BookmarkDatabase.COL_PROFILE_ID, pid(context))
+            put(BookmarkDatabase.COL_PROFILE_ID, profileId)
             put(BookmarkDatabase.COL_LAST_VISIT, bookmark.lastVisit)
             if (bookmark.folderId == null) putNull(BookmarkDatabase.COL_BOOKMARK_FOLDER_ID) else put(BookmarkDatabase.COL_BOOKMARK_FOLDER_ID, bookmark.folderId)
         }
-        db(context).writableDatabase.insertWithOnConflict(
-            BookmarkDatabase.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE
-        )
+        appendBookmark(context, profileId, bookmark.folderId, values)
     }
 
     fun remove(context: Context, url: String) {
@@ -227,18 +300,24 @@ object BookmarkManager {
     }
 
     fun restoreBookmark(context: Context, bookmark: Bookmark) {
+        val profileId = pid(context)
         val values = ContentValues().apply {
             put(BookmarkDatabase.COL_URL, bookmark.url)
             put(BookmarkDatabase.COL_TITLE, bookmark.title)
             put(BookmarkDatabase.COL_FAVICON_URL, bookmark.faviconUrl)
             put(BookmarkDatabase.COL_ADDED_AT, if (bookmark.addedAt > 0) bookmark.addedAt else System.currentTimeMillis())
-            put(BookmarkDatabase.COL_PROFILE_ID, pid(context))
+            put(BookmarkDatabase.COL_PROFILE_ID, profileId)
             put(BookmarkDatabase.COL_LAST_VISIT, bookmark.lastVisit)
             if (bookmark.folderId == null) putNull(BookmarkDatabase.COL_BOOKMARK_FOLDER_ID) else put(BookmarkDatabase.COL_BOOKMARK_FOLDER_ID, bookmark.folderId)
         }
-        db(context).writableDatabase.insertWithOnConflict(
-            BookmarkDatabase.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE
-        )
+        appendBookmark(context, profileId, bookmark.folderId, values)
+    }
+
+    private fun appendBookmark(context: Context, profileId: String, folderId: Long?, values: ContentValues) {
+        db(context).writableDatabase.transaction {
+            values.put(COL_MANUAL_POSITION, nextPosition(this, profileId, folderId))
+            insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE)
+        }
     }
 
     fun removeProfile(context: Context, profileId: String) {

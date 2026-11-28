@@ -30,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -193,16 +196,23 @@ private fun SwipeToDismissSnackbar(onDismiss: () -> Unit, content: @Composable (
 }
 
 @Composable
-fun ClintSnackbarHost(hostState: SnackbarHostState) {
+fun ClintSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    onBoundsChanged: ((Rect) -> Unit)? = null
+) {
     val colors = LocalClintColors.current
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(16.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        SnackbarHost(hostState) { data ->
+        val hostModifier = if (onBoundsChanged == null) Modifier else Modifier.onGloballyPositioned {
+            onBoundsChanged(it.boundsInWindow())
+        }
+        SnackbarHost(hostState, modifier = hostModifier) { data ->
             val visuals = data.visuals
             SwipeToDismissSnackbar(onDismiss = { data.dismiss() }) {
                 if (visuals is ClintDestinationSnackbarVisuals) {

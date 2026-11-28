@@ -85,6 +85,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.DrawerOwnedWindow
+import com.jhaiian.clint.browser.SideDrawerController
 import com.jhaiian.clint.browser.delegates.closeTabsWithUndo
 import com.jhaiian.clint.browser.delegates.createTabGroupWithNewTab
 import com.jhaiian.clint.browser.delegates.onTabGroupsChanged
@@ -235,7 +237,7 @@ private fun canMergeTabs(dragged: TabPreview, target: TabPreview): Boolean =
         (target.groupId == null || target.groupId != dragged.groupId)
 
 @Composable
-fun TabMenuScreen(activity: MainActivity, onDismiss: () -> Unit) {
+internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController? = null, onDismiss: () -> Unit) {
     val colors = LocalClintColors.current
     val density = LocalDensity.current
     val tabManager = activity.tabManager
@@ -325,7 +327,7 @@ fun TabMenuScreen(activity: MainActivity, onDismiss: () -> Unit) {
         commitGroups { groupIds.forEach { id -> updateGroup(id) { it.copy(collapsed = collapsed) } } }
     }
 
-    BackHandler {
+    BackHandler(enabled = drawer == null) {
         when {
             uiState.selectionMode -> uiState.exitSelectionMode()
             searchActive -> closeSearch()
@@ -334,6 +336,22 @@ fun TabMenuScreen(activity: MainActivity, onDismiss: () -> Unit) {
     }
 
     var showSortDialog by remember { mutableStateOf(false) }
+    var showProfilePicker by remember { mutableStateOf(false) }
+    DrawerOwnedWindow(showSortDialog || showProfilePicker || showRecentlyClosed || editorRequest != null || showMovePicker)
+    SideEffect {
+        drawer?.onContentBack = {
+            when {
+                showSortDialog -> showSortDialog = false
+                showProfilePicker -> showProfilePicker = false
+                showRecentlyClosed -> showRecentlyClosed = false
+                editorRequest != null -> editorRequest = null
+                showMovePicker -> showMovePicker = false
+                searchActive -> closeSearch()
+                uiState.selectionMode -> uiState.exitSelectionMode()
+                else -> onDismiss()
+            }
+        }
+    }
 
     fun undoArrangement(
         previousOrder: List<String>,
@@ -403,7 +421,6 @@ fun TabMenuScreen(activity: MainActivity, onDismiss: () -> Unit) {
         }
     }
 
-    var showProfilePicker by remember { mutableStateOf(false) }
     if (showProfilePicker) {
         com.jhaiian.clint.profiles.ProfilePickerDialog(
             profiles = remember { com.jhaiian.clint.profiles.ProfileRepository.all(activity) },
@@ -1258,6 +1275,7 @@ private fun TabMenuTopBar(
 ) {
     val colors = LocalClintColors.current
     var overflowMenuExpanded by remember { mutableStateOf(false) }
+    DrawerOwnedWindow(overflowMenuExpanded)
     Row(
         Modifier.fillMaxWidth().padding(
             start = 20.dp,

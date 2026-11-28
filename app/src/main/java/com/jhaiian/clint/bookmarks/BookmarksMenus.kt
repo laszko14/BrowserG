@@ -1,4 +1,6 @@
 package com.jhaiian.clint.bookmarks
+
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Abc
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -35,7 +37,8 @@ fun BookmarksSortMenu(
     onSortByLastVisit: () -> Unit,
     onSortByDateAdded: () -> Unit,
     onSortAscending: () -> Unit,
-    onSortDescending: () -> Unit
+    onSortDescending: () -> Unit,
+    onSortManually: (() -> Unit)? = null
 ) {
     val colors = LocalClintColors.current
     DropdownMenu(
@@ -45,6 +48,12 @@ fun BookmarksSortMenu(
         containerColor = colors.popupBackground,
         border = BorderStroke(1.dp, colors.popupStroke)
     ) {
+        if (onSortManually != null) {
+            ListMenuItem(androidx.compose.material.icons.Icons.Filled.DragHandle, stringResource(R.string.bookmarks_sort_manual), sortKey == BookmarksSortKey.MANUAL) {
+                onDismiss()
+                onSortManually()
+            }
+        }
         ListMenuItem(androidx.compose.material.icons.Icons.Filled.Abc, stringResource(R.string.history_sort_by_title), sortKey == BookmarksSortKey.TITLE) {
             onDismiss(); onSortByTitle()
         }
@@ -54,12 +63,14 @@ fun BookmarksSortMenu(
         ListMenuItem(androidx.compose.material.icons.Icons.Filled.BookmarkBorder, stringResource(R.string.bookmarks_sort_by_date_added), sortKey == BookmarksSortKey.DATE_ADDED) {
             onDismiss(); onSortByDateAdded()
         }
-        HorizontalDivider(color = colors.divider)
-        ListMenuItem(androidx.compose.material.icons.Icons.Filled.ArrowUpward, stringResource(R.string.history_sort_ascending), sortOrder == ListSortOrder.ASCENDING) {
-            onDismiss(); onSortAscending()
-        }
-        ListMenuItem(androidx.compose.material.icons.Icons.Filled.ArrowDownward, stringResource(R.string.history_sort_descending), sortOrder == ListSortOrder.DESCENDING) {
-            onDismiss(); onSortDescending()
+        if (sortKey != BookmarksSortKey.MANUAL) {
+            HorizontalDivider(color = colors.divider)
+            ListMenuItem(androidx.compose.material.icons.Icons.Filled.ArrowUpward, stringResource(R.string.history_sort_ascending), sortOrder == ListSortOrder.ASCENDING) {
+                onDismiss(); onSortAscending()
+            }
+            ListMenuItem(androidx.compose.material.icons.Icons.Filled.ArrowDownward, stringResource(R.string.history_sort_descending), sortOrder == ListSortOrder.DESCENDING) {
+                onDismiss(); onSortDescending()
+            }
         }
     }
 }

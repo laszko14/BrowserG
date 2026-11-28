@@ -30,6 +30,7 @@ internal class MainUiState {
     var addressBarSecureBottom by mutableStateOf(true)
 
     var searchOverlayOpen by mutableStateOf(false)
+    var tabSwitcherOpen by mutableStateOf(false)
     var searchOverlayIsBottom by mutableStateOf(false)
     var searchQuery by mutableStateOf("")
     var suggestions by mutableStateOf<List<SuggestionItem>>(emptyList())

@@ -1,9 +1,14 @@
 package com.jhaiian.clint.browser.webview
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Base64
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -41,6 +46,33 @@ fun interface ClintDownloadListener {
     fun onDownloadStart(url: String, userAgent: String, contentDisposition: String?, mimeType: String?, contentLength: Long)
 }
 
+internal data class WebPressContext(
+    val tabId: String,
+    val profileId: String,
+    val profileRevision: Int,
+    val privateTab: Boolean
+)
+
+internal fun MotionEvent.isSecondaryMouseButton(): Boolean =
+    isFromSource(InputDevice.SOURCE_MOUSE) &&
+        (actionButton == MotionEvent.BUTTON_SECONDARY ||
+            (actionMasked == MotionEvent.ACTION_DOWN && buttonState and MotionEvent.BUTTON_SECONDARY != 0))
+
+internal class WebPress(
+    val context: WebPressContext,
+    val session: GeckoSession,
+    val url: String?,
+    val downTime: Long,
+    val startedAt: Long,
+    val downEpochMs: Long,
+    val secondaryMouse: Boolean,
+    val rawX: Float,
+    val rawY: Float
+) {
+    var upTime: Long? = null
+    var resolved = false
+}
+
 class ClintWebView(
     context: Context,
     val isPrivate: Boolean = false,
@@ -58,6 +90,16 @@ class ClintWebView(
             return connection
         }
 
+        override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && event.isSecondaryMouseButton()) {
+                val press = webPress
+                if (press?.secondaryMouse != true || press.downTime != event.downTime || press.upTime != null) {
+                    captureWebPress(event)
+                }
+            }
+            return super.onGenericMotionEvent(event)
+        }
+
         @android.annotation.SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked != MotionEvent.ACTION_DOWN) return super.onTouchEvent(event)
@@ -70,6 +112,7 @@ class ClintWebView(
                 dragScrollAllowed = false
                 return false
             }
+            captureWebPress(event)
             onTouchEventForDetailResult(event).accept(
                 { detail ->
                     if (touchDownTime == downTime) {
@@ -95,7 +138,12 @@ class ClintWebView(
     private var dragLastY = 0f
     private var dragging = false
     private val dragTouchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    internal var webPressContext: ((starting: Boolean) -> WebPressContext?)? = null
+    internal var webPress: WebPress? = null
+        private set
     val session: GeckoSession
+    internal var sessionGeneration by mutableIntStateOf(0)
+        private set
     val translator: com.jhaiian.clint.translation.PageTranslator
     private val cover = android.view.View(context).apply {
         visibility = android.view.View.GONE
@@ -116,6 +164,7 @@ class ClintWebView(
     var webChromeClient: ClintWebChromeClient? = null
     var downloadListener: ClintDownloadListener? = null
     var contextMenuListener: ((ContextMenuInfo) -> Unit)? = null
+    internal var imageHitListener: ((JSONObject) -> Unit)? = null
     var scrollListener: ((Int, Int) -> Unit)? = null
     var dragScrollListener: ((Int) -> Unit)? = null
     var touchObserver: ((MotionEvent) -> Unit)? = null
@@ -204,6 +253,13 @@ class ClintWebView(
             val msg = message as? JSONObject ?: return null
             return when (msg.optString("k")) {
                 "call" -> handleCall(msg)
+                "imageHit" -> {
+                    if (nativeApp == ClintGecko.CONTENT_APP && sender.webExtension.id == ClintGecko.EXT_ID &&
+                        sender.environmentType == WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT &&
+                        sender.session === session
+                    ) imageHitListener?.invoke(msg)
+                    null
+                }
                 "evalRes" -> {
                     pendingEval.remove(msg.optString("id"))?.invoke(msg.optString("v"))
                     null
@@ -386,6 +442,12 @@ class ClintWebView(
 
     fun loadUrl(url: String, headers: Map<String, String>) = loadUrl(url)
 
+    internal fun loadUrlInOpenSession(url: String, headers: Map<String, String>?): Boolean {
+        // The Gecko adapter handles request headers through its existing Gecko configuration.
+        if (destroyed || paused || recoveryPending || !session.isOpen || !isAttachedToWindow) return false
+        return doLoad(url, keepSession = true)
+    }
+
     fun loadUrlDeferred(url: String) {
         ClintGecko.main.post { loadUrl(url) }
     }
@@ -399,14 +461,17 @@ class ClintWebView(
         }
     }
 
-    private fun doLoad(url: String) {
+    private fun doLoad(url: String, keepSession: Boolean = false): Boolean {
+        invalidateWebPress()
         if (isClintHomeUrl(url)) {
+            if (keepSession) return false
             showHome()
-            return
+            return true
         }
         if (LongShot.isLongShotUrl(url)) {
+            if (keepSession) return false
             showLongShot(replace = false)
-            return
+            return true
         }
         if (com.jhaiian.clint.extensions.ClintExtensions.parentalControlsActive()) {
             val uri = Uri.parse(url)
@@ -414,14 +479,15 @@ class ClintWebView(
                 !com.jhaiian.clint.extensions.ClintExtensions.isPageApproved(this, uri)
             ) {
                 com.jhaiian.clint.extensions.ClintExtensions.requestPageAccess(this, uri)
-                return
+                return false
             }
         }
         lastFailedUrl = null
         awaitingRealLoad = true
         if (!pagePainted) showCover()
-        ensureOpen()
+        if (!keepSession) ensureOpen()
         session.loadUri(url)
+        return true
     }
 
     private fun showHome() {
@@ -453,6 +519,7 @@ class ClintWebView(
     }
 
     fun reload(bypassCache: Boolean = false) {
+        invalidateWebPress()
         if (isClintHomeUrl(currentUrl)) return
         if (recoverIfNeeded()) return
         if (destroyed || !session.isOpen) return
@@ -480,10 +547,12 @@ class ClintWebView(
     fun canGoBack(): Boolean = canGoBackState
     fun canGoForward(): Boolean = canGoForwardState
     fun goBack() {
+        invalidateWebPress()
         if (!destroyed && session.isOpen) session.goBack()
     }
 
     fun goForward() {
+        invalidateWebPress()
         if (!destroyed && session.isOpen) session.goForward()
     }
 
@@ -500,6 +569,7 @@ class ClintWebView(
     }
 
     fun onPause() {
+        invalidateWebPress()
         paused = true
         ClintGecko.clearForeground(this)
         if (destroyed || !session.isOpen) return
@@ -508,6 +578,7 @@ class ClintWebView(
     }
 
     fun onBackground() {
+        invalidateWebPress()
         ClintGecko.clearForeground(this)
         if (destroyed || !session.isOpen) return
         session.setFocused(false)
@@ -574,6 +645,8 @@ class ClintWebView(
 
     fun hibernate(force: Boolean = false): Boolean {
         if (!canHibernate(force)) return false
+        invalidateWebPress()
+        sessionGeneration++
         recoveryPending = true
         pagePainted = false
         topPort = null
@@ -649,6 +722,9 @@ class ClintWebView(
         webChromeClient = null
         downloadListener = null
         contextMenuListener = null
+        imageHitListener = null
+        webPressContext = null
+        invalidateWebPress()
         scrollListener = null
         dragScrollListener = null
         touchObserver = null
@@ -675,6 +751,7 @@ class ClintWebView(
     }
 
     override fun onDetachedFromWindow() {
+        invalidateWebPress()
         super.onDetachedFromWindow()
         ClintGecko.main.removeCallbacks(detachDeactivateRunnable)
         if (!destroyed && session.isOpen) ClintGecko.main.postDelayed(detachDeactivateRunnable, DETACH_DEACTIVATE_DELAY_MS)
@@ -714,9 +791,59 @@ class ClintWebView(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        updateWebPress(ev)
         touchObserver?.invoke(ev)
         trackDragScroll(ev)
         return super.dispatchTouchEvent(ev)
+    }
+
+    private fun captureWebPress(event: MotionEvent) {
+        val source = webPressContext?.invoke(true)
+        webPress = if (source != null && !paused && !destroyed && session.isOpen) {
+            val startedAt = if (event.actionMasked == MotionEvent.ACTION_DOWN) event.downTime else event.eventTime
+            val epochMs = System.currentTimeMillis() - (android.os.SystemClock.uptimeMillis() - startedAt)
+            WebPress(source, session, url, event.downTime, startedAt, epochMs,
+                event.isSecondaryMouseButton(), event.rawX, event.rawY)
+        } else null
+    }
+
+    internal fun invalidateWebPress() {
+        webPress = null
+    }
+
+    internal fun isWebPressCurrent(press: WebPress): Boolean =
+        webPress === press && !paused && !destroyed && isAttachedToWindow && session.isOpen &&
+            session === press.session && url == press.url && webPressContext?.invoke(false) == press.context
+
+    internal fun matchesWebPressPosition(press: WebPress, screenX: Double, screenY: Double): Boolean {
+        // GeckoView forwards DOM screen coordinates in CSS pixels.
+        val density = resources.displayMetrics.density
+        val tolerance = dragTouchSlop + 2 * density
+        return kotlin.math.hypot(screenX * density - press.rawX, screenY * density - press.rawY) <= tolerance
+    }
+
+    private fun updateWebPress(event: MotionEvent) {
+        val press = webPress ?: return
+        when {
+            event.downTime != press.downTime || event.pointerCount != 1 ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL ||
+                event.actionMasked == MotionEvent.ACTION_POINTER_DOWN -> invalidateWebPress()
+            event.actionMasked == MotionEvent.ACTION_MOVE && movedOutsideWebPress(event, press) -> invalidateWebPress()
+            event.actionMasked == MotionEvent.ACTION_UP -> finishWebPress(event, press)
+        }
+    }
+
+    private fun movedOutsideWebPress(event: MotionEvent, press: WebPress): Boolean =
+        kotlin.math.hypot((event.rawX - press.rawX).toDouble(), (event.rawY - press.rawY).toDouble()) > dragTouchSlop
+
+    internal fun releaseSecondaryMousePress(event: MotionEvent) {
+        val press = webPress ?: return
+        if (press.secondaryMouse && event.eventTime >= press.startedAt) finishWebPress(event, press)
+    }
+
+    private fun finishWebPress(event: MotionEvent, press: WebPress) {
+        if (movedOutsideWebPress(event, press)) invalidateWebPress()
+        else if (press.upTime == null) press.upTime = event.eventTime
     }
 
     private fun allowsDragScroll(detail: PanZoomController.InputResultDetail): Boolean {
@@ -803,6 +930,7 @@ class ClintWebView(
             if (url == "about:blank" && (awaitingRealLoad || recoveryPending || !session.isOpen)) return
             if (url != null && url != "about:blank") awaitingRealLoad = false
             val mapped = mapUrl(url) ?: return
+            if (mapped != currentUrl) invalidateWebPress()
             trackingPermission = perms.firstOrNull { it.permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING }
             currentUrl = mapped
             webViewClient?.doUpdateVisitedHistory(this@ClintWebView, mapped)
@@ -863,6 +991,7 @@ class ClintWebView(
         }
 
         override fun onPageStart(session: GeckoSession, url: String) {
+            invalidateWebPress()
             if (url == "about:blank" && (awaitingRealLoad || recoveryPending || !session.isOpen)) return
             progress = 0
             translator.reset()
@@ -969,8 +1098,9 @@ class ClintWebView(
             screenY: Int,
             element: GeckoSession.ContentDelegate.ContextElement
         ) {
+            if (session !== this@ClintWebView.session) return
             contextMenuListener?.invoke(
-                ContextMenuInfo(element.type, element.linkUri, element.srcUri, element.title, element.altText)
+                ContextMenuInfo(element.type, element.linkUri, element.srcUri, element.title, element.altText, screenX, screenY)
             )
         }
 
@@ -1021,6 +1151,8 @@ class ClintWebView(
 
     private fun markForRecovery() {
         if (destroyed) return
+        invalidateWebPress()
+        sessionGeneration++
         recoveryPending = true
         ClintGecko.main.post {
             if (!destroyed && recoveryPending && isWindowActive()) recoverNow()
@@ -1028,6 +1160,8 @@ class ClintWebView(
     }
 
     private fun reopenSession() {
+        invalidateWebPress()
+        sessionGeneration++
         neverOpened = false
         pagePainted = false
         sessionDeactivated = false

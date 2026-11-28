@@ -62,7 +62,9 @@ class ContextMenuInfo(
     val linkUrl: String?,
     val srcUrl: String?,
     val title: String?,
-    val altText: String?
+    val altText: String?,
+    val screenX: Int,
+    val screenY: Int
 ) {
     companion object {
         const val TYPE_NONE = 0

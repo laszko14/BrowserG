@@ -15,6 +15,9 @@ import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.dialogs.RefreshLinkDialogRequest
+import com.jhaiian.clint.browser.webview.ClintGecko
+import com.jhaiian.clint.browser.webview.ClintWebView
+import com.jhaiian.clint.browser.webview.TabMediaControl
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.downloads.DownloadConflictDialogRequest
 import com.jhaiian.clint.downloads.DownloadFileHelper
@@ -27,6 +30,8 @@ import com.jhaiian.clint.mediacapture.MEDIA_CAPTURE_CONVERT_TS_TO_MP4_DEFAULT
 import com.jhaiian.clint.mediacapture.MEDIA_CAPTURE_CONVERT_TS_TO_MP4_PREF
 import com.jhaiian.clint.mediacapture.MediaCaptureDialog
 import com.jhaiian.clint.mediacapture.MediaCaptureEntry
+import com.jhaiian.clint.mediacapture.MediaCaptureSort
+import com.jhaiian.clint.mediacapture.MediaCaptureStore
 import com.jhaiian.clint.mediacapture.MediaKind
 import com.jhaiian.clint.mediacapture.download.HlsSubtitleResolver
 import com.jhaiian.clint.mediacapture.download.StreamContainerFormat
@@ -36,27 +41,31 @@ import com.jhaiian.clint.mediacapture.audioTrackName
 import com.jhaiian.clint.mediacapture.compatibleAudioTracks
 import com.jhaiian.clint.mediacapture.mediaCaptureEntryBytes
 import com.jhaiian.clint.mediacapture.pickSoleSubtitle
+import com.jhaiian.clint.mediacapture.sortMediaCapture
 import com.jhaiian.clint.mediacapture.suggestMediaCaptureFilename
 import com.jhaiian.clint.settings.downloads.DownloadSettingsKeys
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.showClintSnackbar
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.util.formatFileSize
+import java.net.URI
+import java.net.URISyntaxException
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal fun MainActivity.mountMediaCaptureDialog() {
-    val tabId = tabManager.activeTab?.id ?: return
-    val pageUrl = tabManager.activeTab?.webView?.url ?: ""
+    val tab = tabManager.activeTab ?: return
+    val tabId = tab.id
+    val pageUrl = tab.webView.url.orEmpty()
     val isYouTube = isYouTubeUrl(pageUrl)
     if (isYouTube && openInYtdlnis(pageUrl)) return
-    val pageTitle = tabManager.activeTab?.title?.takeIf { it.isNotBlank() } ?: pageUrl
+    val pageTitle = tab.title.takeIf { it.isNotBlank() } ?: pageUrl
     val theme = prefs.getString("app_theme", "system") ?: "system"
     val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
     val hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)
-    tabManager.activeTab?.webView?.rescanMedia()
+    tab.webView.rescanMedia()
 
     overlayContent = {
         ClintComposeTheme(theme = theme) {
@@ -67,7 +76,10 @@ internal fun MainActivity.mountMediaCaptureDialog() {
                 onDismiss = { overlayContent = null },
                 onCopyLink = { text -> copyMediaCaptureLink(text) },
                 onPreviewMediaStarted = {
-                    tabManager.activeTab?.webView?.evaluateJavascript(com.jhaiian.clint.browser.webview.TabMediaControl.PAUSE_SCRIPT, null)
+                    tabManager.activeTab?.webView?.evaluateJavascript(TabMediaControl.PAUSE_SCRIPT, null)
+                },
+                onPlayVideo = if (tab.isRefreshLinkTab) null else { media ->
+                    if (playCapturedVideo(tabId, media)) overlayContent = null
                 },
                 onDownload = { media, audio, allItems, estimatedBytes, containerExtension ->
                     val proceed = { showMediaCaptureDownloadDialog(media, audio, pageUrl, pageTitle, allItems, estimatedBytes, containerExtension) }
@@ -85,6 +97,107 @@ internal fun MainActivity.mountMediaCaptureDialog() {
         }
     }
 }
+
+private const val MPV_ALPHA_PACKAGE = "xyz.mpv.rex.debug"
+private const val MPV_ALPHA_ACTIVITY = "xyz.mpv.rex.ui.player.PlayerActivity"
+
+internal fun DetectedMedia.isPlayableVideo(pageUrl: String?): Boolean =
+    kind == MediaKind.VIDEO &&
+        !pageUrl.isNullOrBlank() && this.pageUrl.substringBefore('#') == pageUrl.substringBefore('#') &&
+        isPlayableMediaUrl(url)
+
+internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMedia? = null): Boolean {
+    val tab = tabManager.activeTab ?: return false
+    if (tab.id != tabId || tab.isRefreshLinkTab || !uiState.isMediaCaptureEnabled) return false
+    val bestBlocked = uiState.isHomePage || uiState.isFullscreen || uiState.searchOverlayOpen ||
+        uiState.isShortcutFrameless || overlayContent != null
+    if (selected == null && bestBlocked) return false
+
+    val generation = MediaCaptureStore.generation(tabId)
+    val pageUrl = MediaCaptureStore.pageUrlFor(tabId) ?: tab.webView.url
+    val items = MediaCaptureStore.observe(tabId).value
+    val media = if (selected == null) {
+        sortMediaCapture(items.filter { it.isPlayableVideo(pageUrl) }, MediaCaptureSort.QUALITY).firstOrNull()
+    } else {
+        items.firstOrNull { it.id == selected.id && it.url == selected.url && it.isPlayableVideo(pageUrl) }
+    }
+    if (media == null || generation != MediaCaptureStore.generation(tabId)) {
+        Toast.makeText(this, R.string.media_capture_play_unavailable, Toast.LENGTH_SHORT).show()
+        return false
+    }
+
+    // The HLS parser sets groupUrl to the parsed master for child variants.
+    val playbackUrl = if (selected == null && media.format.equals("HLS", ignoreCase = true) && media.hasAudio == false) {
+        media.groupUrl?.takeIf { it != media.url && isPlayableMediaUrl(it) }
+            ?: media.url
+    } else {
+        media.url
+    }
+    return openMpvAlpha(media, playbackUrl, tab.webView)
+}
+
+private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source: ClintWebView): Boolean {
+    val mime = when (media.format.uppercase(Locale.ROOT)) {
+        "HLS" -> "application/vnd.apple.mpegurl"
+        "DASH" -> "application/dash+xml"
+        else -> media.mimeType?.takeIf { it.isSafePlaybackHeader() }?.substringBefore(';')?.trim()
+            ?.takeIf { it.startsWith("video/", ignoreCase = true) }
+            ?: "video/*"
+    }
+    val userAgent = sequenceOf(
+        mediaCaptureRequestHeader(media, "User-Agent"), source.settings.userAgentString, ClintGecko.defaultUserAgent()
+    ).filterNotNull().firstOrNull { it.isSafePlaybackHeader() }
+    val referer = sequenceOf(mediaCaptureRequestHeader(media, "Referer"), media.pageUrl)
+        .filterNotNull()
+        .mapNotNull { playbackHttpUri(it) }
+        .firstOrNull()
+        // Paths and queries can include credentials or private identifiers. Send only the origin.
+        ?.let { "${it.scheme}://${it.host}${if (it.port == -1) "" else ":${it.port}"}/" }
+    val headers = buildList {
+        if (userAgent != null) {
+            add("User-Agent")
+            add(userAgent)
+        }
+        if (referer != null) {
+            add("Referer")
+            add(referer)
+        }
+    }.toTypedArray()
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setClassName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY)
+        setDataAndType(Uri.parse(url), mime)
+        putExtra("headers", headers)
+    }
+    try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, R.string.media_capture_mpv_missing, Toast.LENGTH_SHORT).show()
+        return false
+    } catch (_: SecurityException) {
+        Toast.makeText(this, R.string.media_capture_mpv_blocked, Toast.LENGTH_SHORT).show()
+        return false
+    }
+    source.evaluateJavascript(TabMediaControl.PAUSE_SCRIPT, null)
+    return true
+}
+
+private fun isPlayableMediaUrl(url: String): Boolean =
+    playbackHttpUri(url)?.let { it.rawUserInfo == null } == true
+
+private fun playbackHttpUri(value: String): URI? {
+    val uri = try {
+        URI(value)
+    } catch (_: URISyntaxException) {
+        return null
+    }
+    return uri.takeIf {
+        (it.scheme.equals("http", true) || it.scheme.equals("https", true)) && !it.host.isNullOrBlank() &&
+            it.port in -1..65535
+    }
+}
+
+private fun String.isSafePlaybackHeader(): Boolean =
+    isNotBlank() && none { it.isISOControl() }
 
 private const val YTDLNIS_PACKAGE = "com.deniscerri.ytdl"
 

@@ -331,6 +331,15 @@ internal fun MainActivity.loadUrl(input: String) {
     hideKeyboardOnly()
 }
 
+internal fun MainActivity.loadBookmarkInCurrentTab(webView: ClintWebView, url: String): Boolean {
+    val tab = tabManager.activeTab?.takeIf { it.webView === webView } ?: return false
+    if (formatUrl(url) != url || !webView.loadUrlInOpenSession(url, buildRequestHeaders(url))) return false
+    tab.url = url
+    uiState.isHomePage = false
+    hideKeyboardOnly()
+    return true
+}
+
 internal fun MainActivity.formatUrl(input: String): String {
     val t = input.trim()
     return when {

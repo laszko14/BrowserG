@@ -60,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -72,10 +73,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -111,7 +114,7 @@ private fun formatRate(rate: Float): String =
     NumberFormat.getInstance().apply { maximumFractionDigits = 2 }.format(rate)
 
 @Composable
-internal fun VideoFloatingBar(activity: MainActivity, state: MainUiState) {
+internal fun VideoFloatingBar(activity: MainActivity, state: MainUiState, onBoundsChanged: (Rect?) -> Unit) {
     val video = state.video
     val candidate = video.candidate
     val colors = LocalClintColors.current
@@ -137,6 +140,9 @@ internal fun VideoFloatingBar(activity: MainActivity, state: MainUiState) {
         val y = bottom - barSize.height - margin
         val x = (right - barSize.width - margin).coerceAtLeast(left + margin)
         if (y < maxOf(top, state.contentPaddingTopPx) + margin) return@Box
+        DisposableEffect(Unit) {
+            onDispose { onBoundsChanged(null) }
+        }
         Surface(
             color = colors.popupBackground.copy(alpha = 0.92f),
             shape = RoundedCornerShape(50),
@@ -144,6 +150,7 @@ internal fun VideoFloatingBar(activity: MainActivity, state: MainUiState) {
             modifier = Modifier
                 .offset { IntOffset(x, y) }
                 .onSizeChanged { barSize = it }
+                .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                 if (activity.canEnterVideoPip()) {

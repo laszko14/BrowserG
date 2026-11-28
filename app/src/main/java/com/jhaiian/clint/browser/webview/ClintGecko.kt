@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 object ClintGecko {
 
-    private const val EXT_ID = "clint@jhaiian.com"
+    internal const val EXT_ID = "clint@jhaiian.com"
     private const val EXT_URI = "resource://android/assets/clint-ext/"
     private const val BG_APP = "clintBg"
     const val CONTENT_APP = "clint"
@@ -537,6 +537,7 @@ object ClintGecko {
     private fun loadRuntime(): String =
         runtimeJs ?: (
             appContext.assets.open("JavaScript/clint_runtime.js").bufferedReader().use { it.readText() } + "\n" +
+                appContext.assets.open("JavaScript/image_hit_test.js").bufferedReader().use { it.readText() } + "\n" +
                 appContext.assets.open("JavaScript/readability.js").bufferedReader().use { it.readText() } + "\n" +
                 appContext.assets.open("JavaScript/media_scanner.js").bufferedReader().use { it.readText() }
             ).also { runtimeJs = it }

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
@@ -44,37 +45,345 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jhaiian.clint.browser.DrawerOwnedWindow
+import com.jhaiian.clint.browser.DrawerSide
+import com.jhaiian.clint.browser.DrawerSource
+import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.delegates.loadBookmarkInCurrentTab
+import com.jhaiian.clint.profiles.WebProfiles
 import com.jhaiian.clint.ui.AdaptiveWidthContainer
+import com.jhaiian.clint.ui.FaviconCache
+import com.jhaiian.clint.ui.SharpFavicon
 import com.jhaiian.clint.ui.listscreen.ListFastScroller
 import com.jhaiian.clint.ui.listscreen.ListSortOrder
 import com.jhaiian.clint.ui.rememberClintFavicon
 import com.jhaiian.clint.ui.listscreen.ClintSearchField
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.util.formatRelativeTimestamp
+import java.net.URI
+import java.net.URISyntaxException
+import android.graphics.Bitmap
+import androidx.compose.foundation.lazy.LazyListState
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private sealed class BookmarksEntry {
     data class FolderItem(val folder: BookmarkFolder) : BookmarksEntry()
     data class BookmarkItem(val bookmark: Bookmark) : BookmarksEntry()
+}
+
+@Composable
+internal fun BookmarksSidePanel(activity: MainActivity, source: DrawerSource) {
+    val drawer = activity.sideDrawer
+    val colors = LocalClintColors.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val session = drawer.session
+    val sourceView = remember(source, session) { activity.tabManager.activeTab?.webView } ?: return
+    val geckoSession = sourceView.session
+    val sessionGeneration = remember(source, session) { sourceView.sessionGeneration }
+    val profileRevision = remember(source, session) { activity.uiState.profileRevision }
+    val scope = rememberCoroutineScope()
+    val state = remember(source, session) { BookmarksUiState().apply { sortKey = BookmarksSortKey.MANUAL } }
+    var retry by remember { mutableIntStateOf(0) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var openFailed by remember { mutableStateOf(false) }
+    var openingItem by remember { mutableStateOf(false) }
+    var reorderFailed by remember { mutableStateOf(false) }
+    var drag by remember { mutableStateOf<BookmarkPanelDrag?>(null) }
+    var savingOrder by remember { mutableStateOf<BookmarkPanelDrag?>(null) }
+
+    fun sameDrawer() = drawer.session == session && drawer.source === source && drawer.side == DrawerSide.RIGHT
+
+    fun currentPanel(): Boolean =
+        sameDrawer() && activity.drawerSource() == source &&
+            activity.tabManager.activeTab?.webView === sourceView &&
+            sourceView.session === geckoSession && sourceView.sessionGeneration == sessionGeneration &&
+            sourceView.isPrivate == source.privateTab && activity.uiState.profileRevision == profileRevision
+
+    fun canReorder(): Boolean =
+        currentPanel() && drawer.interactive && !source.privateTab && !state.isSearchMode &&
+            state.sortKey == BookmarksSortKey.MANUAL && !state.sortMenuOpen && savingOrder == null &&
+            !openingItem && !activity.drawerBlocked() && activity.hasWindowFocus()
+
+    LaunchedEffect(sourceView.sessionGeneration, activity.uiState.profileRevision) {
+        if (sameDrawer() && !currentPanel()) activity.resetSideDrawer()
+    }
+
+    LaunchedEffect(source, session, retry) {
+        state.isLoading = true
+        loadFailed = false
+        try {
+            val data = withContext(Dispatchers.IO) {
+                BookmarkManager.readForProfile(activity.applicationContext, source.profileId)
+            }
+            if (!currentPanel()) return@LaunchedEffect
+            state.allFolders = data.folders
+            state.allBookmarks = data.bookmarks
+            state.isLoading = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (!currentPanel()) return@LaunchedEffect
+            loadFailed = true
+            state.isLoading = false
+        }
+    }
+
+    fun closeSearch() {
+        state.isSearchMode = false
+        state.searchQuery = ""
+    }
+
+    fun openBookmark(bookmark: Bookmark) {
+        if (!drawer.interactive || !sameDrawer() || openingItem || drag != null || savingOrder != null ||
+            state.sortMenuOpen || activity.drawerBlocked()
+        ) return
+        openFailed = false
+        val url = bookmarkNavigationUrl(bookmark.url)
+        if (url == null || !currentPanel() || !activity.hasWindowFocus()) {
+            openFailed = true
+            return
+        }
+        openingItem = true
+        val accepted = try {
+            WebProfiles.resolve(activity, source.profileId) == source.profileId &&
+                (source.privateTab || WebProfiles.profileOf(sourceView) == source.profileId) &&
+                currentPanel() && activity.loadBookmarkInCurrentTab(sourceView, url)
+        } catch (_: Exception) {
+            false
+        }
+        if (accepted) {
+            drawer.close()
+        } else {
+            openingItem = false
+            if (sameDrawer()) openFailed = true
+        }
+    }
+
+    fun saveOrder(change: BookmarkPanelDrag) {
+        val folderId = change.original.first().folderId
+        if (!canReorder() || state.currentFolderId != folderId || change.order == change.original) return
+        savingOrder = change
+        reorderFailed = false
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    BookmarkManager.saveManualOrder(
+                        activity.applicationContext, source.profileId, folderId,
+                        change.original.map { it.id }, change.order.map { it.id }
+                    )
+                }
+                if (!currentPanel()) return@launch
+                val ordered = change.order.iterator()
+                state.allBookmarks = state.allBookmarks.map { if (it.folderId == folderId) ordered.next() else it }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (currentPanel()) {
+                    reorderFailed = true
+                    retry++
+                }
+            } finally {
+                if (currentPanel()) savingOrder = null
+            }
+        }
+    }
+
+    SideEffect {
+        drawer.onContentBack = {
+            when {
+                state.sortMenuOpen -> state.sortMenuOpen = false
+                state.isSearchMode -> closeSearch()
+                state.currentFolderId != null -> state.navigateUp()
+                else -> drawer.close()
+            }
+        }
+    }
+
+    val folders = remember(state.allFolders, state.currentFolderId, state.isSearchMode) {
+        if (state.isSearchMode) emptyList()
+        else state.allFolders.filter { it.parentId == state.currentFolderId }.sortedBy { it.name.lowercase() }
+    }
+    val bookmarks = remember(state.allBookmarks, state.currentFolderId, state.isSearchMode, state.searchQuery, state.sortKey, state.sortOrder) {
+        if (state.isSearchMode) filterAndSortBookmarks(state.allBookmarks, state.searchQuery, state.sortKey, state.sortOrder)
+        else sortBookmarks(state.allBookmarks.filter { it.folderId == state.currentFolderId }, state.sortKey, state.sortOrder)
+    }
+    val path = remember(state.allFolders, state.currentFolderId) { folderPathFor(state.allFolders, state.currentFolderId) }
+    val folderCounts = remember(state.allFolders, state.allBookmarks) {
+        val subfolders = state.allFolders.groupingBy { it.parentId }.eachCount()
+        val items = state.allBookmarks.groupingBy { it.folderId }.eachCount()
+        state.allFolders.associate { it.id to ((subfolders[it.id] ?: 0) + (items[it.id] ?: 0)) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (state.isSearchMode) {
+                ClintSearchField(state.searchQuery, { state.searchQuery = it }, stringResource(R.string.bookmarks_search_hint), ::closeSearch)
+            } else {
+                Text(
+                    stringResource(R.string.bookmarks_title),
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                IconButton(onClick = { state.isSearchMode = true }) {
+                    Icon(androidx.compose.material.icons.Icons.Filled.Search, stringResource(R.string.bookmarks_search), tint = colors.iconTint)
+                }
+            }
+            BookmarksSortControl(state, allowManual = true)
+        }
+        if (!state.isSearchMode && path.isNotEmpty()) {
+            BookmarksBreadcrumb(path, { state.currentFolderId = null }, { state.currentFolderId = it })
+        }
+        if (openFailed) {
+            Text(stringResource(R.string.bookmarks_panel_open_error), Modifier.padding(horizontal = 16.dp), color = colors.colorError)
+        }
+        if (reorderFailed) {
+            Text(stringResource(R.string.bookmarks_panel_reorder_error), Modifier.padding(horizontal = 16.dp), color = colors.colorError)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            when {
+                state.isLoading -> CircularProgressIndicator()
+                loadFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.bookmarks_panel_load_error), color = colors.onSurface)
+                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.error_page_retry)) }
+                }
+                folders.isEmpty() && bookmarks.isEmpty() -> Text(
+                    when {
+                        state.isSearchMode -> stringResource(R.string.history_no_results, state.searchQuery)
+                        state.currentFolderId != null -> stringResource(R.string.bookmarks_folder_empty)
+                        else -> stringResource(R.string.bookmarks_empty)
+                    },
+                    Modifier.padding(horizontal = 16.dp),
+                    color = colors.secondaryText
+                )
+                else -> key(state.currentFolderId, state.isSearchMode) {
+                    val listState = rememberLazyListState()
+                    val canDrag = windowFocused && canReorder()
+                    val dragModifier = bookmarkPanelDragModifier(
+                        listState, drag, canDrag, ::canReorder, bookmarks,
+                        onDragChanged = { drag = it },
+                        onDrop = ::saveOrder
+                    )
+                    val preview = (drag ?: savingOrder)?.takeIf {
+                        !state.isSearchMode && state.sortKey == BookmarksSortKey.MANUAL &&
+                            it.original.first().folderId == state.currentFolderId
+                    }?.order ?: bookmarks
+                    LazyColumn(
+                        Modifier.fillMaxSize().then(dragModifier), state = listState,
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        items(folders, key = { "folder:${it.id}" }) { folder ->
+                            FolderRow(folder, folderCounts[folder.id] ?: 0, false, false, { state.currentFolderId = folder.id }, null)
+                        }
+                        items(preview, key = { it.id }) { bookmark ->
+                            val (favicon, fallback) = rememberPanelFavicon(activity, bookmark, listState, drawer.interactive, source.privateTab) {
+                                currentPanel() && drawer.interactive && !activity.drawerBlocked()
+                            }
+                            BookmarkRow(
+                                bookmark, drag?.id == bookmark.id, false, { openBookmark(bookmark) }, null,
+                                loadFullScreenFavicon = false, panelFavicon = favicon,
+                                showDragHandle = canDrag || savingOrder != null,
+                                showFaviconPlaceholder = fallback
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        TextButton(
+            onClick = {
+                if (drawer.interactive && currentPanel() && drag == null && savingOrder == null && !activity.drawerBlocked()) {
+                    drawer.close()
+                    activity.onMenuBookmarks()
+                }
+            },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) { Text(stringResource(R.string.bookmarks_panel_full_manager)) }
+    }
+}
+
+@Composable
+private fun rememberPanelFavicon(
+    activity: MainActivity,
+    bookmark: Bookmark,
+    listState: LazyListState,
+    enabled: Boolean,
+    cacheOnly: Boolean,
+    isCurrent: () -> Boolean
+): Pair<Bitmap?, Boolean> {
+    val visible by remember(listState, bookmark.id) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == bookmark.id } }
+    }
+    var bitmap by remember(bookmark.id, bookmark.url, bookmark.faviconUrl, cacheOnly) { mutableStateOf<Bitmap?>(null) }
+    var loaded by remember(bookmark.id, bookmark.url, bookmark.faviconUrl, cacheOnly) { mutableStateOf(false) }
+    LaunchedEffect(visible, enabled, bookmark.id, bookmark.url, bookmark.faviconUrl, cacheOnly) {
+        if (!enabled || !visible || loaded || !isCurrent()) return@LaunchedEffect
+        val icon = SharpFavicon.cached(bookmark.url) ?: suspendCancellableCoroutine<Bitmap?> { continuation ->
+            val url = bookmark.faviconUrl.ifBlank { FaviconCache.faviconUrlFor(bookmark.url) }
+            FaviconCache.load(activity.applicationContext, url, cacheOnly = cacheOnly) {
+                if (continuation.isActive) continuation.resume(it)
+            }
+        }
+        if (visible && isCurrent()) {
+            bitmap = icon
+            loaded = true
+        }
+    }
+    return bitmap to loaded
+}
+
+private fun bookmarkNavigationUrl(rawUrl: String): String? {
+    val url = rawUrl.trim()
+    val uri = try {
+        URI(url)
+    } catch (_: URISyntaxException) {
+        return null
+    }
+    val originalScheme = uri.scheme ?: return null
+    val scheme = originalScheme.lowercase()
+    if ((scheme != "http" && scheme != "https") || uri.rawAuthority.isNullOrBlank()) return null
+    // MainUiDelegate.formatUrl expects a lowercase HTTP(S) prefix.
+    val normalized = scheme + url.substring(originalScheme.length)
+    return normalized.takeIf { it.toHttpUrlOrNull() != null }
 }
 
 @Composable
@@ -392,21 +701,7 @@ private fun BookmarksToolbar(
                 IconButton(onClick = { state.isSearchMode = true }) {
                     Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = stringResource(R.string.bookmarks_search), tint = colors.iconTint)
                 }
-                Box {
-                    IconButton(onClick = { state.sortMenuOpen = true }) {
-                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.history_sort), tint = colors.primary)
-                    }
-                    BookmarksSortMenu(
-                        expanded = state.sortMenuOpen,
-                        onDismiss = { state.sortMenuOpen = false },
-                        sortKey = state.sortKey, sortOrder = state.sortOrder,
-                        onSortByTitle = { state.sortKey = BookmarksSortKey.TITLE; state.sortOrder = ListSortOrder.ASCENDING },
-                        onSortByLastVisit = { state.sortKey = BookmarksSortKey.LAST_VISIT; state.sortOrder = ListSortOrder.DESCENDING },
-                        onSortByDateAdded = { state.sortKey = BookmarksSortKey.DATE_ADDED; state.sortOrder = ListSortOrder.DESCENDING },
-                        onSortAscending = { state.sortOrder = ListSortOrder.ASCENDING },
-                        onSortDescending = { state.sortOrder = ListSortOrder.DESCENDING }
-                    )
-                }
+                BookmarksSortControl(state)
                 Box {
                     IconButton(onClick = { state.moreMenuOpen = true }) {
                         Icon(androidx.compose.material.icons.Icons.Filled.MoreVert, contentDescription = stringResource(R.string.history_more_options), tint = colors.iconTint)
@@ -449,13 +744,35 @@ private fun BookmarksToolbar(
 }
 
 @Composable
+private fun BookmarksSortControl(state: BookmarksUiState, allowManual: Boolean = false) {
+    val colors = LocalClintColors.current
+    DrawerOwnedWindow(state.sortMenuOpen)
+    Box {
+        IconButton(onClick = { state.sortMenuOpen = true }) {
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.history_sort), tint = colors.primary)
+        }
+        BookmarksSortMenu(
+            expanded = state.sortMenuOpen,
+            onDismiss = { state.sortMenuOpen = false },
+            sortKey = state.sortKey, sortOrder = state.sortOrder,
+            onSortByTitle = { state.sortKey = BookmarksSortKey.TITLE; state.sortOrder = ListSortOrder.ASCENDING },
+            onSortByLastVisit = { state.sortKey = BookmarksSortKey.LAST_VISIT; state.sortOrder = ListSortOrder.DESCENDING },
+            onSortByDateAdded = { state.sortKey = BookmarksSortKey.DATE_ADDED; state.sortOrder = ListSortOrder.DESCENDING },
+            onSortAscending = { state.sortOrder = ListSortOrder.ASCENDING },
+            onSortDescending = { state.sortOrder = ListSortOrder.DESCENDING },
+            onSortManually = if (allowManual) ({ state.sortKey = BookmarksSortKey.MANUAL }) else null
+        )
+    }
+}
+
+@Composable
 private fun FolderRow(
     folder: BookmarkFolder,
     itemCount: Int,
     isSelected: Boolean,
     isInSelectionMode: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: (() -> Unit)?
 ) {
     val colors = LocalClintColors.current
     val cardColor = if (isSelected) lerp(colors.cardBackground, colors.primary, 0.22f) else colors.cardBackground
@@ -494,7 +811,11 @@ private fun BookmarkRow(
     isSelected: Boolean,
     isInSelectionMode: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: (() -> Unit)?,
+    loadFullScreenFavicon: Boolean = true,
+    panelFavicon: Bitmap? = null,
+    showDragHandle: Boolean = false,
+    showFaviconPlaceholder: Boolean = true
 ) {
     val colors = LocalClintColors.current
     val cardColor = if (isSelected) lerp(colors.cardBackground, colors.primary, 0.22f) else colors.cardBackground
@@ -502,19 +823,24 @@ private fun BookmarkRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .padding(horizontal = BookmarkRowOuterPadding, vertical = 3.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(cardColor)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = BookmarkRowInnerPadding, end = BookmarkRowInnerPadding, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val favicon = rememberClintFavicon(item.url, item.faviconUrl)
+        val favicon = if (loadFullScreenFavicon) rememberClintFavicon(item.url, item.faviconUrl) else panelFavicon
         Box(Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
             if (favicon != null) {
                 Image(bitmap = favicon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(22.dp))
-            } else {
-                Icon(androidx.compose.material.icons.Icons.Filled.Public, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))
+            } else if (showFaviconPlaceholder) {
+                Icon(
+                    androidx.compose.material.icons.Icons.Filled.Public,
+                    contentDescription = null,
+                    tint = if (loadFullScreenFavicon) colors.iconTint else Color.Gray,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -534,6 +860,14 @@ private fun BookmarkRow(
                     color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp)
                 )
+            }
+        }
+        if (showDragHandle) {
+            Box(
+                Modifier.padding(end = BookmarkDragHandleEndPadding).size(BookmarkDragHandleSize),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(androidx.compose.material.icons.Icons.Filled.DragHandle, stringResource(R.string.bookmarks_reorder_handle), tint = colors.iconTint)
             }
         }
     }
@@ -613,6 +947,7 @@ private fun FabMenuPill(text: String, icon: androidx.compose.ui.graphics.vector.
 
 private fun sortBookmarks(items: List<Bookmark>, sortKey: BookmarksSortKey, sortOrder: ListSortOrder): List<Bookmark> {
     val sorted = when (sortKey) {
+        BookmarksSortKey.MANUAL -> return items
         BookmarksSortKey.TITLE -> items.sortedBy { it.title.ifBlank { it.url }.lowercase() }
         BookmarksSortKey.LAST_VISIT -> items.sortedBy { it.lastVisit }
         BookmarksSortKey.DATE_ADDED -> items.sortedBy { it.addedAt }
