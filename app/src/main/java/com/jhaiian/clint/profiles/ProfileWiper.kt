@@ -14,6 +14,7 @@ object ProfileWiper {
     fun eraseData(context: Context, profileId: String, keepDownloads: Boolean, synchronous: Boolean = false) {
         if (profileId == WebProfiles.DEFAULT_ID) return
         val app = context.applicationContext
+        com.jhaiian.clint.browser.markers.VideoMarkerStorage.clear(app, profileId)
         WebProfiles.clearData(profileId)
         if (synchronous) TabSessionManager.removeProfile(app, profileId)
         val work = {

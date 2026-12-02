@@ -57,6 +57,9 @@ fun BrowserSettingsScreen(
     onJavascriptRowClicked: () -> Unit,
     onBackgroundPlaybackRowClicked: () -> Unit,
     onVideoPlayerRowClicked: () -> Unit,
+    markersEnabled: Boolean,
+    onMarkersRowClicked: () -> Unit,
+    onClearMarkers: (() -> Unit)?,
     onAboutConfigRowClicked: () -> Unit,
     onShortcutManagerRowClicked: () -> Unit,
     onWebsiteBlockerRowClicked: () -> Unit,
@@ -194,6 +197,23 @@ fun BrowserSettingsScreen(
                 colors = colors,
                 onClick = onVideoPlayerRowClicked
             )
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.Bookmark,
+                title = stringResource(R.string.video_markers_title),
+                summary = stringResource(R.string.video_markers_summary),
+                colors = colors,
+                onClick = onMarkersRowClicked,
+                trailing = { ClintSwitch(checked = markersEnabled) }
+            )
+            if (onClearMarkers != null) {
+                SettingsRow(
+                    icon = androidx.compose.material.icons.Icons.Filled.Bookmark,
+                    title = stringResource(R.string.video_markers_clear),
+                    summary = stringResource(R.string.video_markers_clear_summary),
+                    colors = colors,
+                    onClick = onClearMarkers
+                )
+            }
         }
 
         SettingsSectionLabel(stringResource(R.string.pref_category_tools))

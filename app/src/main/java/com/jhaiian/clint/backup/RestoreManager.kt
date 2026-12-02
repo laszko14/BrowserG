@@ -166,7 +166,17 @@ object RestoreManager {
                             val zipEntry = entry?.let { zip.getEntry(it.zipPath) }
                             if (zipEntry != null) {
                                 val destFile = target.file(appContext)
-                                restoreSingleFile(appContext, zip, zipEntry, destFile, target.type)
+                                if (target.id == ProfileBackup.ENTRY_ID) {
+                                    val snapshot = File.createTempFile("clint_profiles_restore_", ".db", appContext.cacheDir)
+                                    try {
+                                        zip.getInputStream(zipEntry).use { input ->
+                                            FileOutputStream(snapshot).use { output -> input.copyTo(output) }
+                                        }
+                                        ProfileBackup.restoreDefinitions(appContext, snapshot)
+                                    } finally {
+                                        snapshot.delete()
+                                    }
+                                } else restoreSingleFile(appContext, zip, zipEntry, destFile, target.type)
                                 restoredAny = true
                                 completed++
                                 onProgress(completed, total)

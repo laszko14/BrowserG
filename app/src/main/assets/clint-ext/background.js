@@ -225,21 +225,25 @@
 
   var regChain = Promise.resolve();
   function registerBundle(code) {
-    regChain = regChain.then(function () { return swapBundle(code); });
-    return regChain;
+    var registration = regChain.then(function () { return swapBundle(code); });
+    regChain = registration.catch(function () {});
+    return registration;
   }
 
   async function swapBundle(code) {
-    if (reg) { try { await reg.unregister(); } catch (e) {} reg = null; }
-    try {
-      reg = await browser.contentScripts.register({
-        matches: ["<all_urls>"],
-        js: [{ code: code }],
-        runAt: "document_start",
-        allFrames: true,
-        matchAboutBlank: true
-      });
-    } catch (e) {}
+    if (reg) {
+      await reg.unregister();
+      reg = null;
+    }
+    reg = await browser.contentScripts.register({
+      matches: ["<all_urls>"],
+      js: [{ code: code }],
+      css: [{ code: "[data-clint-video-marked-v1]:not(:focus) { outline: 3px solid #20be62 !important; outline-offset: -3px !important; }" }],
+      cssOrigin: "user",
+      runAt: "document_start",
+      allFrames: true,
+      matchAboutBlank: true
+    });
   }
 
   async function cookiesFor(m) {
@@ -363,11 +367,14 @@
   function onNative(m) {
     if (!m) return;
     if (m.k === "bundle") {
-      save("clintBundle", m.code);
       registerBundle(m.code).then(function () {
+        save("clintBundle", m.code);
         bundled = true;
         releaseFirstLoad();
-        port.postMessage({ k: "bundleOk", seq: m.seq });
+        if (port) port.postMessage({ k: "bundleOk", seq: m.seq });
+      }, function () {
+        bundled = false;
+        if (port) port.postMessage({ k: "bundleFailed", seq: m.seq });
       });
     } else if (m.k === "cfg") {
       if (m.cfg) {
@@ -391,7 +398,7 @@
     var cachedCfg = localStorage.getItem("clintCfg");
     if (cachedCfg) cfg = JSON.parse(cachedCfg);
     var cachedBundle = localStorage.getItem("clintBundle");
-    if (cachedBundle) registerBundle(cachedBundle).then(function () { bundled = true; releaseFirstLoad(); });
+    if (cachedBundle) registerBundle(cachedBundle).then(function () { bundled = true; releaseFirstLoad(); }, function () {});
   } catch (e) {}
 
   var attempts = 0;

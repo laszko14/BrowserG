@@ -190,16 +190,18 @@
         if (down.secondaryMouse && e.button !== 2) return;
         var image = null;
         var link = '';
+        var markerHitId = '';
         try {
             var target = e.composedPath ? e.composedPath()[0] : e.target;
             image = findImage(e.clientX, e.clientY, target);
             var a = target && target.closest ? target.closest('a[href]') : null;
             if (a) link = a.href || '';
+            if (videoMarkers) markerHitId = videoMarkers.captureHit(e, target);
         } catch (err) {}
         // This code runs in the extension's isolated content-script world.
         // The page gets no exported function for issuing this message.
         post({
-            k: 'imageHit', image: image ? image.u : '', alt: image ? image.a : '', link: link,
+            k: 'imageHit', image: image ? image.u : '', alt: image ? image.a : '', link: link, markerHitId: markerHitId,
             downAt: down.at, eventAt: performance.timeOrigin + e.timeStamp,
             downX: down.x, downY: down.y, x: e.screenX, y: e.screenY,
             secondaryMouse: down.secondaryMouse

@@ -22,6 +22,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 @SuppressLint("SetJavaScriptEnabled")
 internal fun MainActivity.createClintWebView(isIncognito: Boolean, profileId: String = WebProfiles.DEFAULT_ID, deferOpen: Boolean = false, adoptSession: org.mozilla.geckoview.GeckoSession? = null): ClintWebView {
     val webView = ClintWebView(this, isIncognito, if (isIncognito || profileId == WebProfiles.DEFAULT_ID) null else profileId, deferOpen && !isIncognito && adoptSession == null, adoptSession)
+    webView.markersObserver = markersTestLab
+    if (!isIncognito) webView.videoMarkerController = videoMarkers
     if (!isIncognito) WebProfiles.bind(webView, profileId)
     val settings = webView.settings
     settings.javaScriptEnabled = prefs.getBoolean("javascript_enabled", true)

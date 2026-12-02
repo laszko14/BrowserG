@@ -1,4 +1,6 @@
 package com.jhaiian.clint.browser
+
+import com.jhaiian.clint.browser.markers.markersSafely
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.browser.home.CLINT_HOME_HOST
 import com.jhaiian.clint.browser.home.isClintHomeUrl
@@ -110,6 +112,12 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     internal lateinit var prefs: SharedPreferences
     internal val tabManager = TabManager()
+    internal val markersTestLab by lazy(LazyThreadSafetyMode.NONE) {
+        com.jhaiian.clint.browser.markers.MarkersTestLabController(this)
+    }
+    internal val videoMarkers by lazy(LazyThreadSafetyMode.NONE) {
+        com.jhaiian.clint.browser.markers.VideoMarkerController(this)
+    }
     internal var isDesktopMode: Boolean
         get() = uiState.isDesktopMode
         set(value) { uiState.isDesktopMode = value }
@@ -327,6 +335,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             "javascript_enabled" -> applyJavaScript()
+            com.jhaiian.clint.browser.markers.VideoMarkerStorage.PREF_ENABLED -> markersSafely { videoMarkers.sync() }
             com.jhaiian.clint.privacy.PrivacyPrefs.COOKIE_POLICY -> applyCookiePolicy()
             com.jhaiian.clint.privacy.PrivacyPrefs.ETP_LEVEL, com.jhaiian.clint.privacy.PrivacyPrefs.FINGERPRINTING_PROTECTION -> applyTrackingProtectionSettings()
             "do_not_track" -> applyDoNotTrackSettings()
@@ -549,6 +558,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         updateMainContentInsets()
         uiState.homepageRefresh++
         uiState.profileRevision++
+        markersSafely { markersTestLab.onProfileRevisionChanged() }
+        markersSafely { videoMarkers.resume() }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -562,6 +573,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onPause() {
         resetSideDrawer()
+        markersSafely { markersTestLab.onActivityPause() }
+        markersSafely { videoMarkers.pause() }
         super.onPause()
     }
 
@@ -588,6 +601,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onStop() {
         resetSideDrawer()
+        markersSafely { markersTestLab.onActivityStop() }
         super.onStop()
         if (isInPictureInPictureMode || uiState.video.inPip) scheduleVideoPipDismissCheck()
         recordBrowsingMode()
@@ -622,6 +636,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onDestroy() {
         resetSideDrawer()
+        markersSafely { markersTestLab.destroy() }
+        markersSafely { videoMarkers.destroy() }
         if (isFinishing) com.jhaiian.clint.profiles.ProfileWiper.purgeTemporary(this, synchronous = false)
         releaseVideoPipReceiver()
         teardownExtensions()
@@ -914,6 +930,23 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         closedProfile?.let { wipeTemporaryIfUnused(it) }
     }
     fun onNewTab() { openNewTab(false) }
+    fun onAddressBarNewTab(sourceTabId: String?, sourceProfileRevision: Int) {
+        val active = tabManager.activeTab ?: return
+        if (active.id != sourceTabId || uiState.profileRevision != sourceProfileRevision || active.isRefreshLinkTab ||
+            tabManager.isGhostTab(active)
+        ) return
+        val profileId = if (active.isIncognito) com.jhaiian.clint.profiles.WebProfiles.DEFAULT_ID
+            else com.jhaiian.clint.profiles.WebProfiles.resolve(this, active.profileId).takeIf { it == active.profileId } ?: return
+        val groupId = active.groupId
+        if (groupId != null && tabManager.group(groupId)?.isIncognito != active.isIncognito) return
+        openNewTab(
+            isIncognito = active.isIncognito,
+            url = getHomepageUrl(active.isIncognito),
+            profileId = profileId,
+            groupId = groupId,
+            markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("ADDRESS_BAR_PLUS") }
+        )
+    }
     fun onNewTabInProfile(profileId: String) { openNewTab(isIncognito = false, profileId = profileId) }
     fun onSwitchProfile(profileId: String) { switchProfile(profileId) }
     fun onNewIncognitoTab() { openNewTab(true) }
@@ -923,8 +956,27 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     fun onMenuHome() { navGoHome() }
     fun onMenuRefreshOrStop() { navRefreshOrStop() }
     fun onMenuToggleBookmark() { navToggleBookmark() }
-    fun onMenuNewTab() { openNewTab(false) }
-    fun onMenuIncognito() { openNewTab(true) }
+    fun onMenuNewTab() {
+        openNewTab(false, markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("MENU") })
+    }
+    fun onMenuTestMarkers() = startMarkersTestLab(fixture = false)
+
+    internal fun startMarkerFixture() = startMarkersTestLab(fixture = true)
+
+    private fun startMarkersTestLab(fixture: Boolean) {
+        when (markersTestLab.start(tabManager.activeTab, fixture)) {
+            com.jhaiian.clint.browser.markers.MarkersStartResult.STARTED -> Unit
+            com.jhaiian.clint.browser.markers.MarkersStartResult.ALREADY_RUNNING ->
+                android.widget.Toast.makeText(this, R.string.markers_test_already_running, android.widget.Toast.LENGTH_SHORT).show()
+            com.jhaiian.clint.browser.markers.MarkersStartResult.NO_ACTIVE_TAB ->
+                android.widget.Toast.makeText(this, R.string.markers_test_no_eligible_tab, android.widget.Toast.LENGTH_SHORT).show()
+            com.jhaiian.clint.browser.markers.MarkersStartResult.INCOGNITO ->
+                android.widget.Toast.makeText(this, R.string.markers_test_incognito_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+            com.jhaiian.clint.browser.markers.MarkersStartResult.INVALID_PROFILE ->
+                android.widget.Toast.makeText(this, R.string.markers_test_profile_changed, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun onMenuIncognito() { openNewTab(true, markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("MENU_INCOGNITO") }) }
     fun onMenuOpenDesktopModeSettings() {
         startActivity(android.content.Intent(this, com.jhaiian.clint.settings.desktopmode.DesktopModeActivity::class.java))
     }
@@ -1019,22 +1071,32 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             }
         }
     }
-    fun onMenuSettings() { startActivity(android.content.Intent(this, com.jhaiian.clint.settings.SettingsActivity::class.java)) }
+    fun onMenuSettings() { startActivity(browserSettingsIntent()) }
+
+    private fun browserSettingsIntent(): android.content.Intent =
+        android.content.Intent(this, com.jhaiian.clint.settings.SettingsActivity::class.java).apply {
+            tabManager.activeTab?.takeUnless { it.isIncognito }?.let {
+                putExtra(com.jhaiian.clint.settings.SettingsActivity.EXTRA_MARKER_PROFILE, it.profileId)
+            }
+        }
     fun onMenuCustomize() { startActivity(android.content.Intent(this, com.jhaiian.clint.settings.menucustomization.MenuCustomizationActivity::class.java)) }
     fun onMenuDataSaver() {
         val enabled = !prefs.getBoolean("data_saver_enabled", false)
         prefs.edit().putBoolean("data_saver_enabled", enabled).apply()
     }
     fun onMenuOpenDataSaverSettings() {
-        startActivity(android.content.Intent(this, com.jhaiian.clint.settings.SettingsActivity::class.java)
+        startActivity(browserSettingsIntent()
             .putExtra(com.jhaiian.clint.settings.SettingsActivity.EXTRA_OPEN_FRAGMENT, "data_saver"))
     }
     fun onMenuOpenDownloadSettings() {
-        startActivity(android.content.Intent(this, com.jhaiian.clint.settings.SettingsActivity::class.java)
+        startActivity(browserSettingsIntent()
             .putExtra(com.jhaiian.clint.settings.SettingsActivity.EXTRA_OPEN_FRAGMENT, "download_settings"))
     }
     fun onMenuExtensionClick(id: String, actionable: Boolean) {
-        if (actionable) com.jhaiian.clint.extensions.ClintExtensions.clickAction(id)
+        if (actionable) {
+            markersSafely { markersTestLab.noteExtensionActionWindow() }
+            com.jhaiian.clint.extensions.ClintExtensions.clickAction(id)
+        }
         else com.jhaiian.clint.extensions.ExtensionsActivity.launch(this, id)
     }
     fun onMenuOpenExtensionSettings(id: String) {

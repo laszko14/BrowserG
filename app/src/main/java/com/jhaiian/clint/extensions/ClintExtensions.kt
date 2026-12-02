@@ -1,5 +1,7 @@
 package com.jhaiian.clint.extensions
 
+import com.jhaiian.clint.browser.markers.markersSafely
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -86,7 +88,7 @@ object ClintExtensions {
     private val popupApprovals = HashMap<String, Long>()
     private val approvedPages = WeakHashMap<Any, String>()
 
-    @Volatile var tabOpener: ((String, Boolean) -> GeckoSession?)? = null
+    @Volatile var tabOpener: ((String, Boolean, Any?) -> GeckoSession?)? = null
     @Volatile var tabOpenerOwner: Any? = null
 
     private val promptQueue = ArrayDeque<ExtensionPrompt>()
@@ -938,8 +940,13 @@ object ClintExtensions {
     }
 
     private fun openApprovedPopup(extension: WebExtension): GeckoResult<GeckoSession>? {
-        if (parentalControlsActive() && !consumePopupApproval(extension.id)) return null
-        return openSession(extension, false)
+        if (parentalControlsActive() && !consumePopupApproval(extension.id)) {
+            markersSafely { (tabOpenerOwner as? MainActivity)?.markersTestLab?.noteExtensionActionWindow("DENIED") }
+            return null
+        }
+        return openSession(extension, false).also {
+            markersSafely { (tabOpenerOwner as? MainActivity)?.markersTestLab?.noteExtensionActionWindow("SESSION_CREATED") }
+        }
     }
 
     private val sessionActionDelegate = object : WebExtension.ActionDelegate {
@@ -952,7 +959,8 @@ object ClintExtensions {
         override fun onNewTab(source: WebExtension, createDetails: WebExtension.CreateTabDetails): GeckoResult<GeckoSession>? {
             val url = createDetails.url ?: return null
             val opener = tabOpener ?: return null
-            val session = opener(url, createDetails.active != false)
+            markersSafely { (tabOpenerOwner as? MainActivity)?.markersTestLab?.noteNewTabRequest("EXTENSION_TAB_DELEGATE", createDetails) }
+            val session = opener(url, createDetails.active != false, createDetails)
             return GeckoResult.fromValue(session)
         }
 
@@ -1129,7 +1137,8 @@ object ClintExtensions {
     fun openInTab(url: String) {
         val opener = tabOpener
         if (opener != null) {
-            opener(url, true)
+            val request = markersSafely { (tabOpenerOwner as? MainActivity)?.markersTestLab?.noteNewTabRequest("EXTENSION_WINDOW_LINK") }
+            opener(url, true, request)
             return
         }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))

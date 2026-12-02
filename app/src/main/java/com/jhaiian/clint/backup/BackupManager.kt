@@ -39,6 +39,7 @@ object BackupManager {
             }
         }
         val tempZip = File.createTempFile("clint_backup_", ".zip", appContext.cacheDir)
+        var profileSnapshot: File? = null
         val extensionWorkDir = File(appContext.cacheDir, "clint_ext_backup_${System.nanoTime()}")
         val cookieWorkDir = File(appContext.cacheDir, "clint_cookie_backup_${System.nanoTime()}")
         try {
@@ -49,8 +50,15 @@ object BackupManager {
                 for (target in BackupTargets.forCategory(category)) {
                     when (target.type) {
                         BackupEntryType.DATABASE, BackupEntryType.PREFS -> {
-                            val file = target.file(appContext)
-                            if (target.type == BackupEntryType.DATABASE && file.parentFile == appContext.getDatabasePath(file.name).parentFile) {
+                            val source = target.file(appContext)
+                            val file = if (target.id == ProfileBackup.ENTRY_ID) {
+                                if (!source.exists()) continue
+                                File.createTempFile("clint_profiles_backup_", ".db", appContext.cacheDir).also {
+                                    profileSnapshot = it
+                                    ProfileBackup.exportDefinitions(appContext, it)
+                                }
+                            } else source
+                            if (target.type == BackupEntryType.DATABASE && file === source && file.parentFile == appContext.getDatabasePath(file.name).parentFile) {
                                 checkpointDatabase(file)
                             }
                             if (file.exists() && file.length() > 0) {
@@ -135,6 +143,7 @@ object BackupManager {
             BackupResult(includedCategories, skippedCategories, encrypted, tempZip.length())
         } finally {
             tempZip.delete()
+            profileSnapshot?.delete()
             extensionWorkDir.deleteRecursively()
             cookieWorkDir.deleteRecursively()
             password?.fill('\u0000')

@@ -321,7 +321,7 @@ class ClintWebViewClient(
         }
     }
 
-    fun tryOpenInApp(view: ClintWebView, uri: Uri, force: Boolean = false): Boolean {
+    fun tryOpenInApp(view: ClintWebView, uri: Uri, force: Boolean = false, onOutcome: ((String) -> Unit)? = null): Boolean {
         val uriStr = uri.toString()
         val host = uri.host ?: uriStr
 
@@ -352,7 +352,11 @@ class ClintWebViewClient(
                 .setPackage(appMatches[0].activityInfo.packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             activity.runOnUiThread {
-                try { context.startActivity(directIntent) } catch (_: ActivityNotFoundException) {}
+                val opened = try {
+                    context.startActivity(directIntent)
+                    true
+                } catch (_: ActivityNotFoundException) { false }
+                onOutcome?.invoke(if (opened) "EXTERNAL_OPEN" else "SESSION_FAILED")
             }
             return true
         }
@@ -372,6 +376,7 @@ class ClintWebViewClient(
                 matches = matches,
                 showRemember = canRemember,
                 onStayHere = { remember ->
+                    onOutcome?.invoke("CANCELLED")
                     if (remember) rememberOpenInApp(context, uri.host, SitePermissionDatabase.STATE_STAY)
                     startCooldown(host)
                     view.loadUrlDeferred(uriStr)
@@ -381,7 +386,11 @@ class ClintWebViewClient(
                     val specificIntent = Intent(Intent.ACTION_VIEW, uri)
                         .setPackage(packageName)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try { context.startActivity(specificIntent) } catch (_: ActivityNotFoundException) {}
+                    val opened = try {
+                        context.startActivity(specificIntent)
+                        true
+                    } catch (_: ActivityNotFoundException) { false }
+                    onOutcome?.invoke(if (opened) "EXTERNAL_OPEN" else "SESSION_FAILED")
                 }
             )
         }

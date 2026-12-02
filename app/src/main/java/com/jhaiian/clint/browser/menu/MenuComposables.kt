@@ -151,6 +151,7 @@ internal class BrowserMenuActions(
     val onDownloads: () -> Unit = {},
     val onOpenDownloadSettings: () -> Unit = {},
     val onMediaCapture: () -> Unit = {},
+    val onMarkersTest: () -> Unit = {},
     val onExtensionClick: (String, Boolean) -> Unit = { _, _ -> },
     val onOpenExtensionSettings: (String) -> Unit = {},
     val onOpenExtensionsSettings: () -> Unit = {},
@@ -254,6 +255,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onDownloads = { dismiss(); onMenuDownloads() },
     onOpenDownloadSettings = { dismiss(); onMenuOpenDownloadSettings() },
     onMediaCapture = { dismiss(); onMenuMediaCapture() },
+    onMarkersTest = { dismiss(); onMenuTestMarkers() },
     onExtensionClick = { id, actionable -> dismiss(); onMenuExtensionClick(id, actionable) },
     onOpenExtensionSettings = { id -> dismiss(); onMenuOpenExtensionSettings(id) },
     onOpenExtensionsSettings = { dismiss(); onMenuOpenExtensionsSettings() },
@@ -491,6 +493,7 @@ private fun menuEntryFor(
             checked = snapshot.isMediaCaptureEnabled,
             onClick = actions.onMediaCapture
         )
+        CustomizableMenuItem.MARKERS_TEST -> MenuEntryUi(item, item.icon(), label, onClick = actions.onMarkersTest)
         CustomizableMenuItem.EXTENSIONS -> MenuEntryUi(
             item, item.icon(), label,
             expanded = extensionsExpanded,

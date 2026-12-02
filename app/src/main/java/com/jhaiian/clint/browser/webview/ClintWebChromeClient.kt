@@ -17,6 +17,7 @@ class ClintWebChromeClient(
     private val onFileChooser: (ValueCallback<Array<Uri>>, FileChooserParams) -> Boolean = { _, _ -> false },
     private val onNewWindowRequest: (String) -> Unit = {},
     private val onPopupWindowRequest: ((ClintPopupWindow) -> Unit)? = null,
+    private val onPopupRejected: (ClintPopupWindow, String) -> Unit = { _, _ -> },
     private val onCloseWindowRequest: () -> Unit = {},
     private val isFullscreenActive: () -> Boolean = { false },
     private val onWebPermissionRequest: (ClintPermissionRequest) -> Unit = { it.deny() },
@@ -79,11 +80,16 @@ class ClintWebChromeClient(
         )
     }
 
-    fun acceptsNewWindow(uri: String): Boolean {
+    fun newWindowRejectionReason(uri: String): String? {
         val hijackedFullscreenExit = SystemClock.elapsedRealtime() - fullscreenExitedAtMs < FULLSCREEN_EXIT_POPUP_GUARD_MS
-        if (isFullscreenActive() || hijackedFullscreenExit) return false
-        return !(uri.isBlank() || uri == "about:blank")
+        if (isFullscreenActive()) return "FULLSCREEN_GUARD"
+        if (hijackedFullscreenExit) return "FULLSCREEN_EXIT_GUARD"
+        if (uri.isBlank()) return "EMPTY_URI"
+        if (uri == "about:blank") return "ABOUT_BLANK"
+        return null
     }
+
+    fun acceptsNewWindow(uri: String): Boolean = newWindowRejectionReason(uri) == null
 
     fun onNewWindow(uri: String): Boolean {
         if (!acceptsNewWindow(uri)) return false
@@ -96,7 +102,9 @@ class ClintWebChromeClient(
     }
 
     fun onPopupWindow(popup: ClintPopupWindow) {
-        if (!acceptsNewWindow(popup.url)) {
+        val rejection = newWindowRejectionReason(popup.url)
+        if (rejection != null) {
+            onPopupRejected(popup, rejection)
             popup.decline()
             return
         }

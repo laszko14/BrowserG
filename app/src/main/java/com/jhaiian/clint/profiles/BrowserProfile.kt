@@ -18,7 +18,7 @@ object ProfileRepository {
     @Volatile
     private var db: ProfileDatabase? = null
 
-    private fun database(context: Context): ProfileDatabase =
+    internal fun database(context: Context): ProfileDatabase =
         db ?: synchronized(this) {
             db ?: ProfileDatabase(context.applicationContext).also { db = it }
         }

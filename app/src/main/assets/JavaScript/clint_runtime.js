@@ -3,6 +3,12 @@ var isTop = window === window.top;
 var seq = 0;
 var permCache = {};
 var port = null;
+var videoMarkers = null;
+try {
+  if (isTop && browser.extension?.inIncognitoContext !== true && /^https?:$/.test(location.protocol)) {
+    videoMarkers = createVideoMarkers();
+  }
+} catch (_) {}
 
 function post(msg) {
   try { return browser.runtime.sendNativeMessage("clint", msg); } catch (e) { return Promise.reject(e); }
@@ -445,11 +451,21 @@ function connect(attempt) {
   try {
     var p = browser.runtime.connectNative("clint");
     port = p;
-    p.onMessage.addListener(onNative);
-    p.onDisconnect.addListener(function () {
-      if (port === p) port = null;
-      if (p.error && attempt < 40) setTimeout(function () { connect(attempt + 1); }, 250);
+    p.onMessage.addListener(function (message) {
+      if (message && message.k === "videoMarkers") {
+        if (port === p) videoMarkers?.message(message, p);
+      } else if (message && (message.k === "markersStart" || message.k === "markersStop" || message.k === "markersAck")) {
+        if (port === p) markersMessage(message, p);
+      } else onNative(message);
     });
+    p.onDisconnect.addListener(function () {
+      markersDisconnect(p);
+      videoMarkers?.disconnected(p);
+      if (port !== p) return;
+      port = null;
+      if ((videoMarkers || p.error) && attempt < 40) setTimeout(function () { if (!port) connect(attempt + 1); }, 250);
+    });
+    videoMarkers?.connected(p);
   } catch (e) {
     if (attempt < 40) setTimeout(function () { connect(attempt + 1); }, 250);
   }

@@ -388,6 +388,9 @@ fun LookAndFeelPane(activity: SettingsActivity) {
 @Composable
 fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> Unit, onFindInPageClick: () -> Unit, onHomepageClick: () -> Unit, onSuggestionsClick: () -> Unit, onVideoPlayerClick: () -> Unit) {
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(activity).also { com.jhaiian.clint.browser.migrateLegacyCustomEngines(it) } }
+    val markerPref = com.jhaiian.clint.browser.markers.VideoMarkerStorage.PREF_ENABLED
+    var markersEnabled by remember { mutableStateOf(prefs.getBoolean(markerPref, true)) }
+    var markerProfile by remember { mutableStateOf<String?>(null) }
     val uiState = remember {
         BrowserSettingsUiState(
             initialDeleteInactiveTabs = com.jhaiian.clint.tabs.InactiveTabsPolicy.normalize(prefs.getString(com.jhaiian.clint.tabs.InactiveTabsPolicy.PREF_DELETE_INACTIVE_TABS, null)),
@@ -407,6 +410,10 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
     var confirmDialog by remember { mutableStateOf<ConfirmDialogConfig?>(null) }
 
     OnResume {
+        markersEnabled = prefs.getBoolean(markerPref, true)
+        markerProfile = activity.intent.getStringExtra(SettingsActivity.EXTRA_MARKER_PROFILE)?.takeIf {
+            it == com.jhaiian.clint.profiles.ActiveProfile.id(activity)
+        }
         uiState.searchEngine = prefs.getString("search_engine", "duckduckgo") ?: "duckduckgo"
         uiState.searchSuggestionsApi = prefs.getString("search_suggestions_api", "duckduckgo") ?: "duckduckgo"
         uiState.incognitoSearchEngine = com.jhaiian.clint.browser.incognitoSearchEngineSetting(prefs)
@@ -592,6 +599,32 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
         onJavascriptRowClicked = ::onJavascriptRowClicked,
         onBackgroundPlaybackRowClicked = ::onBackgroundPlaybackRowClicked,
         onVideoPlayerRowClicked = onVideoPlayerClick,
+        markersEnabled = markersEnabled,
+        onMarkersRowClicked = {
+            markersEnabled = !markersEnabled
+            prefs.edit().putBoolean(markerPref, markersEnabled).apply()
+        },
+        onClearMarkers = markerProfile?.let { profile ->
+            {
+                confirmDialog = ConfirmDialogConfig(
+                    title = activity.getString(R.string.video_markers_clear),
+                    message = activity.getString(R.string.video_markers_clear_message),
+                    positiveLabel = activity.getString(R.string.video_markers_clear),
+                    negativeLabel = activity.getString(R.string.action_cancel),
+                    onPositive = {
+                        if (profile == com.jhaiian.clint.profiles.ActiveProfile.id(activity)) {
+                            com.jhaiian.clint.browser.markers.VideoMarkerStorage.clear(activity, profile) { ok ->
+                                if (!activity.isDestroyed) {
+                                    android.widget.Toast.makeText(activity,
+                                        if (ok) R.string.video_markers_cleared else R.string.video_markers_action_failed,
+                                        android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+        },
         onAboutConfigRowClicked = ::onAboutConfigRowClicked,
         onShortcutManagerRowClicked = {
             activity.startActivity(android.content.Intent(activity, com.jhaiian.clint.settings.shortcutmanager.ShortcutManagerActivity::class.java))

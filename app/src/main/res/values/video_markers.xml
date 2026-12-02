@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_markers_title">Video markers</string>
+    <string name="video_markers_summary">Show markers on marked video thumbnails</string>
+    <string name="video_markers_mark">Mark video</string>
+    <string name="video_markers_unmark">Remove marker</string>
+    <string name="video_markers_clear">Clear markers</string>
+    <string name="video_markers_clear_summary">Remove the markers saved for this profile</string>
+    <string name="video_markers_clear_message">Remove all video markers from the current profile?</string>
+    <string name="video_markers_cleared">Markers cleared</string>
+    <string name="video_markers_action_failed">Could not confirm the marker change</string>
+    <string name="video_markers_save_json">Save JSON</string>
+    <string name="video_markers_start_fixture">Run with sample thumbnail</string>
+    <string name="video_markers_export_written">written</string>
+    <string name="video_markers_export_cancelled">cancelled</string>
+    <string name="video_markers_export_open_failed">could not open file</string>
+    <string name="video_markers_export_write_failed">write failed</string>
+    <string name="video_markers_export_closed">closed</string>
+    <string name="video_markers_export_close_failed">close failed</string>
+    <string name="video_markers_export_matched">bytes match</string>
+    <string name="video_markers_export_mismatch">bytes differ</string>
+    <string name="video_markers_export_read_unavailable">unavailable</string>
+    <string name="video_markers_export_not_attempted">skipped</string>
+    <string name="video_markers_report_metadata">Run ID %1$s\nSchema %2$d · %3$d B\nSHA-256 %4$s</string>
+    <string name="video_markers_export_details">Write %1$s\nClose %2$s\nReadback %3$s</string>
+</resources>

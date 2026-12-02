@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 
 import com.jhaiian.clint.browser.find.FindBar
+import com.jhaiian.clint.browser.markers.MarkersTestLabUi
 import com.jhaiian.clint.browser.find.onSuggestionFindChosen
 import com.jhaiian.clint.browser.delegates.*
 
@@ -294,6 +295,13 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         }
 
         FindBar(activity, state, tabSwitcherOpen)
+
+        MarkersTestLabUi(
+            activity,
+            Modifier.align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(top = with(density) { state.contentPaddingTopPx.toDp() } + 8.dp, end = 12.dp)
+        )
 
         com.jhaiian.clint.translation.TranslateBar(
             request = state.translateBarRequest,
@@ -592,6 +600,7 @@ private fun TopToolbar(
             onAddressBarClick = { activity.openSearchOverlay(isBottom = false) },
             onTabCountClick = onTabCountClick,
             onMediaCaptureClick = { activity.mountMediaCaptureDialog() },
+            onNewTabClick = activity::onAddressBarNewTab,
             showHomeButton = state.showHomeButton,
             stripUrlScheme = state.stripUrlScheme,
             onHomeClick = { activity.navGoHome() },
@@ -811,6 +820,7 @@ private fun BottomToolbar(
             onAddressBarClick = { activity.openSearchOverlay(isBottom = true) },
             onTabCountClick = onTabCountClick,
             onMediaCaptureClick = { activity.mountMediaCaptureDialog() },
+            onNewTabClick = activity::onAddressBarNewTab,
             showHomeButton = state.showHomeButton,
             stripUrlScheme = state.stripUrlScheme,
             onHomeClick = { activity.navGoHome() },

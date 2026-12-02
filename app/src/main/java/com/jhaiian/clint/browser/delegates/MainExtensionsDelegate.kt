@@ -5,14 +5,14 @@ import com.jhaiian.clint.extensions.ClintExtensions
 
 internal fun MainActivity.setupExtensions() {
     ClintExtensions.tabOpenerOwner = this
-    ClintExtensions.tabOpener = { url, active ->
+    ClintExtensions.tabOpener = { url, active, markerRequestObject ->
         runCatching {
             val openerId = tabManager.activeTab?.id
             if (active) {
-                openNewTab(false, url, openerTabId = openerId, profileId = com.jhaiian.clint.profiles.WebProfiles.DEFAULT_ID)
+                openNewTab(false, url, openerTabId = openerId, profileId = com.jhaiian.clint.profiles.WebProfiles.DEFAULT_ID, markerRequestObject = markerRequestObject)
                 tabManager.activeTab?.webView?.session
             } else {
-                openNewTabInBackground(url, openerId)
+                openNewTabInBackground(url, openerId, markerRequestObject)
                 null
             }
         }.getOrNull()

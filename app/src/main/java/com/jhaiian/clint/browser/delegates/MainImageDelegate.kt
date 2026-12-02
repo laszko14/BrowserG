@@ -48,9 +48,12 @@ internal fun isStandaloneImagePage(url: String): Boolean {
             lower.endsWith(".svg") || lower.endsWith(".avif")
 }
 
-internal fun MainActivity.showImageLongPressSheet(imageUrl: String, pageTitle: String, isStandalone: Boolean, referer: String = "") {
+internal fun MainActivity.showImageLongPressSheet(
+    imageUrl: String, pageTitle: String, isStandalone: Boolean, referer: String = "",
+    markerAction: com.jhaiian.clint.browser.markers.VideoMarkerMenuAction? = null
+) {
     if (uiState.imageLongPressRequest != null) return
-    uiState.imageLongPressRequest = ImageLongPressRequest(imageUrl, pageTitle, isStandalone, referer)
+    uiState.imageLongPressRequest = ImageLongPressRequest(imageUrl, pageTitle, isStandalone, referer, markerAction = markerAction)
 }
 
 internal fun MainActivity.handleImageOpenInNewTab(imageUrl: String) {

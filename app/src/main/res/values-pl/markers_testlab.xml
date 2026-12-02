@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_tab">Nowa karta</string>
+    <string name="markers_test_start">Test znaczników</string>
+    <string name="markers_test_running">Trwa test znaczników</string>
+    <string name="markers_test_status">Pozostało %1$d s · Kandydaci: %2$d · Zdarzenia: %3$d</string>
+    <string name="markers_test_stop">Zakończ</string>
+    <string name="markers_test_report_title">Raport testu znaczników</string>
+    <string name="markers_test_result_reason">Powód zakończenia: %1$s</string>
+    <string name="markers_test_result_counts">Kandydaci: %1$d · Zdarzenia: %2$d</string>
+    <string name="markers_test_cleanup_confirmed">Skrypty potwierdziły zakończenie obserwacji.</string>
+    <string name="markers_test_cleanup_unconfirmed">Nie udało się potwierdzić zakończenia obserwacji. Część danych może być niedostępna.</string>
+    <string name="markers_test_report_coverage_note">Raport obejmuje elementy i ramki dostępne podczas przebiegu.</string>
+    <string name="markers_test_copy_json">Kopiuj JSON</string>
+    <string name="markers_test_close">Zamknij</string>
+    <string name="markers_test_already_running">Test znaczników już trwa.</string>
+    <string name="markers_test_no_eligible_tab">Brak aktywnej karty dostępnej do testu.</string>
+    <string name="markers_test_incognito_unavailable">Test znaczników jest niedostępny w kartach prywatnych.</string>
+    <string name="markers_test_profile_changed">Aktywny profil się zmienił. Uruchom test ponownie.</string>
+    <string name="toolbar_customization_media_fixed_desc">Zawsze obok przycisku +. Możesz ukryć Media.</string>
+</resources>

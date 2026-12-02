@@ -1,5 +1,7 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.browser.markers.markersSafely
+
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -177,6 +179,8 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source:
         Toast.makeText(this, R.string.media_capture_mpv_blocked, Toast.LENGTH_SHORT).show()
         return false
     }
+    markersSafely { markersTestLab.recordMpvHandoff(source, url, media) }
+    markersSafely { markersTestLab.requestStop("MPV_HANDOFF") }
     source.evaluateJavascript(TabMediaControl.PAUSE_SCRIPT, null)
     return true
 }

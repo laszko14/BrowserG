@@ -30,10 +30,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,12 +74,23 @@ data class ImageLongPressRequest(
     val pageTitle: String,
     val isStandalone: Boolean,
     val referer: String = "",
-    val isPreviewContext: Boolean = false
+    val isPreviewContext: Boolean = false,
+    val markerAction: com.jhaiian.clint.browser.markers.VideoMarkerMenuAction? = null,
+    val fixtureOnly: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ImageLongPressSheet(request: ImageLongPressRequest, activity: MainActivity, onDismiss: () -> Unit) {
+    if (request.fixtureOnly) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.markers_test_start)) },
+            text = { VideoMarkerActionRow(request.markerAction, onDismiss) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.markers_test_close)) } }
+        )
+        return
+    }
     val colors = LocalClintColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val flingBoundaryConnection = rememberSheetFlingConnection(sheetState)
@@ -143,6 +156,7 @@ internal fun ImageLongPressSheet(request: ImageLongPressRequest, activity: MainA
             )
 
             LongPressSheetDivider()
+            VideoMarkerActionRow(request.markerAction, onDismiss)
 
             if (showTabActions) {
                 LongPressActionRow(androidx.compose.material.icons.Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.image_open_in_new_tab)) {

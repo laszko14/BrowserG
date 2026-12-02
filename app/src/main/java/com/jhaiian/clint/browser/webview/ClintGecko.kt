@@ -100,6 +100,8 @@ object ClintGecko {
     @Volatile private var runtimeJs: String? = null
     @Volatile private var lastTrimAt = 0L
     @Volatile private var bundleInFlight = false
+    internal var isMarkerBundleRegistered = false
+        private set
     private val syncWaiters = ArrayList<() -> Unit>()
 
     private val kinds = mapOf(
@@ -260,7 +262,7 @@ object ClintGecko {
             bgPort = port
             port.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, port: WebExtension.Port) {
-                    (message as? JSONObject)?.let { onBackgroundPortMessage(it) }
+                    if (bgPort === port) (message as? JSONObject)?.let { onBackgroundPortMessage(it) }
                 }
 
                 override fun onDisconnect(port: WebExtension.Port) {
@@ -295,11 +297,23 @@ object ClintGecko {
             }
             "unsignedRes" -> unsignedWaiters.remove(msg.optInt("id"))?.invoke(msg.optJSONObject("res"))
             "bundleOk" -> {
-                if (msg.optInt("seq") >= synchronized(this) { bundleSeq }) {
+                if (msg.optInt("seq") == synchronized(this) { bundleSeq }) {
                     bundleInFlight = false
+                    isMarkerBundleRegistered = true
                     flushSyncWaiters()
+                    synchronized(views) { views.values.toList() }.mapNotNull { it.get()?.videoMarkerController }
+                        .distinct().forEach { it.sync() }
                 }
                 markReady()
+            }
+            "bundleFailed" -> {
+                if (msg.optInt("seq") == synchronized(this) { bundleSeq }) {
+                    bundleInFlight = false
+                    isMarkerBundleRegistered = false
+                    flushSyncWaiters()
+                    synchronized(views) { views.values.toList() }.mapNotNull { it.get()?.videoMarkerController }
+                        .distinct().forEach { it.onBundleRegistrationFailed() }
+                }
             }
             "cookiesRes" -> cookieWaiters.remove(msg.optInt("id"))?.invoke(msg.optString("cookie"))
             "ckRes" -> cookieOpWaiters.remove(msg.optInt("id"))?.invoke(msg.opt("res")?.takeIf { it !== JSONObject.NULL })
@@ -539,7 +553,9 @@ object ClintGecko {
             appContext.assets.open("JavaScript/clint_runtime.js").bufferedReader().use { it.readText() } + "\n" +
                 appContext.assets.open("JavaScript/image_hit_test.js").bufferedReader().use { it.readText() } + "\n" +
                 appContext.assets.open("JavaScript/readability.js").bufferedReader().use { it.readText() } + "\n" +
-                appContext.assets.open("JavaScript/media_scanner.js").bufferedReader().use { it.readText() }
+                appContext.assets.open("JavaScript/media_scanner.js").bufferedReader().use { it.readText() } + "\n" +
+                appContext.assets.open("JavaScript/markers_testlab.js").bufferedReader().use { it.readText() } + "\n" +
+                appContext.assets.open("JavaScript/video_markers.js").bufferedReader().use { it.readText() }
             ).also { runtimeJs = it }
 
     private fun buildBundle(): String {

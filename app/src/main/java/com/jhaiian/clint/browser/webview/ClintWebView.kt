@@ -1,5 +1,7 @@
 package com.jhaiian.clint.browser.webview
 
+import com.jhaiian.clint.browser.markers.markersSafely
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +19,8 @@ import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.dialogs.JsDialogType
+import com.jhaiian.clint.browser.markers.MarkersWebObserver
+import com.jhaiian.clint.browser.markers.PopupFlags
 import com.jhaiian.clint.browser.home.CLINT_HOME_URL
 import com.jhaiian.clint.browser.home.isClintHomeUrl
 import com.jhaiian.clint.browser.longshot.LongShot
@@ -142,6 +146,8 @@ class ClintWebView(
     internal var webPress: WebPress? = null
         private set
     val session: GeckoSession
+    internal var markersObserver: MarkersWebObserver? = null
+    internal var videoMarkerController: com.jhaiian.clint.browser.markers.VideoMarkerController? = null
     internal var sessionGeneration by mutableIntStateOf(0)
         private set
     val translator: com.jhaiian.clint.translation.PageTranslator
@@ -235,10 +241,19 @@ class ClintWebView(
             if (audioState.muted) port.postMessage(muteMessage(true))
             if (webViewClient?.isMediaCaptureEnabled() == true) port.postMessage(mediaScanMessage(false))
             port.setDelegate(object : WebExtension.PortDelegate {
-                override fun onPortMessage(message: Any, port: WebExtension.Port) {}
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    val json = message as? JSONObject ?: return
+                    if (json.opt("k") == "videoMarkers") {
+                        markersSafely { videoMarkerController?.onMessage(this@ClintWebView, port, json) }
+                    } else {
+                        markersSafely { markersObserver?.onPortMessage(this@ClintWebView, port, json) }
+                    }
+                }
                 override fun onDisconnect(port: WebExtension.Port) {
                     ports.remove(port)
                     if (topPort === port) topPort = null
+                    markersSafely { videoMarkerController?.onPortDisconnected(this@ClintWebView, port) }
+                    markersSafely { markersObserver?.onPortDisconnected(this@ClintWebView, port) }
                 }
             })
             if (top) {
@@ -247,6 +262,7 @@ class ClintWebView(
                 queuedEvals.clear()
                 queued.forEach { port.postMessage(it) }
             }
+            markersSafely { markersObserver?.onPortConnected(this@ClintWebView, port) }
         }
 
         override fun onMessage(nativeApp: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
@@ -257,7 +273,10 @@ class ClintWebView(
                     if (nativeApp == ClintGecko.CONTENT_APP && sender.webExtension.id == ClintGecko.EXT_ID &&
                         sender.environmentType == WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT &&
                         sender.session === session
-                    ) imageHitListener?.invoke(msg)
+                    ) {
+                        if (!sender.isTopLevel) msg.remove("markerHitId")
+                        imageHitListener?.invoke(msg)
+                    }
                     null
                 }
                 "evalRes" -> {
@@ -265,6 +284,9 @@ class ClintWebView(
                     null
                 }
                 "media" -> {
+                    if (nativeApp == ClintGecko.CONTENT_APP && sender.webExtension.id == ClintGecko.EXT_ID &&
+                        sender.environmentType == WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT && sender.session === session
+                    ) markersSafely { markersObserver?.onMediaSignal(this@ClintWebView, msg) }
                     webViewClient?.onPageMediaFound(msg)
                     null
                 }
@@ -275,6 +297,19 @@ class ClintWebView(
                 else -> null
             }
         }
+    }
+
+    internal fun markersPortsSnapshot(): List<WebExtension.Port> = ports.filter { candidate ->
+        runCatching {
+            candidate.name == "clint" && candidate.sender.webExtension.id == ClintGecko.EXT_ID &&
+                candidate.sender.environmentType == WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT &&
+                candidate.sender.session === session
+        }.getOrDefault(false)
+    }
+
+    internal fun sendMarkersMessage(port: WebExtension.Port, message: JSONObject) {
+        check(port in ports && port.name == "clint" && port.sender.session === session)
+        port.postMessage(message)
     }
 
     private fun handleCall(msg: JSONObject): GeckoResult<Any> {
@@ -645,6 +680,8 @@ class ClintWebView(
 
     fun hibernate(force: Boolean = false): Boolean {
         if (!canHibernate(force)) return false
+        markersSafely { videoMarkerController?.onViewDestroyed(this) }
+        markersSafely { markersObserver?.onSessionDestroyed(this) }
         invalidateWebPress()
         sessionGeneration++
         recoveryPending = true
@@ -691,6 +728,9 @@ class ClintWebView(
 
     fun destroy() {
         if (destroyed) return
+        markersSafely { videoMarkerController?.onViewDestroyed(this) }
+        videoMarkerController = null
+        markersSafely { markersObserver?.onSessionDestroyed(this) }
         destroyed = true
         removeCallbacks(hideCoverRunnable)
         ClintGecko.main.removeCallbacks(detachDeactivateRunnable)
@@ -930,9 +970,11 @@ class ClintWebView(
             if (url == "about:blank" && (awaitingRealLoad || recoveryPending || !session.isOpen)) return
             if (url != null && url != "about:blank") awaitingRealLoad = false
             val mapped = mapUrl(url) ?: return
+            markersSafely { markersObserver?.onLocationChanged(this@ClintWebView, mapped, hasUserGesture) }
             if (mapped != currentUrl) invalidateWebPress()
             trackingPermission = perms.firstOrNull { it.permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING }
             currentUrl = mapped
+            markersSafely { videoMarkerController?.onLocationChanged(this@ClintWebView) }
             webViewClient?.doUpdateVisitedHistory(this@ClintWebView, mapped)
         }
 
@@ -948,29 +990,46 @@ class ClintWebView(
             session: GeckoSession,
             request: GeckoSession.NavigationDelegate.LoadRequest
         ): GeckoResult<AllowOrDeny>? {
-            if (LongShot.isLongShotAddress(request.uri)) return GeckoResult.fromValue(AllowOrDeny.DENY)
+            fun result(deny: Boolean, branch: String): GeckoResult<AllowOrDeny> {
+                markersSafely { markersObserver?.onLoadRequest(this@ClintWebView, request, deny, branch) }
+                return GeckoResult.fromValue(if (deny) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
+            }
+            if (LongShot.isLongShotAddress(request.uri)) return result(true, "LONGSHOT")
             if (com.jhaiian.clint.extensions.ClintExtensions.isXpiUrl(request.uri) &&
                 com.jhaiian.clint.extensions.ClintExtensions.installFromWeb(request.uri)
             ) {
-                return GeckoResult.fromValue(AllowOrDeny.DENY)
+                return result(true, "EXTENSION_INSTALL")
             }
             if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
-                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                return result(false, "NEW_WINDOW")
             }
-            val client = webViewClient ?: return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+            val client = webViewClient ?: return result(false, "NO_WEB_CLIENT")
             val deny = runCatching {
                 client.shouldOverrideUrlLoading(this@ClintWebView, Uri.parse(request.uri), request.isRedirect)
             }.getOrDefault(false)
-            return GeckoResult.fromValue(if (deny) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
+            return result(deny, "WEB_CLIENT")
         }
 
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-            val chrome = webChromeClient ?: return GeckoResult.fromValue(null)
-            if (destroyed || !chrome.acceptsNewWindow(uri)) return GeckoResult.fromValue(null)
+            fun reject(reason: String): GeckoResult<GeckoSession> =
+                GeckoResult.fromValue<GeckoSession>(null).also {
+                    markersSafely { markersObserver?.onNewSessionRejected(this@ClintWebView, uri, reason, it) }
+                }
+            val chrome = webChromeClient
+            if (chrome == null) return reject("NO_CHROME_CLIENT")
+            if (destroyed) return reject("OWNER_DESTROYED")
+            chrome.newWindowRejectionReason(uri)?.let { return reject(it) }
             val extensionsFirst = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean("popup_extensions_first", true)
             val trusted = extensionsFirst && com.jhaiian.clint.extensions.ClintExtensions.hasRequestBlocker(isPrivate)
             val (popup, result) = createPopupWindow(uri, skipPrompt = trusted)
+            val observer = markersObserver
+            markersSafely {
+                if (observer != null && observer.isObserving(this@ClintWebView)) {
+                    val blockerPresent = if (extensionsFirst) trusted else com.jhaiian.clint.extensions.ClintExtensions.hasRequestBlocker(isPrivate)
+                    observer.onPopupCreated(this@ClintWebView, popup, uri, PopupFlags(extensionsFirst, blockerPresent))
+                }
+            }
             chrome.onPopupWindow(popup)
             return result
         }
@@ -998,11 +1057,14 @@ class ClintWebView(
             if (url.startsWith(ERROR_PAGE_PREFIX)) hideCover() else if (url != "about:blank" && !isClintHomeUrl(url) && !pagePainted) showCover()
             if (!url.startsWith(ERROR_PAGE_PREFIX)) lastFailedUrl = null
             val mapped = mapUrl(url) ?: return
+            markersSafely { videoMarkerController?.onPageStarted(this@ClintWebView) }
+            markersSafely { markersObserver?.onPageStarted(this@ClintWebView, mapped) }
             webViewClient?.onPageStarted(this@ClintWebView, mapped)
         }
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
             if ((awaitingRealLoad && (currentUrl.isNullOrEmpty() || isClintHomeUrl(currentUrl))) || recoveryPending || !session.isOpen) return
+            markersSafely { videoMarkerController?.onPageStopped(this@ClintWebView, success) }
             progress = 100
             if (!isClintHomeUrl(currentUrl)) hideCover()
             webChromeClient?.onProgressChanged(this@ClintWebView, 100)
@@ -1068,6 +1130,9 @@ class ClintWebView(
         }
 
         override fun onFirstContentfulPaint(session: GeckoSession) {
+            if (session === this@ClintWebView.session) {
+                markersSafely { videoMarkerController?.onPagePainted(this@ClintWebView) }
+            }
             if (!isClintHomeUrl(currentUrl)) {
                 pagePainted = true
                 hideCover()
@@ -1136,11 +1201,15 @@ class ClintWebView(
         }
 
         override fun onCrash(session: GeckoSession) {
+            markersSafely { videoMarkerController?.onViewDestroyed(this@ClintWebView) }
+            markersSafely { markersObserver?.onSessionDestroyed(this@ClintWebView) }
             com.jhaiian.clint.crash.GeckoCrashReports.onContentProcessGone(context, killed = false)
             markForRecovery()
         }
 
         override fun onKill(session: GeckoSession) {
+            markersSafely { videoMarkerController?.onViewDestroyed(this@ClintWebView) }
+            markersSafely { markersObserver?.onSessionDestroyed(this@ClintWebView) }
             com.jhaiian.clint.crash.GeckoCrashReports.onContentProcessGone(context, killed = true)
             markForRecovery()
         }
@@ -1330,8 +1399,11 @@ class ClintWebView(
             return result
         }
 
-        override fun onPopupPrompt(session: GeckoSession, prompt: GeckoSession.PromptDelegate.PopupPrompt): GeckoResult<PromptResponse>? =
-            GeckoResult.fromValue(prompt.confirm(AllowOrDeny.ALLOW))
+        override fun onPopupPrompt(session: GeckoSession, prompt: GeckoSession.PromptDelegate.PopupPrompt): GeckoResult<PromptResponse>? {
+            val response = GeckoResult.fromValue(prompt.confirm(AllowOrDeny.ALLOW))
+            markersSafely { markersObserver?.onGeckoPopupPrompt(this@ClintWebView, prompt) }
+            return response
+        }
 
         override fun onAuthPrompt(session: GeckoSession, prompt: GeckoSession.PromptDelegate.AuthPrompt): GeckoResult<PromptResponse>? {
             val result = GeckoResult<PromptResponse>()

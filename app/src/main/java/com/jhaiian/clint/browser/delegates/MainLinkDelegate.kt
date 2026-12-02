@@ -1,4 +1,8 @@
 package com.jhaiian.clint.browser.delegates
+
+import com.jhaiian.clint.browser.markers.markersSafely
+import com.jhaiian.clint.browser.markers.VideoMarkerController
+import com.jhaiian.clint.browser.markers.VideoMarkerMenuAction
 import com.jhaiian.clint.browser.webview.*
 import com.jhaiian.clint.browser.sheets.*
 import com.jhaiian.clint.browser.MainActivity
@@ -25,7 +29,8 @@ private data class ScriptHit(
     val alt: String,
     val link: String,
     val screenX: Double,
-    val screenY: Double
+    val screenY: Double,
+    val markerHitId: String
 )
 
 private class LongPressHit(val press: WebPress) {
@@ -62,7 +67,8 @@ private fun MainActivity.collectScriptHit(webView: ClintWebView, message: JSONOb
         !webView.matchesWebPressPosition(press, x, y)
     ) return
 
-    val script = ScriptHit(message.optString("image"), message.optString("alt"), message.optString("link"), x, y)
+    val script = ScriptHit(message.optString("image"), message.optString("alt"), message.optString("link"), x, y,
+        message.optString("markerHitId"))
     if (script.image.isEmpty() && script.link.isEmpty()) return
     collectLongPress(webView, press) { it.script = script }
 }
@@ -124,31 +130,55 @@ private fun MainActivity.resolveLongPress(webView: ClintWebView, hit: LongPressH
     val image = script?.image.orEmpty().ifEmpty { geckoImage }
     val link = info?.linkUrl.orEmpty().ifEmpty { script?.link.orEmpty() }
     val alt = (info?.altText ?: info?.title).orEmpty().trim().ifEmpty { script?.alt.orEmpty().trim() }
+    val synthetic = VideoMarkerController.isFixtureImage(script?.image.orEmpty()) ||
+        VideoMarkerController.isFixtureImage(hit.gecko?.srcUrl.orEmpty()) ||
+        script?.link == VideoMarkerController.FIXTURE_TARGET || hit.gecko?.linkUrl == VideoMarkerController.FIXTURE_TARGET
+    if (synthetic) {
+        press.resolved = true
+        if (info != null && script != null && geckoImage == script.image && link.isEmpty() &&
+            VideoMarkerController.isFixtureImage(geckoImage)
+        ) {
+            val action = markersSafely { videoMarkers.offer(webView, press, script.markerHitId, "", geckoImage, fixtureHit = true) }
+            if (action != null && uiState.imageLongPressRequest == null) {
+                uiState.imageLongPressRequest = ImageLongPressRequest("", "", isStandalone = false,
+                    markerAction = action, fixtureOnly = true)
+            }
+        }
+        return
+    }
     if (link.isEmpty() && image.isEmpty()) return
     press.resolved = true
+    val markerAction = if (info != null && script != null && script.markerHitId.isNotEmpty() &&
+        (info.type == ContextMenuInfo.TYPE_IMAGE || info.type == ContextMenuInfo.TYPE_VIDEO) &&
+        info.linkUrl.orEmpty() == script.link &&
+        (link.isNotEmpty() || geckoImage.isNotEmpty() && geckoImage == script.image)
+    ) markersSafely { videoMarkers.offer(webView, press, script.markerHitId, link, geckoImage) } else null
     when {
-        link.isNotEmpty() -> showTrackedLinkLongPressSheet(webView, press, link, image, alt)
-        image.isNotEmpty() -> showImageLongPressFor(webView, press, image, alt)
+        link.isNotEmpty() -> showTrackedLinkLongPressSheet(webView, press, link, image, alt, markerAction)
+        image.isNotEmpty() -> showImageLongPressFor(webView, press, image, alt, markerAction)
     }
 }
 
-private fun MainActivity.showImageLongPressFor(webView: ClintWebView, press: WebPress, imageUrl: String, knownAlt: String) {
+private fun MainActivity.showImageLongPressFor(
+    webView: ClintWebView, press: WebPress, imageUrl: String, knownAlt: String, markerAction: VideoMarkerMenuAction?
+) {
     val currentPageUrl = webView.url ?: ""
     val isStandalone = isStandaloneImagePage(currentPageUrl)
     if (knownAlt.isNotEmpty() || imageUrl.startsWith("data:")) {
-        if (webView.isWebPressCurrent(press)) showImageLongPressSheet(imageUrl, knownAlt, isStandalone, currentPageUrl)
+        if (webView.isWebPressCurrent(press)) showImageLongPressSheet(imageUrl, knownAlt, isStandalone, currentPageUrl, markerAction)
         return
     }
     val escapedUrl = imageUrl.replace("\\", "\\\\").replace("'", "\\'")
     val js = loadJsAsset("image_alt_text.js").replace("%URL%", escapedUrl)
     webView.evaluateJavascript(js) { raw ->
         val altText = raw?.removeSurrounding("\"")?.trim() ?: ""
-        if (webView.isWebPressCurrent(press)) showImageLongPressSheet(imageUrl, altText, isStandalone, currentPageUrl)
+        if (webView.isWebPressCurrent(press)) showImageLongPressSheet(imageUrl, altText, isStandalone, currentPageUrl, markerAction)
     }
 }
 
 private fun MainActivity.showTrackedLinkLongPressSheet(
-    webView: ClintWebView, press: WebPress, linkUrl: String, imageUrl: String, imageAlt: String
+    webView: ClintWebView, press: WebPress, linkUrl: String, imageUrl: String, imageAlt: String,
+    markerAction: VideoMarkerMenuAction?
 ) {
     webView.queryLinkText { raw ->
         val result = raw?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
@@ -157,39 +187,42 @@ private fun MainActivity.showTrackedLinkLongPressSheet(
         val sameLink = current.isNotEmpty() && (current == linkUrl || original == linkUrl)
         val linkText = if (sameLink) result?.optString("t").orEmpty().trim().replace(Regex("\\s+"), " ") else ""
         val resolvedUrl = if (sameLink && original != linkUrl && (original.startsWith("https://") || original.startsWith("http://"))) original else linkUrl
-        if (webView.isWebPressCurrent(press)) showLinkLongPressSheet(resolvedUrl, linkText, imageUrl, imageAlt.ifEmpty { linkText })
+        if (webView.isWebPressCurrent(press)) showLinkLongPressSheet(resolvedUrl, linkText, imageUrl, imageAlt.ifEmpty { linkText }, markerAction)
     }
 }
 
-private fun MainActivity.showLinkLongPressSheet(url: String, linkText: String, imageUrl: String, imageAlt: String) {
+private fun MainActivity.showLinkLongPressSheet(
+    url: String, linkText: String, imageUrl: String, imageAlt: String, markerAction: VideoMarkerMenuAction?
+) {
     if (uiState.linkLongPressRequest != null) return
-    uiState.linkLongPressRequest = LinkLongPressRequest(url, linkText, imageUrl, imageAlt)
+    uiState.linkLongPressRequest = LinkLongPressRequest(url, linkText, imageUrl, imageAlt, markerAction)
 }
 
 internal fun MainActivity.handleLinkOpenInNewTab(url: String) {
     val sourceTab = tabManager.activeTab
+    val request = markersSafely { markersTestLab.noteNewTabRequest("CONTEXT_MENU") }
     if (sourceTab?.isIncognito == true) {
-        openNewTab(isIncognito = true, url = url, groupId = sourceTab.groupId)
+        openNewTab(isIncognito = true, url = url, groupId = sourceTab.groupId, markerRequestObject = request)
         return
     }
-    openNewTab(isIncognito = false, url = url, profileId = activeProfileId(), groupId = sourceTab?.groupId)
+    openNewTab(isIncognito = false, url = url, profileId = activeProfileId(), groupId = sourceTab?.groupId, markerRequestObject = request)
 }
 
 internal fun MainActivity.handleLinkOpenIncognito(url: String) {
-    openNewTab(isIncognito = true, url = url)
+    openNewTab(isIncognito = true, url = url, markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("CONTEXT_MENU_INCOGNITO") })
 }
 
 internal fun MainActivity.handleLinkOpenInNormalTab(url: String) {
-    openNewTab(isIncognito = false, url = url, profileId = activeProfileId())
+    openNewTab(isIncognito = false, url = url, profileId = activeProfileId(), markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("CONTEXT_MENU_NORMAL") })
 }
 
 internal fun MainActivity.handleLinkOpenNewTabBackground(url: String) {
-    openNewTabInBackground(url)
+    openNewTabInBackground(url, markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("CONTEXT_MENU_BACKGROUND") })
 }
 
 internal fun MainActivity.handleLinkOpenInNewTabInGroup(url: String) {
     val sourceTab = tabManager.activeTab
-    val tab = openNewTabInBackground(url)
+    val tab = openNewTabInBackground(url, markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("CONTEXT_MENU_GROUP") })
     if (sourceTab != null && tab.groupId == null) {
         val members = if (sourceTab.isPinned) listOf(tab.id) else listOf(sourceTab.id, tab.id)
         tabManager.createGroup(

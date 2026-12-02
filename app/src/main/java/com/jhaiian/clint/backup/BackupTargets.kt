@@ -41,7 +41,7 @@ object BackupTargets {
     val ALL: List<BackupEntryTarget> = listOf(
         BackupEntryTarget("settings_default_prefs", BackupCategory.SETTINGS, BackupEntryType.PREFS, "settings/default_prefs.xml") { defaultPrefsFile(it) },
         BackupEntryTarget("settings_homepage_image", BackupCategory.SETTINGS, BackupEntryType.DIRECTORY, "settings/homepage_image") { homepageImageDir(it) },
-        BackupEntryTarget("settings_profiles_db", BackupCategory.PROFILES, BackupEntryType.DATABASE, "profiles/${ProfileDatabase.DB_NAME}") { it.getDatabasePath(ProfileDatabase.DB_NAME) },
+        BackupEntryTarget(ProfileBackup.ENTRY_ID, BackupCategory.PROFILES, BackupEntryType.DATABASE, "profiles/${ProfileDatabase.DB_NAME}") { it.getDatabasePath(ProfileDatabase.DB_NAME) },
 
         BackupEntryTarget("tabs_db", BackupCategory.TABS, BackupEntryType.DATABASE, "tabs/${TabDatabase.DB_NAME}") { it.getDatabasePath(TabDatabase.DB_NAME) },
         BackupEntryTarget("tabs_thumbnails", BackupCategory.TABS, BackupEntryType.DIRECTORY, "tabs/thumbnails") { File(it.filesDir, TabThumbnailCache.DIR_NAME) },

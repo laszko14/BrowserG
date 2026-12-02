@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Bookmark
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -52,12 +53,31 @@ import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.markers.VideoMarkerMenuAction
 import com.jhaiian.clint.ui.ClintSheetWindowInsets
 import com.jhaiian.clint.ui.FaviconCache
 import com.jhaiian.clint.ui.rememberSheetFlingConnection
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
-data class LinkLongPressRequest(val url: String, val linkText: String, val imageUrl: String = "", val imageAlt: String = "")
+data class LinkLongPressRequest(
+    val url: String,
+    val linkText: String,
+    val imageUrl: String = "",
+    val imageAlt: String = "",
+    val markerAction: VideoMarkerMenuAction? = null
+)
+
+@Composable
+internal fun VideoMarkerActionRow(action: VideoMarkerMenuAction?, dismiss: () -> Unit) {
+    val desired = action?.desired ?: return
+    LongPressActionRow(
+        androidx.compose.material.icons.Icons.Filled.Bookmark,
+        stringResource(if (desired) R.string.video_markers_mark else R.string.video_markers_unmark)
+    ) {
+        action.perform?.invoke()
+        dismiss()
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,6 +139,7 @@ internal fun LinkLongPressSheet(request: LinkLongPressRequest, activity: MainAct
             }
 
             LongPressSheetDivider()
+            VideoMarkerActionRow(request.markerAction, onDismiss)
 
             LongPressActionRow(androidx.compose.material.icons.Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.link_open_in_new_tab)) {
                 dismissAnd { activity.onLinkOpenInNewTab(request.url) }

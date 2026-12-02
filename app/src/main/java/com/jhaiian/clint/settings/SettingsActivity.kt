@@ -167,6 +167,7 @@ class SettingsActivity : ClintActivity(), OverlayHostActivity {
 
     companion object {
         const val EXTRA_OPEN_FRAGMENT = "extra_open_fragment"
+        internal const val EXTRA_MARKER_PROFILE = "extra_marker_profile"
     }
 }
 

@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Search
@@ -106,6 +107,7 @@ internal fun AddressBarRow(
     onAddressBarClick: () -> Unit,
     onTabCountClick: () -> Unit,
     onMediaCaptureClick: () -> Unit,
+    onNewTabClick: (String?, Int) -> Unit,
     onSwipeTabChange: (Int) -> Boolean,
     onSiteInfoClick: () -> Unit = {},
     showHomeButton: Boolean = false,
@@ -117,6 +119,7 @@ internal fun AddressBarRow(
 ) {
     val colors = LocalClintColors.current
     val density = LocalDensity.current
+    val capturedProfileRevision = activity.uiState.profileRevision
     val mediaCaptureCount = if (isMediaCaptureEnabled && activeTabId != null) {
         val items by com.jhaiian.clint.mediacapture.MediaCaptureStore.observe(activeTabId).collectAsState()
         items.size
@@ -336,6 +339,27 @@ internal fun AddressBarRow(
                 }
             }
         }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .padding(start = 6.dp)
+                .size(if (activity.uiState.toolbarLayout.compact) 34.dp else 38.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(
+                    onClickLabel = stringResource(R.string.new_tab),
+                    onClick = { onNewTabClick(activeTabId, capturedProfileRevision) }
+                )
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Filled.Add,
+                contentDescription = stringResource(R.string.new_tab),
+                tint = colors.iconTint,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (isMediaCaptureEnabled && ToolbarButton.MEDIA_CAPTURE !in activity.uiState.toolbarLayout.hidden) {
+            AddressBarMediaCaptureButton(mediaCaptureCount, onMediaCaptureClick)
+        }
         BoxWithConstraints {
             val addressWidth = minOf(88.dp, maxWidth / 2)
             Row(
@@ -344,7 +368,7 @@ internal fun AddressBarRow(
                     .horizontalScroll(rememberScrollState(), reverseScrolling = true),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                activity.uiState.toolbarLayout.visibleButtons.forEach { button ->
+                activity.uiState.toolbarLayout.visibleButtons.filterNot { it == ToolbarButton.MEDIA_CAPTURE }.forEach { button ->
                     when (button) {
                         ToolbarButton.EXTENSIONS -> {
                             val pinnedLimit = ClintExtensions.pinnedLimit(LocalConfiguration.current.screenWidthDp)
@@ -356,50 +380,7 @@ internal fun AddressBarRow(
                             }
                         }
                         ToolbarButton.MEDIA_CAPTURE -> {
-                            if (isMediaCaptureEnabled) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(start = 10.dp)
-                                        .size(34.dp)
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable(onClick = onMediaCaptureClick)
-                                    ) {
-                                        Icon(
-                                            imageVector = androidx.compose.material.icons.Icons.Filled.VideoLibrary,
-                                            contentDescription = stringResource(R.string.menu_media_capture),
-                                            tint = colors.iconTint,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    if (mediaCaptureCount > 0) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .offset(x = 2.dp, y = (-2).dp)
-                                                .defaultMinSize(minWidth = 13.dp)
-                                                .height(13.dp)
-                                                .clip(RoundedCornerShape(6.5.dp))
-                                                .background(colors.primary)
-                                                .padding(horizontal = 3.dp)
-                                        ) {
-                                            Text(
-                                                text = com.jhaiian.clint.ui.status.formatCompactCount(mediaCaptureCount.toLong()),
-                                                color = colors.onPrimary,
-                                                fontSize = 9.sp,
-                                                lineHeight = 9.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                textAlign = TextAlign.Center
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            Unit
                         }
                         ToolbarButton.PROFILE -> {
                             if (!isIncognito) com.jhaiian.clint.profiles.ProfileToolbarButton(activity)
@@ -473,6 +454,44 @@ internal fun AddressBarRow(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddressBarMediaCaptureButton(count: Int, onClick: () -> Unit) {
+    val colors = LocalClintColors.current
+    Box(modifier = Modifier.padding(start = 6.dp).size(34.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).clickable(
+                onClickLabel = stringResource(R.string.menu_media_capture),
+                onClick = onClick
+            )
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Filled.VideoLibrary,
+                contentDescription = stringResource(R.string.menu_media_capture),
+                tint = colors.iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        if (count > 0) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
+                    .defaultMinSize(minWidth = 13.dp).height(13.dp).clip(RoundedCornerShape(6.5.dp))
+                    .background(colors.primary).padding(horizontal = 3.dp)
+            ) {
+                Text(
+                    text = com.jhaiian.clint.ui.status.formatCompactCount(count.toLong()),
+                    color = colors.onPrimary,
+                    fontSize = 9.sp,
+                    lineHeight = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }

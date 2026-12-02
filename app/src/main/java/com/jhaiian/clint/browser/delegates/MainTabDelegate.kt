@@ -1,4 +1,6 @@
 package com.jhaiian.clint.browser.delegates
+
+import com.jhaiian.clint.browser.markers.markersSafely
 import com.jhaiian.clint.browser.find.closeFindForTab
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.home.isClintHomeUrl
@@ -244,14 +246,16 @@ internal fun MainActivity.openNewTabSilent(
     }
 }
 
-internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: String? = null): BrowserTab {
+internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: String? = null, markerRequestObject: Any? = null): BrowserTab {
     val sourceTab = openerTabId?.let { id -> tabManager.tabs.firstOrNull { it.id == id } } ?: tabManager.activeTab
+    val countBefore = tabManager.tabs.size
     val isIncognito = sourceTab?.isIncognito == true
     val sourceProfile = sourceTab?.takeIf { !it.isIncognito }?.profileId ?: tabManager.activeProfileId
     val webView = createClintWebView(isIncognito, WebProfiles.resolve(this, sourceProfile))
     val inheritedGroupId = sourceTab?.groupId
     val tab = BrowserTab(url = url, isIncognito = isIncognito, openerTabId = openerTabId, profileId = WebProfiles.profileOf(webView), groupId = inheritedGroupId, webView = webView)
     tabManager.addInBackground(tab)
+    markersSafely { markersTestLab.onTabCreated(tab, sourceTab?.id, countBefore, tabManager.tabs.size, requestObject = markerRequestObject) }
     if (isDesktopMode) addDesktopScript(tab)
     addAutoplayScript(tab)
     addDoNotTrackScript(tab)
@@ -303,6 +307,7 @@ internal fun MainActivity.applyActiveProfile(profileId: String) {
     com.jhaiian.clint.profiles.ActiveProfile.set(this, resolved)
     com.jhaiian.clint.extensions.ClintExtensions.applyProfile(resolved)
     uiState.profileRevision++
+    markersSafely { markersTestLab.onProfileRevisionChanged() }
 }
 
 internal fun MainActivity.syncProfileToActiveTab(tab: BrowserTab) {
@@ -334,7 +339,7 @@ internal fun MainActivity.wipeTemporaryIfUnused(profileId: String) {
     com.jhaiian.clint.profiles.ProfileWiper.eraseData(this, profileId, keepDownloads = false)
 }
 
-internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHomepageUrl(isIncognito), openerTabId: String? = null, shortcutId: String? = null, previousTabId: String? = null, profileId: String? = null, groupId: String? = null, popupWindow: ClintPopupWindow? = null) {
+internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHomepageUrl(isIncognito), openerTabId: String? = null, shortcutId: String? = null, previousTabId: String? = null, profileId: String? = null, groupId: String? = null, popupWindow: ClintPopupWindow? = null, markerRequestObject: Any? = null) {
     captureActiveTabThumbnail()
     val resolvedGroupId = groupId ?: openerTabId
         ?.let { id -> tabManager.tabs.firstOrNull { it.id == id } }
@@ -356,8 +361,11 @@ internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHome
     if (!isIncognito && !inShortcut && resolvedProfile != tabManager.activeProfileId) applyActiveProfile(resolvedProfile)
     val adoptSession = popupWindow?.session
     val webView = createClintWebView(isIncognito, resolvedProfile, adoptSession = adoptSession)
+    val sourceTabId = openerTabId ?: tabManager.activeTab?.id
+    val countBefore = tabManager.tabs.size
     val tab = BrowserTab(isIncognito = isIncognito, openerTabId = openerTabId, shortcutId = shortcutId, previousTabId = previousTabId, profileId = WebProfiles.profileOf(webView), groupId = resolvedGroupId, webView = webView)
     val index = tabManager.add(tab)
+    markersSafely { markersTestLab.onTabCreated(tab, sourceTabId, countBefore, tabManager.tabs.size, popupWindow, markerRequestObject) }
     if (isDesktopMode) addDesktopScript(tab)
     addAutoplayScript(tab)
     addDoNotTrackScript(tab)
@@ -394,6 +402,7 @@ internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHome
         onPopupWindowRequest = { popup ->
             showPopupAlertDialog(popup, isIncognito, tab.id)
         },
+        onPopupRejected = { popup, reason -> markersSafely { markersTestLab.recordPopupOutcome(tab.id, popup, "SESSION_FAILED", reason) } },
         onCloseWindowRequest = {
             if (adoptSession != null) {
                 com.jhaiian.clint.browser.webview.ClintGecko.main.post {
@@ -430,7 +439,10 @@ internal fun MainActivity.switchToTabMode(incognito: Boolean) {
 }
 
 internal fun MainActivity.attachActiveWebView() {
-    val tab = tabManager.activeTab ?: return
+    val tab = tabManager.activeTab ?: run {
+        markersSafely { videoMarkers.onTabChanged() }
+        return
+    }
     if (sideDrawer.side == com.jhaiian.clint.browser.DrawerSide.RIGHT && sideDrawer.source?.tabId != tab.id) {
         resetSideDrawer()
     }
@@ -459,6 +471,9 @@ internal fun MainActivity.attachActiveWebView() {
     com.jhaiian.clint.extensions.ClintExtensions.setActiveSession(tab.webView.session)
     updateSwipeRefreshColors(tab.isIncognito)
     syncProfileToActiveTab(tab)
+    markersSafely { markersTestLab.onProfileRevisionChanged() }
+    markersSafely { markersTestLab.onActiveTabChanged(tab) }
+    markersSafely { videoMarkers.onTabChanged() }
     updateTabCount()
     updateAddressBar(tab.webView.url ?: tab.url)
     uiState.pageLoadProgress = tab.webView.progress

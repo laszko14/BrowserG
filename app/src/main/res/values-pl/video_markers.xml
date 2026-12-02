@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_markers_title">Znaczniki filmów</string>
+    <string name="video_markers_summary">Pokazuj znaczniki na miniaturach oznaczonych filmów</string>
+    <string name="video_markers_mark">Oznacz film</string>
+    <string name="video_markers_unmark">Usuń znacznik</string>
+    <string name="video_markers_clear">Wyczyść znaczniki</string>
+    <string name="video_markers_clear_summary">Usuń znaczniki zapisane w tym profilu</string>
+    <string name="video_markers_clear_message">Usunąć wszystkie znaczniki filmów z bieżącego profilu?</string>
+    <string name="video_markers_cleared">Znaczniki wyczyszczone</string>
+    <string name="video_markers_action_failed">Nie udało się potwierdzić zmiany znaczników</string>
+    <string name="video_markers_save_json">Zapisz JSON</string>
+    <string name="video_markers_start_fixture">Uruchom z przykładową miniaturą</string>
+    <string name="video_markers_export_written">zapisano</string>
+    <string name="video_markers_export_cancelled">anulowano</string>
+    <string name="video_markers_export_open_failed">nie udało się otworzyć pliku</string>
+    <string name="video_markers_export_write_failed">błąd zapisu</string>
+    <string name="video_markers_export_closed">zamknięto</string>
+    <string name="video_markers_export_close_failed">błąd zamknięcia</string>
+    <string name="video_markers_export_matched">bajty zgodne</string>
+    <string name="video_markers_export_mismatch">bajty niezgodne</string>
+    <string name="video_markers_export_read_unavailable">niedostępny</string>
+    <string name="video_markers_export_not_attempted">pominięto</string>
+    <string name="video_markers_report_metadata">RunId %1$s\nSchemat %2$d · %3$d B\nSHA-256 %4$s</string>
+    <string name="video_markers_export_details">Zapis %1$s\nZamknięcie %2$s\nOdczyt zwrotny %3$s</string>
+</resources>
