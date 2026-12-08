@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import android.net.Uri
 import androidx.lifecycle.lifecycleScope
 import com.jhaiian.clint.R
@@ -41,22 +42,22 @@ internal fun MainActivity.openCookiesControl() {
 
 private fun MainActivity.confirmDeleteCookies(target: CookiesControlTarget) {
     uiState.confirmDialogConfig = ConfirmDialogConfig(
-        title = getString(R.string.cookies_control_delete_confirm_title),
-        message = getString(R.string.cookies_control_delete_confirm_message, target.host),
-        positiveLabel = getString(R.string.action_delete),
+        title = ResourceText.StringText(R.string.cookies_control_delete_confirm_title),
+        message = ResourceText.StringText(R.string.cookies_control_delete_confirm_message, target.host),
+        positiveLabel = ResourceText.StringText(R.string.action_delete),
         onPositive = {
             lifecycleScope.launch {
                 val result = CookiesControlStore.deleteAll(target.url, target.storeId)
                 val message = if (result.remaining > 0) {
-                    getString(R.string.cookies_control_delete_partial, result.deleted, result.remaining)
+                    ResourceText.StringText(R.string.cookies_control_delete_partial, result.deleted, result.remaining)
                 } else {
-                    getString(R.string.cookies_control_delete_done, target.host)
+                    ResourceText.StringText(R.string.cookies_control_delete_done, target.host)
                 }
                 showClintSnackbar(message)
                 target.webView.reload()
             }
         },
-        negativeLabel = getString(R.string.action_cancel)
+        negativeLabel = ResourceText.StringText(R.string.action_cancel)
     )
 }
 
@@ -71,9 +72,9 @@ private fun MainActivity.requireCookiesControlAuth(subtitleRes: Int, onSuccess: 
             is AuthGateResult.Success -> onSuccess()
             is AuthGateResult.NotAvailable -> {
                 uiState.confirmDialogConfig = ConfirmDialogConfig(
-                    title = getString(R.string.backup_auth_unavailable_title),
-                    message = getString(R.string.cookies_control_auth_unavailable_message),
-                    positiveLabel = getString(R.string.action_ok)
+                    title = ResourceText.StringText(R.string.backup_auth_unavailable_title),
+                    message = ResourceText.StringText(R.string.cookies_control_auth_unavailable_message),
+                    positiveLabel = ResourceText.StringText(R.string.action_ok)
                 )
             }
             else -> Unit
@@ -84,19 +85,19 @@ private fun MainActivity.requireCookiesControlAuth(subtitleRes: Int, onSuccess: 
 private fun MainActivity.startCookiesControlExport(target: CookiesControlTarget) {
     lifecycleScope.launch {
         if (CookiesControlStore.count(target.url, target.storeId) == 0) {
-            showClintSnackbar(getString(R.string.cookies_control_export_none))
+            showClintSnackbar(ResourceText.StringText(R.string.cookies_control_export_none))
             return@launch
         }
         requireCookiesControlAuth(R.string.cookies_control_auth_subtitle_export) {
             lifecycleScope.launch {
                 val content = CookiesControlStore.buildExport(target.url, target.storeId)
                 if (content == null) {
-                    showClintSnackbar(getString(R.string.cookies_control_export_none))
+                    showClintSnackbar(ResourceText.StringText(R.string.cookies_control_export_none))
                 } else {
                     uiState.cookiesControlExportRequest = CookiesControlExportRequest(
                         host = target.host,
                         cookies = content,
-                        onCopied = { showClintSnackbar(getString(R.string.cookies_control_export_copied)) }
+                        onCopied = { showClintSnackbar(ResourceText.StringText(R.string.cookies_control_export_copied)) }
                     )
                 }
             }
@@ -117,13 +118,13 @@ private fun MainActivity.importCookies(target: CookiesControlTarget, text: Strin
     lifecycleScope.launch {
         val result = runCatching { CookiesControlStore.import(target.url, target.storeId, text) }.getOrNull()
         when {
-            result == null -> showClintSnackbar(getString(R.string.cookies_control_import_failed))
-            result.imported == 0 -> showClintSnackbar(getString(R.string.cookies_control_import_none))
+            result == null -> showClintSnackbar(ResourceText.StringText(R.string.cookies_control_import_failed))
+            result.imported == 0 -> showClintSnackbar(ResourceText.StringText(R.string.cookies_control_import_none))
             else -> {
                 val message = if (result.skipped > 0) {
-                    getString(R.string.cookies_control_import_done_skipped, result.imported, result.skipped)
+                    ResourceText.StringText(R.string.cookies_control_import_done_skipped, result.imported, result.skipped)
                 } else {
-                    getString(R.string.cookies_control_import_done, result.imported)
+                    ResourceText.StringText(R.string.cookies_control_import_done, result.imported)
                 }
                 showClintSnackbar(message)
                 target.webView.reload()

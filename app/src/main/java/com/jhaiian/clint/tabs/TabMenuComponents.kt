@@ -555,7 +555,7 @@ internal fun SwipeToCloseContainer(
 }
 
 @Composable
-private fun rememberTabProfile(preview: TabPreview): com.jhaiian.clint.profiles.BrowserProfile? {
+internal fun rememberTabProfile(preview: TabPreview): com.jhaiian.clint.profiles.BrowserProfile? {
     val appContext = LocalContext.current
     return remember(preview.profileId) {
         if (preview.profileId == com.jhaiian.clint.profiles.WebProfiles.DEFAULT_ID) null

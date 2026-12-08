@@ -14,9 +14,7 @@ internal fun MainActivity.onShowCustomView(view: View, callback: CustomViewCallb
     fullscreenView = view
     uiState.isFullscreen = true
     updateMainContentInsets()
-    val ctrl = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-    ctrl.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
-    ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    applySystemUiVisibility()
     applyFullscreenOrientation(view, retry = true)
 }
 
@@ -52,13 +50,9 @@ internal fun MainActivity.exitFullscreen() {
     hasWebBottomNav = false
     updateMainContentInsets()
     swipeRefreshView.isEnabled = true
-    val ctrl = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-    ctrl.show(WindowInsetsCompat.Type.navigationBars())
     applySystemUiVisibility()
     window.decorView.post {
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        uiState.topBarFullHeightPx = 0
-        uiState.bottomBarFullHeightPx = 0
     }
 }
 
@@ -66,14 +60,14 @@ internal fun MainActivity.applySystemUiVisibility() {
     val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
     val hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)
     uiState.hideStatusBar = hideStatusBar
-    uiState.hideSystemNavigation = hideSystemNavigation
     val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-    if (hideStatusBar) {
+    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    if (hideStatusBar || uiState.isFullscreen) {
         controller.hide(WindowInsetsCompat.Type.statusBars())
     } else {
         controller.show(WindowInsetsCompat.Type.statusBars())
     }
-    if (hideSystemNavigation) {
+    if (hideSystemNavigation || uiState.isFullscreen) {
         controller.hide(WindowInsetsCompat.Type.navigationBars())
     } else {
         controller.show(WindowInsetsCompat.Type.navigationBars())

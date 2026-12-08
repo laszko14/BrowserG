@@ -26,6 +26,15 @@ internal object VideoMarkerResolver {
     private val idParams = setOf("v", "id", "video", "video_id")
     private val materialParams = idParams + setOf("part", "episode", "t", "start", "end", "chapter", "clip", "version")
     private val proofs = setOf("LOCAL_ID", "VIDEO_OBJECT", "VIDEO_OBJECT_URL", "VIDEO_POSTER", "EXACT_ONLY")
+    private val cardProofs = setOf("COVER_PATH_ID", "FAV_CONTROL_ID", "POST_CARD_ID")
+    private val cardId = Regex("[0-9]{1,20}")
+    private const val SLUG = "[A-Za-z0-9][A-Za-z0-9_-]*"
+    private val invalidSlugSeparator = Regex("[-_]{2}|[-_]$")
+    private val coverPath = Regex("/video/($SLUG)-([0-9]{1,20})/?")
+    private val favPath = Regex("/video/($SLUG)/?")
+    private val postPath = Regex("/($SLUG)/")
+    private val nonMaterialSlugs = setOf("feed", "rss", "login", "register", "account", "privacy", "contact",
+        "page", "archive", "archives", "sitemap", "wp-admin", "wp-json")
     private val fragmentSeparators = Regex("[?&;]")
 
     fun target(value: String?): URI? {
@@ -37,8 +46,8 @@ internal object VideoMarkerResolver {
         }
     }
 
-    fun resolve(record: JSONObject): Resolution {
-        val proof = (record.opt("proof") as? String)?.takeIf { it in proofs }
+    fun resolve(record: JSONObject, documentRoute: URI? = null): Resolution {
+        val proof = (record.opt("proof") as? String)?.takeIf { it in proofs || it in cardProofs }
             ?: return Resolution(null, "INVALID_EVIDENCE")
         val uri = target(record.opt("target") as? String) ?: return Resolution(null, "INVALID_TARGET")
         val host = uri.host.lowercase(Locale.ROOT)
@@ -62,6 +71,10 @@ internal object VideoMarkerResolver {
         if (leaf == null || lowerSegments.any { it in unstableParts } ||
             leaf in videoRoutes && !(leaf == "watch" && query.any { it.first in idParams && localId.matches(it.second) })) {
             return Resolution(null, "NON_VIDEO_ROUTE")
+        }
+        val cardProof = proof in cardProofs
+        if (cardProof && !validCardProof(record, proof, uri, documentRoute)) {
+            return Resolution(null, "INVALID_EVIDENCE")
         }
 
         val kind: String
@@ -89,7 +102,7 @@ internal object VideoMarkerResolver {
                 localId.matches(it.second) && !year.matches(it.second)
             } == true
             // The content script attests a unique VideoObject URL property within the visual's own card.
-            explicitProof = proof == "VIDEO_OBJECT_URL" && (materialPath || watchId || matchedId && concreteLeaf)
+            explicitProof = cardProof || proof == "VIDEO_OBJECT_URL" && (materialPath || watchId || matchedId && concreteLeaf)
         }
 
         val scheme = uri.scheme.lowercase(Locale.ROOT)
@@ -102,6 +115,31 @@ internal object VideoMarkerResolver {
             else -> "EXACT_ONLY_E2"
         }
         return Resolution(Candidate(key, explicitProof), reason)
+    }
+
+    private fun validCardProof(record: JSONObject, proof: String, uri: URI, documentRoute: URI?): Boolean {
+        // The isolated content script attests the branch. Native checks its scope and record.
+        if (!sameOrigin(uri, documentRoute) || uri.rawQuery != null || uri.rawFragment != null) return false
+        val host = uri.host.lowercase(Locale.ROOT).trimEnd('.')
+        if (host in setOf("youtube.com", "youtu.be", "youtube-nocookie.com") ||
+            host.endsWith(".youtube.com") || host.endsWith(".youtube-nocookie.com") || host.endsWith(".youtu.be")) return false
+        val id = (record.opt("videoId") as? String)?.takeIf(cardId::matches) ?: return false
+        val related = record.opt("relatedId")
+        val path = when (proof) {
+            "COVER_PATH_ID" -> coverPath.matchEntire(uri.rawPath)?.takeIf { related == null && it.groupValues[2] == id }
+            "FAV_CONTROL_ID" -> favPath.matchEntire(uri.rawPath)?.takeIf { related is String && related == id }
+            "POST_CARD_ID" -> postPath.matchEntire(uri.rawPath)?.takeIf { related is String && related == id }
+            else -> null
+        } ?: return false
+        val slug = path.groupValues[1].lowercase(Locale.ROOT)
+        return slug.any { it in 'a'..'z' } && !invalidSlugSeparator.containsMatchIn(slug) &&
+            slug !in unstableParts && slug !in videoRoutes && slug !in nonMaterialSlugs
+    }
+
+    fun sameOrigin(a: URI?, b: URI?): Boolean {
+        if (a == null || b == null) return false
+        fun port(uri: URI) = uri.port.takeIf { it != -1 } ?: if (uri.scheme.equals("https", true)) 443 else 80
+        return a.scheme.equals(b.scheme, true) && a.host.equals(b.host, true) && port(a) == port(b)
     }
 
     private fun isEphemeral(name: String): Boolean =

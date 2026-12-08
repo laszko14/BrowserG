@@ -148,11 +148,14 @@ private fun MainActivity.resolveLongPress(webView: ClintWebView, hit: LongPressH
     }
     if (link.isEmpty() && image.isEmpty()) return
     press.resolved = true
+    val structuralLink = info?.type == ContextMenuInfo.TYPE_NONE && !info.linkUrl.isNullOrEmpty()
     val markerAction = if (info != null && script != null && script.markerHitId.isNotEmpty() &&
-        (info.type == ContextMenuInfo.TYPE_IMAGE || info.type == ContextMenuInfo.TYPE_VIDEO) &&
+        (info.type == ContextMenuInfo.TYPE_IMAGE || info.type == ContextMenuInfo.TYPE_VIDEO || structuralLink) &&
         info.linkUrl.orEmpty() == script.link &&
         (link.isNotEmpty() || geckoImage.isNotEmpty() && geckoImage == script.image)
-    ) markersSafely { videoMarkers.offer(webView, press, script.markerHitId, link, geckoImage) } else null
+    ) markersSafely {
+        videoMarkers.offer(webView, press, script.markerHitId, link, geckoImage, requireCardProof = structuralLink)
+    } else null
     when {
         link.isNotEmpty() -> showTrackedLinkLongPressSheet(webView, press, link, image, alt, markerAction)
         image.isNotEmpty() -> showImageLongPressFor(webView, press, image, alt, markerAction)

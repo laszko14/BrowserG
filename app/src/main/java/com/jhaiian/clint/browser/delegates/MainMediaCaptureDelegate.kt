@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.browser.markers.markersSafely
 
 import android.Manifest
@@ -46,10 +47,11 @@ import com.jhaiian.clint.mediacapture.pickSoleSubtitle
 import com.jhaiian.clint.mediacapture.sortMediaCapture
 import com.jhaiian.clint.mediacapture.suggestMediaCaptureFilename
 import com.jhaiian.clint.settings.downloads.DownloadSettingsKeys
+import com.jhaiian.clint.tabs.BrowserTab
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.showClintSnackbar
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
@@ -59,10 +61,20 @@ import kotlinx.coroutines.withContext
 
 internal fun MainActivity.mountMediaCaptureDialog() {
     val tab = tabManager.activeTab ?: return
-    val tabId = tab.id
     val pageUrl = tab.webView.url.orEmpty()
     val isYouTube = isYouTubeUrl(pageUrl)
     if (isYouTube && openInYtdlnis(pageUrl)) return
+    showMediaCaptureDialog(tab, pageUrl, isYouTube)
+}
+
+internal fun MainActivity.mountMediaCaptureDialogForTab(tabId: String) {
+    val tab = tabManager.activeTab?.takeIf { it.id == tabId } ?: return
+    val pageUrl = tab.webView.url.orEmpty()
+    showMediaCaptureDialog(tab, pageUrl, isYouTubeUrl(pageUrl))
+}
+
+private fun MainActivity.showMediaCaptureDialog(tab: BrowserTab, pageUrl: String, isYouTube: Boolean) {
+    val tabId = tab.id
     val pageTitle = tab.title.takeIf { it.isNotBlank() } ?: pageUrl
     val theme = prefs.getString("app_theme", "system") ?: "system"
     val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
@@ -321,7 +333,7 @@ private fun MainActivity.showMediaCaptureBatchDialog(
         initialFilename = "",
         contentLengthBytes = totalBytes.takeIf { it > 0L } ?: -1L,
         fileSizeDisplayOverride = totalBytes.takeIf { it > 0L }
-            ?.let { getString(R.string.download_dialog_file_size_estimated, formatFileSize(it)) },
+            ?.let { getString(R.string.download_dialog_file_size_estimated, formatUiFileSize(this, it)) },
         fetchUrl = null,
         fetchUserAgent = userAgent,
         checkStorage = true,
@@ -363,14 +375,14 @@ private fun MainActivity.startMediaCaptureBatch(batch: MediaCaptureBatch) {
         ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
     ) {
         uiState.confirmDialogConfig = ConfirmDialogConfig(
-            title = getString(R.string.download_storage_permission_title),
-            message = getString(R.string.download_storage_permission_message),
-            positiveLabel = getString(R.string.action_allow),
+            title = ResourceText.StringText(R.string.download_storage_permission_title),
+            message = ResourceText.StringText(R.string.download_storage_permission_message),
+            positiveLabel = ResourceText.StringText(R.string.action_allow),
             onPositive = {
                 pendingStoragePermissionAction = { resolveMediaCaptureBatchNetwork(batch, hasFileJobs) }
                 storagePermissionActionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             },
-            negativeLabel = getString(R.string.action_cancel)
+            negativeLabel = ResourceText.StringText(R.string.action_cancel)
         )
         return
     }
@@ -381,15 +393,15 @@ private fun MainActivity.resolveMediaCaptureBatchNetwork(batch: MediaCaptureBatc
     val submission = batch.submission
     if (!submission.startPaused && submission.unmeteredOnly && hasFileJobs && isNetworkMetered()) {
         uiState.confirmDialogConfig = ConfirmDialogConfig(
-            title = getString(R.string.download_metered_warning_title),
-            message = getString(R.string.download_metered_warning_message),
-            positiveLabel = getString(R.string.action_yes),
+            title = ResourceText.StringText(R.string.download_metered_warning_title),
+            message = ResourceText.StringText(R.string.download_metered_warning_message),
+            positiveLabel = ResourceText.StringText(R.string.action_yes),
             onPositive = {
                 runMediaCaptureBatch(batch.copy(submission = submission.copy(unmeteredOnly = false), skipMeteredPrompt = true), 0)
             },
-            negativeLabel = getString(R.string.action_no),
+            negativeLabel = ResourceText.StringText(R.string.action_no),
             onNegative = { runMediaCaptureBatch(batch.copy(skipMeteredPrompt = true), 0) },
-            neutralLabel = getString(R.string.action_cancel)
+            neutralLabel = ResourceText.StringText(R.string.action_cancel)
         )
         return
     }
@@ -445,14 +457,14 @@ private fun MainActivity.announceMediaCaptureBatch(batch: MediaCaptureBatch) {
     val count = batch.entries.size
     if (submission.startPaused) {
         showClintSnackbar(
-            message = getString(R.string.media_capture_batch_added, count),
-            actionLabel = getString(R.string.download_started_view_action),
+            message = ResourceText.StringText(R.string.media_capture_batch_added, count),
+            actionLabel = ResourceText.StringText(R.string.download_started_view_action),
             onAction = { DownloadsActivity.open(this) }
         )
     } else {
         showClintSnackbar(
-            message = getString(R.string.media_capture_batch_started, count),
-            actionLabel = getString(R.string.download_started_view_action),
+            message = ResourceText.StringText(R.string.media_capture_batch_started, count),
+            actionLabel = ResourceText.StringText(R.string.download_started_view_action),
             onAction = { DownloadsActivity.open(this) }
         )
     }
@@ -560,7 +572,7 @@ private fun MainActivity.showMediaCaptureDownloadDialogReady(
     val filename = mediaCaptureTargetFilename(media, pairedAudio, allItems, pageTitle, containerExtension, convertTsToMp4)
     val knownLengthBytes = media.sizeBytes?.takeIf { it > 0L }
     val fileSizeDisplayOverride = if (isManifestBased && knownLengthBytes == null) {
-        estimatedBytes?.takeIf { it > 0L }?.let { getString(R.string.download_dialog_file_size_estimated, formatFileSize(it)) }
+        estimatedBytes?.takeIf { it > 0L }?.let { getString(R.string.download_dialog_file_size_estimated, formatUiFileSize(this, it)) }
     } else null
 
     mountDownloadRequestDialog(
@@ -639,8 +651,8 @@ private fun MainActivity.submitMediaCaptureDownload(
                     showDownloadAddedSnackbar(submission.filename)
                 } else {
                     showClintSnackbar(
-                        message = getString(R.string.toast_downloading, submission.filename),
-                        actionLabel = getString(R.string.download_started_view_action),
+                        message = ResourceText.StringText(R.string.toast_downloading, submission.filename),
+                        actionLabel = ResourceText.StringText(R.string.download_started_view_action),
                         onAction = { DownloadsActivity.open(this) }
                     )
                 }
@@ -689,7 +701,7 @@ private fun MainActivity.submitMediaCaptureDownload(
                     if (existing.isStream) ClintDownloadManager.updateStreamUrls(existing.id, media.url, pairedAudio?.url)
                     else ClintDownloadManager.updateDownloadUrl(existing.id, media.url, pageUrl = pageUrl)
                     dismiss()
-                    showClintSnackbar(message = getString(R.string.media_capture_duplicate_link_updated))
+                    showClintSnackbar(message = ResourceText.StringText(R.string.media_capture_duplicate_link_updated))
                 }
             } else null
         ))

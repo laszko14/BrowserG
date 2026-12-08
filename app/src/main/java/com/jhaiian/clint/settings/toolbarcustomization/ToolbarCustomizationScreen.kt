@@ -4,7 +4,6 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.DropdownMenu
@@ -39,8 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,10 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.home.HOMEPAGE_SHAPE_PILL
 import com.jhaiian.clint.browser.home.HOMEPAGE_SHAPE_ROUNDED
@@ -79,9 +74,6 @@ import com.jhaiian.clint.ui.AdaptiveWidthContainer
 import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import kotlin.math.roundToInt
-
-private val ReorderRowHeight = 56.dp
 
 class ToolbarCustomizationUiState(layout: ToolbarLayout) {
     val order = mutableStateListOf<ToolbarButton>()
@@ -208,12 +200,14 @@ fun ToolbarCustomizationScreen(
                     onDismiss = { dialog = null }
                 )
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            val scroll = rememberScrollState()
+            var viewport by remember { mutableStateOf<Rect?>(null) }
+            Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewport = it.boundsInWindow() }) {
                 AdaptiveWidthContainer(maxContentWidth) {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(scroll)
                             .padding(start = 12.dp, end = 12.dp, top = 4.dp)
                             .navigationBarsPadding()
                             .padding(bottom = 24.dp)
@@ -370,7 +364,9 @@ fun ToolbarCustomizationScreen(
                                 items = state.bottom,
                                 onChanged = onChanged,
                                 icon = { it.icon() },
-                                title = { stringResource(it.titleRes()) }
+                                title = { stringResource(it.titleRes()) },
+                                scrollState = scroll,
+                                viewportInWindow = { viewport }
                             ) { action ->
                                 val label = stringResource(action.titleRes())
                                 if (action.canLongPress) LongPressPicker(action, state, onChanged)
@@ -451,101 +447,6 @@ private fun ToggleRow(title: String, summary: String, checked: Boolean, onToggle
 }
 
 @Composable
-private fun <T : Any> ReorderableList(
-    items: MutableList<T>,
-    onChanged: () -> Unit,
-    icon: (T) -> ImageVector,
-    title: @Composable (T) -> String,
-    trailing: @Composable (T) -> Unit
-) {
-    val colors = LocalClintColors.current
-    val rowHeightPx = with(LocalDensity.current) { ReorderRowHeight.toPx() }
-    var dragging by remember { mutableStateOf<T?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    Column {
-        items.toList().forEach { item ->
-            key(item) {
-                val isDragging = dragging == item
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(ReorderRowHeight)
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer {
-                            translationY = if (isDragging) dragOffset else 0f
-                            val lift = if (isDragging) 1.03f else 1f
-                            scaleX = lift
-                            scaleY = lift
-                        }
-                        .padding(vertical = 3.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isDragging) colors.surface else colors.surfaceVariant)
-                        .padding(start = 4.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .pointerInput(item) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        dragging = item
-                                        dragOffset = 0f
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragOffset += amount.y
-                                        val current = items.indexOf(item)
-                                        val target = (current + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, items.lastIndex)
-                                        if (current != -1 && target != current) {
-                                            items.add(target, items.removeAt(current))
-                                            dragOffset -= (target - current) * rowHeightPx
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        dragging = null
-                                        dragOffset = 0f
-                                        onChanged()
-                                    },
-                                    onDragCancel = {
-                                        dragging = null
-                                        dragOffset = 0f
-                                        onChanged()
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.DragIndicator,
-                            contentDescription = stringResource(R.string.menu_customization_drag_handle_desc),
-                            tint = colors.secondaryText,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Box(
-                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(icon(item), contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                    }
-                    Text(
-                        title(item),
-                        color = colors.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
-                    )
-                    trailing(item)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun LongPressPicker(action: BottomBarAction, state: ToolbarCustomizationUiState, onChanged: () -> Unit) {
     val colors = LocalClintColors.current
     var open by remember { mutableStateOf(false) }
@@ -600,22 +501,30 @@ private fun AddActionButton(current: List<BottomBarAction>, onPick: (BottomBarAc
     val colors = LocalClintColors.current
     var open by remember { mutableStateOf(false) }
     val available = BottomBarAction.entries.filter { it !in current }
-    val enabled = current.size < ToolbarCustomizationStore.MAX_BOTTOM_ACTIONS && available.isNotEmpty()
+    if (available.isEmpty()) {
+        Text(
+            text = stringResource(R.string.toolbar_customization_all_actions_added),
+            color = colors.secondaryText,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)
+        )
+        return
+    }
     Box(Modifier.padding(top = 6.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .clickable(enabled = enabled, role = Role.Button) { open = true }
+                .clickable(role = Role.Button) { open = true }
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = if (enabled) colors.primary else colors.secondaryText, modifier = Modifier.size(20.dp))
+            Icon(Icons.Filled.Add, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
             Text(
                 stringResource(R.string.toolbar_customization_add_action),
-                color = if (enabled) colors.primary else colors.secondaryText,
+                color = colors.primary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )

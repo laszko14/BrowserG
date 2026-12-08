@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.webview
 
+import com.jhaiian.clint.util.LocaleHelper
 import com.jhaiian.clint.browser.markers.markersSafely
 
 import androidx.compose.runtime.getValue
@@ -544,11 +545,28 @@ class ClintWebView(
         }
     }
 
+    private var longShotDocument: String? = null
+    private var pendingLongShotLocaleUri: String? = null
+
+    internal fun refreshInternalUiLanguage() {
+        if (destroyed || !session.isOpen || awaitingRealLoad || recoveryPending || progress < 100) return
+        val current = rawUrl ?: return
+        val document = current.substringBefore('#')
+        if (document != longShotDocument || currentUrl != LongShot.URL) return
+        val strings = LocaleHelper.wrapContext(context)
+        val update = document + LongShot.languageFragment(strings)
+        if (current == update || pendingLongShotLocaleUri == update) return
+        pendingLongShotLocaleUri = update
+        session.load(GeckoSession.Loader().uri(update).flags(GeckoSession.LOAD_FLAGS_REPLACE_HISTORY))
+    }
+
     private fun showLongShot(replace: Boolean) {
         lastFailedUrl = null
         awaitingRealLoad = true
         ensureOpen()
-        val loader = GeckoSession.Loader().uri(LongShot.page(context))
+        val document = LongShot.page(LocaleHelper.wrapContext(context))
+        longShotDocument = document
+        val loader = GeckoSession.Loader().uri(document)
         if (replace) loader.flags(GeckoSession.LOAD_FLAGS_REPLACE_HISTORY)
         session.load(loader)
     }
@@ -967,6 +985,12 @@ class ClintWebView(
             perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean
         ) {
+            if (url != null && url == pendingLongShotLocaleUri) {
+                rawUrl = url
+                pendingLongShotLocaleUri = null
+                return
+            }
+            pendingLongShotLocaleUri = null
             if (url == "about:blank" && (awaitingRealLoad || recoveryPending || !session.isOpen)) return
             if (url != null && url != "about:blank") awaitingRealLoad = false
             val mapped = mapUrl(url) ?: return
@@ -994,6 +1018,7 @@ class ClintWebView(
                 markersSafely { markersObserver?.onLoadRequest(this@ClintWebView, request, deny, branch) }
                 return GeckoResult.fromValue(if (deny) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
             }
+            if (request.uri == pendingLongShotLocaleUri) return GeckoResult.fromValue(AllowOrDeny.ALLOW)
             if (LongShot.isLongShotAddress(request.uri)) return result(true, "LONGSHOT")
             if (com.jhaiian.clint.extensions.ClintExtensions.isXpiUrl(request.uri) &&
                 com.jhaiian.clint.extensions.ClintExtensions.installFromWeb(request.uri)
@@ -1040,7 +1065,7 @@ class ClintWebView(
             val lookup = error.code == WebRequestError.ERROR_UNKNOWN_HOST
             if (webViewClient?.onReceivedError(this@ClintWebView, parsed, lookup) == true) return null
             lastFailedUrl = target
-            return GeckoResult.fromValue(ClintErrorPage.build(context, target, error))
+            return GeckoResult.fromValue(ClintErrorPage.build(LocaleHelper.wrapContext(context), target, error))
         }
     }
 

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.markers.VideoMarkerResolver.sameOrigin
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.browser.webview.WebPress
@@ -14,7 +15,6 @@ import com.jhaiian.clint.profiles.WebProfiles
 import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.WebExtension
-import java.net.URI
 import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
@@ -497,18 +497,26 @@ internal class VideoMarkerController(private val activity: MainActivity) {
     }
 
     fun offer(
-        view: ClintWebView, press: WebPress, hitId: String, link: String, image: String, fixtureHit: Boolean = false
+        view: ClintWebView,
+        press: WebPress,
+        hitId: String,
+        link: String,
+        image: String,
+        fixtureHit: Boolean = false,
+        requireCardProof: Boolean = false
     ): VideoMarkerMenuAction? {
         val current = document ?: return null
         if (current.view !== view || !isMenuCurrent(current) || !view.isWebPressCurrent(press) || press.context.privateTab ||
             press.context.tabId != current.tabId || press.context.profileId != current.profile ||
             press.context.profileRevision != current.profileRevision || !token.matches(hitId) ||
-            fixtureHit != current.fixture || fixtureHit && (link.isNotEmpty() || !isFixtureImage(image))) return null
+            fixtureHit != current.fixture || fixtureHit && (link.isNotEmpty() || !isFixtureImage(image)) ||
+            requireCardProof && (fixtureHit || link.isEmpty())
+        ) return null
         val access = VideoMarkerStorage.access(current.profile, current.store) ?: return null
         val action = VideoMarkerMenuAction()
         val expires = SystemClock.elapsedRealtime() + 30_000
         askHit(current, hitId) { message ->
-            val first = decodeHit(current, message, link, image) ?: return@askHit
+            val first = decodeHit(current, message, link, image, requireCardProof) ?: return@askHit
             VideoMarkerStorage.read(access, { first.key in current.store.marked(current.profile, setOf(first.key)) }) { result, _ ->
                 if (!isMenuCurrent(current) || SystemClock.elapsedRealtime() >= expires) return@read
                 val marked = result.getOrNull() ?: return@read
@@ -523,7 +531,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                         return@perform
                     }
                     askHit(current, hitId) { fresh ->
-                        val checked = decodeHit(current, fresh, link, image)
+                        val checked = decodeHit(current, fresh, link, image, requireCardProof)
                         if (!isMenuCurrent(current) || checked == null || checked.key != first.key ||
                             checked.record.toString() != first.record.toString() || desired && !checked.canMark
                         ) {
@@ -566,14 +574,18 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         }
     }
 
-    private fun decodeHit(current: Document, message: JSONObject?, link: String, image: String): Hit? {
+    private fun decodeHit(
+        current: Document, message: JSONObject?, link: String, image: String, requireCardProof: Boolean
+    ): Hit? {
         val record = message?.optJSONObject("record") ?: return null
         val hasAnchor = message.opt("hasAnchor") as? Boolean ?: return null
         if (message.opt("fixture") != current.fixture) return null
         if (link.isNotEmpty()) {
             if (!hasAnchor || link != record.optString("target")) return null
         } else if (hasAnchor || image.isEmpty() || image != message.optString("image")) return null
-        val candidate = resolve(current, record).candidate ?: return null
+        if (requireCardProof && (!hasAnchor || record.opt("proof") !in
+                setOf("COVER_PATH_ID", "FAV_CONTROL_ID", "POST_CARD_ID"))) return null
+        val candidate = resolve(current, record, hasAnchor).candidate ?: return null
         return Hit(candidate.key, candidate.canMark, record)
     }
 
@@ -603,10 +615,12 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         pending.complete(null)
     }
 
-    private fun resolve(current: Document, record: JSONObject): VideoMarkerResolver.Resolution {
-        val fixtureTarget = record.opt("target") == FIXTURE_TARGET
-        return if (current.fixture != fixtureTarget) VideoMarkerResolver.Resolution(null, "FIXTURE_SCOPE")
-        else VideoMarkerResolver.resolve(record)
+    private fun resolve(current: Document, record: JSONObject, allowCardProof: Boolean = true): VideoMarkerResolver.Resolution {
+        if (current.fixture != (record.opt("target") == FIXTURE_TARGET)) {
+            return VideoMarkerResolver.Resolution(null, "FIXTURE_SCOPE")
+        }
+        val route = if (allowCardProof && !current.fixture) VideoMarkerResolver.target(current.route) else null
+        return VideoMarkerResolver.resolve(record, route)
     }
 
     private fun ack(current: Document, requestId: String, accepted: Boolean, reason: String? = null) {
@@ -683,12 +697,6 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         val right = VideoMarkerResolver.target(b) ?: return false
         return sameOrigin(left, right) && left.rawPath.ifEmpty { "/" } == right.rawPath.ifEmpty { "/" } &&
             left.rawQuery == right.rawQuery && left.rawFragment == right.rawFragment
-    }
-
-    private fun sameOrigin(a: URI?, b: URI?): Boolean {
-        if (a == null || b == null) return false
-        fun port(uri: URI) = uri.port.takeIf { it != -1 } ?: if (uri.scheme.equals("https", true)) 443 else 80
-        return a.scheme.equals(b.scheme, true) && a.host.equals(b.host, true) && port(a) == port(b)
     }
 
     private fun exactInt(value: Any?, range: IntRange): Int? {

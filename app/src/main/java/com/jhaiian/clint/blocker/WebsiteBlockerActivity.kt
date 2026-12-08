@@ -90,7 +90,7 @@ class WebsiteBlockerActivity : ClintActivity() {
                                 lastModified = result.lastModified
                             )
                         }
-                        is WebsiteBlockerDownloader.Result.Failure -> uiState.bannerText = result.message
+                        is WebsiteBlockerDownloader.Result.Failure -> uiState.bannerText = result.displayMessage(this@WebsiteBlockerActivity)
                         WebsiteBlockerDownloader.Result.NotModified -> {}
                     }
                 }

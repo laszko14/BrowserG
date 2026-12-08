@@ -82,7 +82,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection"
             android:windowSoftInputMode="stateHidden|adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -126,7 +126,7 @@
         <activity
             android:name=".customtab.CustomTabActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection"
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
@@ -141,7 +141,7 @@
             android:name=".mediacapture.VideoPreviewActivity"
             android:exported="false"
             android:supportsPictureInPicture="true"
-            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation|locale|layoutDirection"
             android:parentActivityName=".browser.MainActivity" />
 
         <activity
@@ -273,6 +273,12 @@
 
         <activity
             android:name=".settings.toolbarcustomization.ToolbarCustomizationActivity"
+            android:exported="false"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:parentActivityName=".settings.SettingsActivity" />
+
+        <activity
+            android:name=".settings.toolbarcustomization.LinkContextCustomizationActivity"
             android:exported="false"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
             android:parentActivityName=".settings.SettingsActivity" />

@@ -65,7 +65,7 @@ import com.jhaiian.clint.ui.ClintDialogStatusBarEffect
 import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -250,8 +250,8 @@ internal fun MegaDownloadDialog(
                                     Text(
                                         stringResource(
                                             R.string.mega_folder_selected_size,
-                                            formatFileSize(selectedFiles.sumOf { it.size }),
-                                            formatFileSize(allFiles.sumOf { it.size })
+                                            formatUiFileSize(selectedFiles.sumOf { it.size }),
+                                            formatUiFileSize(allFiles.sumOf { it.size })
                                         ),
                                         color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)
                                     )
@@ -380,8 +380,8 @@ internal fun MegaDownloadDialog(
                                             )
                                             Text(
                                                 if (row.node.isFolder) {
-                                                    pluralStringResource(R.plurals.mega_folder_file_count, row.files.size, row.files.size, formatFileSize(row.files.sumOf { it.size }))
-                                                } else formatFileSize(row.node.size),
+                                                    pluralStringResource(R.plurals.mega_folder_file_count, row.files.size, row.files.size, formatUiFileSize(row.files.sumOf { it.size }))
+                                                } else formatUiFileSize(row.node.size),
                                                 color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
                                             )
                                         }

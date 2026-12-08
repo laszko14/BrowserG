@@ -6,24 +6,38 @@ import android.animation.ValueAnimator
 import android.Manifest
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.preference.PreferenceManager
+import com.jhaiian.clint.R
 import com.jhaiian.clint.app.ClintApplication
 import com.jhaiian.clint.ui.ThemeRevealHolder
 import com.jhaiian.clint.ui.ThemeRevealOverlay
 import com.jhaiian.clint.ui.theme.ThemeMode
 import com.jhaiian.clint.customtheme.CUSTOM_THEME_REVISION_PREF
+import com.jhaiian.clint.customtheme.ThemeChrome
 import com.jhaiian.clint.customtheme.resolveThemeChrome
 import com.jhaiian.clint.util.LocaleHelper
 import kotlin.math.hypot
@@ -35,6 +49,40 @@ abstract class ClintActivity : AppCompatActivity() {
     private var appliedAccent: String? = null
     private var appliedIntensity: String? = null
     private var appliedLanguage: String? = null
+    private var liveResources by mutableStateOf<Resources?>(null)
+
+    override fun getResources(): Resources = liveResources ?: super.getResources()
+
+    protected fun setLocalizedContent(content: @Composable () -> Unit) {
+        refreshLocalizedResources()
+        setContent {
+            val resources = requireNotNull(liveResources)
+            val config = resources.configuration
+            CompositionLocalProvider(
+                LocalResources provides resources,
+                LocalConfiguration provides config,
+                LocalLayoutDirection provides if (config.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL) {
+                    LayoutDirection.Rtl
+                } else {
+                    LayoutDirection.Ltr
+                },
+                content = content
+            )
+        }
+    }
+
+    private fun refreshLocalizedResources() {
+        val previousLocale = liveResources?.configuration?.locales?.get(0)
+        val updated = LocaleHelper.wrapContext(baseContext).resources
+        liveResources = updated
+        window.decorView.layoutDirection = updated.configuration.layoutDirection
+        if (previousLocale != null && previousLocale != updated.configuration.locales[0]) {
+            onUiLocaleChanged()
+        }
+    }
+
+    protected open fun onUiLocaleChanged() {}
+
     private var appliedCustomRevision = 0L
     private var appliedSystemDark = false
 
@@ -71,6 +119,7 @@ abstract class ClintActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (liveResources != null) refreshLocalizedResources()
         syncSystemTheme()
     }
 
@@ -97,6 +146,10 @@ abstract class ClintActivity : AppCompatActivity() {
         val currentIntensity = prefs.getString("surface_intensity", "soft_tint") ?: "soft_tint"
         val currentLanguage = prefs.getString(LocaleHelper.PREF_APP_LANGUAGE, LocaleHelper.LANGUAGE_SYSTEM) ?: LocaleHelper.LANGUAGE_SYSTEM
         val currentRevision = prefs.getLong(CUSTOM_THEME_REVISION_PREF, 0L)
+        if (currentLanguage != appliedLanguage && liveResources != null) {
+            refreshLocalizedResources()
+            appliedLanguage = currentLanguage
+        }
         if (currentTheme != appliedTheme || currentAccent != appliedAccent || currentIntensity != appliedIntensity || currentRevision != appliedCustomRevision || currentLanguage != appliedLanguage) {
             window.setWindowAnimations(0)
             recreate()
@@ -123,11 +176,17 @@ abstract class ClintActivity : AppCompatActivity() {
         val chrome = resolveThemeChrome(this, theme, accent, intensity)
         window.setBackgroundDrawable(ColorDrawable(chrome.background))
         window.statusBarColor = chrome.statusBar
-        window.navigationBarColor = chrome.navigationBar
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.isAppearanceLightStatusBars = chrome.lightStatusBar
-        controller.isAppearanceLightNavigationBars = chrome.lightNavigationBar
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = chrome.lightStatusBar
+        applyNavigationBarChrome(chrome)
     }
+
+    @Suppress("DEPRECATION")
+    protected open fun applyNavigationBarChrome(chrome: ThemeChrome) {
+        window.navigationBarColor = chrome.navigationBar
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = chrome.lightNavigationBar
+    }
+
+    protected open val managesSystemBarVisibility: Boolean get() = false
 
     fun captureAndRecreate(newTheme: String) {
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
@@ -171,13 +230,19 @@ abstract class ClintActivity : AppCompatActivity() {
     }
 
     fun captureAndApplyLanguage(newLanguage: String) {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-        val current = prefs.getString(LocaleHelper.PREF_APP_LANGUAGE, LocaleHelper.LANGUAGE_SYSTEM) ?: LocaleHelper.LANGUAGE_SYSTEM
-        if (current == newLanguage) return
-        captureScreenBitmap()
-        prefs.edit().putString(LocaleHelper.PREF_APP_LANGUAGE, newLanguage).commit()
-        window.setWindowAnimations(0)
-        recreate()
+        if (LocaleHelper.selectedLanguage(this) == newLanguage) return
+        if (!LocaleHelper.saveUiLanguage(this, newLanguage)) {
+            Toast.makeText(this, R.string.language_save_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (liveResources != null) {
+            refreshLocalizedResources()
+            appliedLanguage = newLanguage
+        } else {
+            captureScreenBitmap()
+            window.setWindowAnimations(0)
+            recreate()
+        }
     }
 
     private fun captureScreenBitmap() {
@@ -262,6 +327,7 @@ abstract class ClintActivity : AppCompatActivity() {
     }
 
     private fun applyStatusBarVisibility() {
+        if (managesSystemBarVisibility) return
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
         val hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)

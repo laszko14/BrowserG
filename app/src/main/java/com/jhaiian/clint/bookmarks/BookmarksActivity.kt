@@ -187,7 +187,7 @@ class BookmarksActivity : ClintActivity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     contentResolver.openInputStream(uri)?.use { input ->
-                        BookmarksHtmlFormat.import(applicationContext, input.bufferedReader().readText(), rootFolderId)
+                        BookmarksHtmlFormat.import(this@BookmarksActivity, input.bufferedReader().readText(), rootFolderId)
                     } ?: throw IllegalStateException("Unable to open input stream")
                 }
             }
@@ -222,6 +222,7 @@ class BookmarksActivity : ClintActivity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val html = BookmarksHtmlFormat.export(
+                        this@BookmarksActivity,
                         BookmarkManager.getAllFoldersFlat(applicationContext),
                         BookmarkManager.getAll(applicationContext)
                     )

@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import android.graphics.Bitmap
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
@@ -29,7 +30,7 @@ internal fun MainActivity.saveFavorite(url: String, title: String, icon: Bitmap?
     ClintGecko.io.execute {
         val tiles = HomeTileStore.load(appContext, tileProfile)
         HomeTileStore.saveAsync(appContext, tiles + site, icon?.let { site.id to it }, tileProfile) {
-            if (!isFinishing && !isDestroyed) showClintSnackbar(message = getString(R.string.home_favorite_added))
+            if (!isFinishing && !isDestroyed) showClintSnackbar(message = ResourceText.StringText(R.string.home_favorite_added))
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.jhaiian.clint.ui.status
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,10 +44,11 @@ data class UpdateResultUi(
     val onCompile: (() -> Unit)? = null
 )
 
-fun formatElapsedSeconds(totalSeconds: Long): String {
-    val m = totalSeconds / 60L
-    val s = totalSeconds % 60L
-    return if (m > 0) "${m}m ${s}s" else "${s}s"
+fun formatElapsedSeconds(context: Context, totalSeconds: Long): String {
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return if (minutes > 0) context.getString(R.string.download_eta_minutes, minutes, seconds)
+        else context.getString(R.string.download_eta_seconds, seconds)
 }
 
 fun formatCompactCount(count: Long): String = when {

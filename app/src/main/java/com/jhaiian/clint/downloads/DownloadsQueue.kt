@@ -73,7 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.AdaptiveWidthContainer
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import com.jhaiian.clint.util.formatRelativeTimestamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -108,12 +108,12 @@ internal fun downloadStatusInfo(
     val pauseLabel = stringResource(R.string.downloads_action_pause)
     val resumeLabel = stringResource(R.string.downloads_action_resume)
     val retryLabel = stringResource(R.string.downloads_action_retry)
-    val sizeText = if (item.totalBytes > 0) formatFileSize(item.totalBytes) else null
+    val sizeText = if (item.totalBytes > 0) formatUiFileSize(item.totalBytes) else null
     val bytesText = if (item.totalBytes > 0) {
-        context.getString(R.string.downloads_bytes_of, formatFileSize(item.bytesDownloaded), formatFileSize(item.totalBytes))
-    } else formatFileSize(item.bytesDownloaded)
+        context.getString(R.string.downloads_bytes_of, formatUiFileSize(item.bytesDownloaded), formatUiFileSize(item.totalBytes))
+    } else formatUiFileSize(item.bytesDownloaded)
     val elapsedMs = item.activeElapsedMs + if (item.activeStartedAt > 0L) System.currentTimeMillis() - item.activeStartedAt else 0L
-    val elapsedChip = if (elapsedMs >= 1000L) ChipSpec(formatElapsed(elapsedMs / 1000L), Icons.Filled.Timer) else null
+    val elapsedChip = if (elapsedMs >= 1000L) ChipSpec(formatUiElapsed(elapsedMs / 1000L), Icons.Filled.Timer) else null
     val resumableChip = if (item.resumable) ChipSpec(context.getString(R.string.downloads_chip_resumable), Icons.Filled.Autorenew)
     else ChipSpec(context.getString(R.string.downloads_chip_not_resumable), Icons.Filled.Block)
     val pause = { onPause(item.id) }
@@ -172,7 +172,7 @@ internal fun downloadStatusInfo(
             else context.getString(R.string.download_status_retrying),
             progress = DownloadRowProgress.Indeterminate,
             chips = listOfNotNull(if (item.bytesDownloaded > 0) ChipSpec(bytesText, Icons.Filled.Download) else null, elapsedChip),
-            detail = item.errorMessage?.takeIf { it.isNotBlank() },
+            detail = item.localizedFailure(context),
             hint = if (item.retryAttempt >= 5 || item.lastErrorWasServerError) context.getString(R.string.download_retry_hint) else null,
             muted = true,
             actionIcon = Icons.Filled.Pause, actionLabel = pauseLabel, action = pause
@@ -184,7 +184,7 @@ internal fun downloadStatusInfo(
             val remaining = item.totalBytes - item.bytesDownloaded
             val etaSpeed = item.averageSpeedBytesPerSec().takeIf { it > 0L } ?: speed
             val chips = listOfNotNull(
-                if (appearance.showSpeed && speed > 0L) ChipSpec(context.getString(R.string.download_speed_only, formatFileSize(speed)), Icons.Filled.Bolt, emphasized = true) else null,
+                if (appearance.showSpeed && speed > 0L) ChipSpec(context.getString(R.string.download_speed_only, formatUiFileSize(speed)), Icons.Filled.Bolt, emphasized = true) else null,
                 if (appearance.showEta && speed > 0L && item.totalBytes > 0L && remaining > 0L && etaSpeed > 0L)
                     ChipSpec(context.getString(R.string.downloads_eta_left, formatEta(context, remaining / etaSpeed)), Icons.Filled.Schedule, emphasized = true) else null,
                 streamStageLabel(context, item)?.let { ChipSpec(it, Icons.Filled.Layers) },
@@ -249,17 +249,17 @@ internal fun downloadStatusInfo(
             )
         }
         DownloadStatus.COMPLETE -> {
-            val sizeStr = formatFileSize(item.bytesDownloaded)
+            val sizeStr = formatUiFileSize(item.bytesDownloaded)
             info(
-                headline = if (item.startedAt > 0L) context.getString(R.string.download_info_with_time, sizeStr, formatRelativeTimestamp(item.startedAt)) else sizeStr,
+                headline = if (item.startedAt > 0L) context.getString(R.string.download_info_with_time, sizeStr, formatRelativeTimestamp(context, item.startedAt)) else sizeStr,
                 progress = DownloadRowProgress.Determinate(1f)
             )
         }
         DownloadStatus.FAILED -> {
             val failed = context.getString(R.string.download_status_failed_label)
             info(
-                headline = if (item.startedAt > 0L) context.getString(R.string.download_info_with_time, failed, formatRelativeTimestamp(item.startedAt)) else failed,
-                detail = item.errorMessage ?: context.getString(R.string.download_error_unknown),
+                headline = if (item.startedAt > 0L) context.getString(R.string.download_info_with_time, failed, formatRelativeTimestamp(context, item.startedAt)) else failed,
+                detail = item.localizedFailure(context),
                 hint = if (item.lastErrorWasServerError) context.getString(R.string.download_retry_hint) else null,
                 chips = listOfNotNull(if (item.bytesDownloaded > 0) ChipSpec(bytesText, Icons.Filled.Download) else null),
                 isError = true,
@@ -430,7 +430,7 @@ private fun PulseCard(
             runCatching { StatFs(Environment.getExternalStorageDirectory().path).availableBytes }.getOrDefault(-1L)
         }
     }
-    val speedText = formatFileSize(speed)
+    val speedText = formatUiFileSize(speed)
     val speedNumber = speedText.substringBeforeLast(' ', speedText)
     val speedUnit = context.getString(R.string.download_speed_only, speedText.substringAfterLast(' ', "")).trim()
 
@@ -453,7 +453,7 @@ private fun PulseCard(
             )
             if (freeBytes >= 0L) {
                 Text(
-                    stringResource(R.string.downloads_pulse_free_space, formatFileSize(freeBytes)),
+                    stringResource(R.string.downloads_pulse_free_space, formatUiFileSize(freeBytes)),
                     color = colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(colors.primary.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 4.dp)
                 )
@@ -466,7 +466,7 @@ private fun PulseCard(
             Spacer(Modifier.weight(1f))
             if (peak > 0L) {
                 Text(
-                    stringResource(R.string.downloads_pulse_peak, formatFileSize(peak)),
+                    stringResource(R.string.downloads_pulse_peak, formatUiFileSize(peak)),
                     color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
@@ -481,7 +481,7 @@ private fun PulseCard(
                 modifier = Modifier.weight(1f)
             )
             PulseStat(
-                value = if (remaining > 0L) formatFileSize(remaining) else "—",
+                value = if (remaining > 0L) formatUiFileSize(remaining) else "—",
                 label = stringResource(R.string.downloads_pulse_left),
                 modifier = Modifier.weight(1f)
             )
@@ -625,7 +625,7 @@ internal fun DownloadCard(
                                 selected = isSelected
                             )
                         } else if (info.percent != null) {
-                            Text("${info.percent}%", color = accent, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(stringResource(R.string.notification_progress_percent, info.percent), color = accent, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 } else if (appearance.showThumbnail) {
@@ -643,7 +643,7 @@ internal fun DownloadCard(
                     Text(item.filename, color = colors.onSurface, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 3)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
                         if (info.percent != null) {
-                            Text("${info.percent}%", color = accent, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(stringResource(R.string.notification_progress_percent, info.percent), color = accent, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(info.headline, color = if (info.isError) colors.colorError else colors.secondaryText, fontSize = 13.sp, lineHeight = 17.sp)
@@ -746,7 +746,7 @@ private fun ExpandedDetails(
                 Row {
                     Text(stringResource(R.string.downloads_speed_graph_title), color = colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(
-                        stringResource(R.string.downloads_speed_avg_peak, formatFileSize(average), formatFileSize(history.max())),
+                        stringResource(R.string.downloads_speed_avg_peak, formatUiFileSize(average), formatUiFileSize(history.max())),
                         color = colors.secondaryText, fontSize = 12.sp
                     )
                 }
@@ -785,7 +785,7 @@ private fun ExpandedDetails(
         if (item.status in DownloadStatus.NOT_FINISHED) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SettingChip(
-                    text = if (item.speedLimitBytesPerSec > 0L) context.getString(R.string.download_speed_only, formatFileSize(item.speedLimitBytesPerSec))
+                    text = if (item.speedLimitBytesPerSec > 0L) context.getString(R.string.download_speed_only, formatUiFileSize(item.speedLimitBytesPerSec))
                     else stringResource(R.string.downloads_setting_no_limit),
                     icon = Icons.Filled.Speed, active = item.speedLimitBytesPerSec > 0L, onClick = onChangeSettings
                 )
@@ -888,9 +888,9 @@ private fun UpNextRow(
     val started = item.bytesDownloaded > 0L
     val pct = item.progressPercent
     val sizeMeta = when {
-        started && item.totalBytes > 0 -> stringResource(R.string.downloads_bytes_of, formatFileSize(item.bytesDownloaded), formatFileSize(item.totalBytes))
-        started -> formatFileSize(item.bytesDownloaded)
-        item.totalBytes > 0 -> formatFileSize(item.totalBytes)
+        started && item.totalBytes > 0 -> stringResource(R.string.downloads_bytes_of, formatUiFileSize(item.bytesDownloaded), formatUiFileSize(item.totalBytes))
+        started -> formatUiFileSize(item.bytesDownloaded)
+        item.totalBytes > 0 -> formatUiFileSize(item.totalBytes)
         else -> stringResource(R.string.downloads_size_unknown)
     }
     val meta = listOfNotNull(

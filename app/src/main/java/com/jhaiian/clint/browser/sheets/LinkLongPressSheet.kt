@@ -1,15 +1,5 @@
 package com.jhaiian.clint.browser.sheets
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Tab
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Workspaces
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Bookmark
 
 import android.graphics.Bitmap
@@ -52,9 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
+import com.jhaiian.clint.browser.BrowserSheetNavigationProtection
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.browserLinkSheetInsets
 import com.jhaiian.clint.browser.markers.VideoMarkerMenuAction
-import com.jhaiian.clint.ui.ClintSheetWindowInsets
 import com.jhaiian.clint.ui.FaviconCache
 import com.jhaiian.clint.ui.rememberSheetFlingConnection
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -103,6 +94,15 @@ internal fun LinkLongPressSheet(request: LinkLongPressRequest, activity: MainAct
     val hasLinkText = request.linkText.isNotEmpty() && request.linkText != request.url
     val incognito = remember { activity.isIncognitoActive() }
     val groupsEnabled = remember { activity.isTabGroupsEnabled() }
+    val layout = remember(request) { LinkContextStore.read(activity.prefs) }
+    val actions = layout.actions(
+        isPreview = false,
+        incognito = incognito,
+        hasLinkText = hasLinkText,
+        groupsEnabled = groupsEnabled,
+        hasImage = request.imageUrl.isNotEmpty(),
+        hasMarker = request.markerAction?.desired != null
+    )
     val listState = rememberLazyListState()
     val configuration = LocalConfiguration.current
 
@@ -116,88 +116,77 @@ internal fun LinkLongPressSheet(request: LinkLongPressRequest, activity: MainAct
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        contentWindowInsets = { ClintSheetWindowInsets },
+        contentWindowInsets = { browserLinkSheetInsets(includeTop = false) },
         containerColor = colors.popupBackground,
         dragHandle = { BottomSheetDefaults.DragHandle(color = colors.divider) }
     ) {
         com.jhaiian.clint.ui.ClintDialogStatusBarEffect(hideStatusBar, hideSystemNavigation)
+        BrowserSheetNavigationProtection(activity.browserNavigationColor)
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxSheetHeight).nestedScroll(flingBoundaryConnection), state = listState) {
-        item {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.fillMaxWidth().widthIn(max = LongPressContentMaxWidth).padding(bottom = 8.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LinkFaviconChip(favicon, colors)
-                Column(Modifier.padding(start = 14.dp)) {
-                    if (hasLinkText) {
-                        Text(request.linkText, color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            item {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Column(Modifier.fillMaxWidth().widthIn(max = LongPressContentMaxWidth).padding(bottom = 8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LinkFaviconChip(favicon, colors)
+                            Column(Modifier.padding(start = 14.dp)) {
+                                if (hasLinkText) {
+                                    Text(request.linkText, color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                Text(request.url, color = colors.secondaryText, fontSize = 12.5.sp, maxLines = 2)
+                            }
+                        }
+
+                        LongPressSheetDivider()
+                        if (actions.isEmpty()) {
+                            EmptyLinkContextActions()
+                        }
+                        val imageStart = actions.indexOfFirst { it.isImageAction }
+                        val separateImages = imageStart > 0 && actions.drop(imageStart).all { it.isImageAction }
+                        actions.forEachIndexed { index, action ->
+                            if (separateImages && index == imageStart) LongPressSheetDivider()
+                            if (action == LinkContextAction.VIDEO_MARKER) {
+                                VideoMarkerActionRow(request.markerAction, onDismiss)
+                            } else {
+                                LongPressActionRow(action.icon(), stringResource(action.titleRes())) {
+                                    dismissAnd {
+                                        when (action) {
+                                            LinkContextAction.OPEN_NEW_TAB -> activity.onLinkOpenInNewTab(request.url)
+                                            LinkContextAction.OPEN_BACKGROUND_TAB -> activity.onLinkOpenNewTabBackground(request.url)
+                                            LinkContextAction.OPEN_NEW_TAB_IN_GROUP -> activity.onLinkOpenInNewTabInGroup(request.url)
+                                            LinkContextAction.OPEN_NORMAL_TAB -> activity.onLinkOpenInNormalTab(request.url)
+                                            LinkContextAction.OPEN_INCOGNITO -> activity.onLinkOpenIncognito(request.url)
+                                            LinkContextAction.PREVIEW_PAGE -> activity.onLinkPreviewPage(request.url)
+                                            LinkContextAction.COPY_LINK_ADDRESS -> activity.onLinkCopyAddress(request.url)
+                                            LinkContextAction.COPY_LINK_TEXT -> activity.onLinkCopyText(request.url, request.linkText)
+                                            LinkContextAction.SHARE_LINK -> activity.onLinkShare(request.url)
+                                            LinkContextAction.DOWNLOAD_IMAGE -> activity.onImageDownload(request.imageUrl, request.imageAlt)
+                                            LinkContextAction.PREVIEW_IMAGE -> activity.onImagePreview(request.imageUrl)
+                                            LinkContextAction.OPEN_IMAGE_NEW_TAB -> activity.onImageOpenInNewTab(request.imageUrl)
+                                            LinkContextAction.COPY_IMAGE -> activity.onImageCopy(request.imageUrl)
+                                            LinkContextAction.SHARE_IMAGE -> activity.onImageShare(request.imageUrl)
+                                            LinkContextAction.VIDEO_MARKER, LinkContextAction.OPEN_CURRENT_PREVIEW_TAB -> Unit
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Text(request.url, color = colors.secondaryText, fontSize = 12.5.sp, maxLines = 2)
                 }
             }
-
-            LongPressSheetDivider()
-            VideoMarkerActionRow(request.markerAction, onDismiss)
-
-            LongPressActionRow(androidx.compose.material.icons.Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.link_open_in_new_tab)) {
-                dismissAnd { activity.onLinkOpenInNewTab(request.url) }
-            }
-            LongPressActionRow(androidx.compose.material.icons.Icons.Filled.Tab, stringResource(R.string.link_open_new_tab_background)) {
-                dismissAnd { activity.onLinkOpenNewTabBackground(request.url) }
-            }
-            if (groupsEnabled) {
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.Workspaces, stringResource(R.string.link_open_in_new_tab_in_group)) {
-                    dismissAnd { activity.onLinkOpenInNewTabInGroup(request.url) }
-                }
-            }
-            if (incognito) {
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.Visibility, stringResource(R.string.link_open_in_normal_tab)) {
-                    dismissAnd { activity.onLinkOpenInNormalTab(request.url) }
-                }
-            } else {
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.VisibilityOff, stringResource(R.string.link_open_incognito)) {
-                    dismissAnd { activity.onLinkOpenIncognito(request.url) }
-                }
-            }
-            LongPressActionRow(androidx.compose.material.icons.Icons.Filled.ZoomIn, stringResource(R.string.link_preview_page)) {
-                dismissAnd { activity.onLinkPreviewPage(request.url) }
-            }
-            LongPressActionRow(androidx.compose.material.icons.Icons.Filled.ContentCopy, stringResource(R.string.link_copy_address)) {
-                dismissAnd { activity.onLinkCopyAddress(request.url) }
-            }
-            if (hasLinkText) {
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.ContentCopy, stringResource(R.string.link_copy_text)) {
-                    dismissAnd { activity.onLinkCopyText(request.url, request.linkText) }
-                }
-            }
-            LongPressActionRow(androidx.compose.material.icons.Icons.Filled.Share, stringResource(R.string.link_share)) {
-                dismissAnd { activity.onLinkShare(request.url) }
-            }
-            if (request.imageUrl.isNotEmpty()) {
-                LongPressSheetDivider()
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.Download, stringResource(R.string.image_download)) {
-                    dismissAnd { activity.onImageDownload(request.imageUrl, request.imageAlt) }
-                }
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.Image, stringResource(R.string.image_preview)) {
-                    dismissAnd { activity.onImagePreview(request.imageUrl) }
-                }
-                LongPressActionRow(androidx.compose.material.icons.Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.image_open_in_new_tab)) {
-                    dismissAnd { activity.onImageOpenInNewTab(request.imageUrl) }
-                }
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.ContentCopy, stringResource(R.string.image_copy)) {
-                    dismissAnd { activity.onImageCopy(request.imageUrl) }
-                }
-                LongPressActionRow(androidx.compose.material.icons.Icons.Filled.Share, stringResource(R.string.image_share)) {
-                    dismissAnd { activity.onImageShare(request.imageUrl) }
-                }
-            }
-        }
-        }
-        }
         }
     }
+}
+
+@Composable
+internal fun EmptyLinkContextActions() {
+    Text(
+        stringResource(R.string.link_context_empty),
+        color = LocalClintColors.current.secondaryText,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+    )
 }
 
 @Composable

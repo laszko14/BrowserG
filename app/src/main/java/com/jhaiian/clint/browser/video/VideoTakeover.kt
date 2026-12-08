@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.video
 
+import org.json.JSONArray
 import android.content.Context
 import android.webkit.JavascriptInterface
 import androidx.compose.runtime.getValue
@@ -159,6 +160,7 @@ internal class VideoUiState {
     var inPip by mutableStateOf(false)
     var qualities by mutableStateOf<List<VideoTrackOption>>(emptyList())
     var audioTracks by mutableStateOf<List<VideoTrackOption>>(emptyList())
+    var subtitleMetadata: JSONArray? = null
     var subtitles by mutableStateOf<List<VideoTrackOption>>(emptyList())
     var pipPending = false
     var pipRequestedAt = 0L
@@ -176,6 +178,7 @@ internal class VideoUiState {
         videoHeight = 0
         qualities = emptyList()
         audioTracks = emptyList()
+        subtitleMetadata = null
         subtitles = emptyList()
         pipPending = false
         resumeAfterPip = false

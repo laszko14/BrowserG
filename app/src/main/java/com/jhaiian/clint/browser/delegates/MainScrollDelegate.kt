@@ -1,6 +1,9 @@
 package com.jhaiian.clint.browser.delegates
 import com.jhaiian.clint.browser.webview.*
+import com.jhaiian.clint.browser.AddressBarPosition
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.browserBottomObstruction
+import com.jhaiian.clint.browser.browserToolbarClipping
 
 import android.os.SystemClock
 import com.jhaiian.clint.browser.webview.ClintWebView
@@ -52,7 +55,11 @@ internal fun MainActivity.updateMainContentInsets() {
     val topCollapsed = uiState.topBarFraction > 0f || uiState.topBarAnimating
     val bottomCollapsed = uiState.bottomBarFraction > 0f || uiState.bottomBarAnimating
     uiState.contentPaddingTopPx = uiState.statusBarInsetPx + if (topCollapsed) 0 else contentBarHeight
-    uiState.contentPaddingBottomPx = maxOf(if (bottomCollapsed) 0 else uiState.bottomBarFullHeightPx, uiState.systemNavInsetPx)
+    uiState.contentPaddingBottomPx = browserBottomObstruction(
+        if (bottomCollapsed) 0 else uiState.bottomBarFullHeightPx,
+        uiState.imeInsetPx,
+        uiState.addressBarPosition == AddressBarPosition.BOTTOM
+    )
     applyWebContentLayout()
     val mode = prefs.getString("scroll_hide_mode", "off") ?: "off"
     val position = prefs.getString("address_bar_position", "top") ?: "top"
@@ -89,21 +96,24 @@ internal fun MainActivity.applyWebContentLayout() {
     val contentBarHeight = (uiState.topBarFullHeightPx - uiState.statusBarInsetPx).coerceAtLeast(0)
     val topFraction = uiState.topBarFraction.coerceIn(0f, 1f)
     val bottomFraction = uiState.bottomBarFraction.coerceIn(0f, 1f)
-    val bottomBase = maxOf(uiState.systemNavInsetPx, uiState.imeInsetPx)
     val dynamicTop = scrollHidesTop(mode, position) && contentBarHeight > 0
-    val dynamicBottom = scrollHidesBottom(mode, position) && uiState.bottomBarFullHeightPx > bottomBase
+    val dynamicBottom = scrollHidesBottom(mode, position) && uiState.bottomBarFullHeightPx > 0
     val topFlexible = dynamicTop || topFraction > 0f || uiState.topBarAnimating
     val bottomFlexible = dynamicBottom || bottomFraction > 0f || uiState.bottomBarAnimating
     val find = uiState.find
     val findTop = if (find.open && find.barAtTop) find.barHeightPx else 0
     val findBottom = if (find.open && !find.barAtTop) find.barHeightPx else 0
     val paddingTop = uiState.statusBarInsetPx + (if (topFlexible) 0 else contentBarHeight) + findTop
-    val paddingBottom = maxOf(if (bottomFlexible) uiState.systemNavInsetPx else maxOf(uiState.bottomBarFullHeightPx, uiState.systemNavInsetPx), uiState.imeInsetPx) + findBottom
+    val paddingBottom = browserBottomObstruction(
+        if (bottomFlexible) 0 else uiState.bottomBarFullHeightPx,
+        uiState.imeInsetPx,
+        uiState.addressBarPosition == AddressBarPosition.BOTTOM
+    ) + findBottom
     swipeRefreshView.setPadding(0, paddingTop, 0, paddingBottom)
     webContainer.translationY = if (topFlexible) (1f - topFraction) * contentBarHeight else 0f
     val topRange = if (dynamicTop) contentBarHeight else 0
-    val bottomRange = if (dynamicBottom) uiState.bottomBarFullHeightPx - bottomBase else 0
-    val clipping = -(Math.round(topFraction * topRange) + Math.round(bottomFraction * bottomRange))
+    val bottomRange = if (dynamicBottom) uiState.bottomBarFullHeightPx else 0
+    val clipping = browserToolbarClipping(topRange, bottomRange, topFraction, bottomFraction)
     webView?.setDynamicToolbar(topRange + bottomRange, clipping)
 }
 
@@ -121,7 +131,7 @@ private fun MainActivity.scrollHideFraction(mode: String, position: String): Flo
 
 private fun MainActivity.scrollHideRangePx(mode: String, position: String): Int {
     val top = if (scrollHidesTop(mode, position)) (uiState.topBarFullHeightPx - uiState.statusBarInsetPx).coerceAtLeast(0) else 0
-    val bottom = if (scrollHidesBottom(mode, position)) (uiState.bottomBarFullHeightPx - maxOf(uiState.systemNavInsetPx, uiState.imeInsetPx)).coerceAtLeast(0) else 0
+    val bottom = if (scrollHidesBottom(mode, position)) uiState.bottomBarFullHeightPx else 0
     return maxOf(top, bottom)
 }
 

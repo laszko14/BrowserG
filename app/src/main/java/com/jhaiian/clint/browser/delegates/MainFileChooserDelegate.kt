@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser.delegates
+import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.browser.MainActivity
 
 internal fun MainActivity.onShowFileChooser(
@@ -17,12 +18,12 @@ internal fun MainActivity.onShowFileChooser(
         pendingFileChooserParams = params
         if (shouldShowRequestPermissionRationale(android.Manifest.permission.CAMERA)) {
             uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-                title = getString(com.jhaiian.clint.R.string.camera_permission_title),
-                message = getString(com.jhaiian.clint.R.string.camera_permission_message),
+                title = ResourceText.StringText(com.jhaiian.clint.R.string.camera_permission_title),
+                message = ResourceText.StringText(com.jhaiian.clint.R.string.camera_permission_message),
                 cancelable = false,
-                positiveLabel = getString(com.jhaiian.clint.R.string.action_allow),
+                positiveLabel = ResourceText.StringText(com.jhaiian.clint.R.string.action_allow),
                 onPositive = { cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA) },
-                negativeLabel = getString(com.jhaiian.clint.R.string.action_not_now),
+                negativeLabel = ResourceText.StringText(com.jhaiian.clint.R.string.action_not_now),
                 onNegative = {
                     val cb = pendingFileChooserCallback
                     val pending = pendingFileChooserParams

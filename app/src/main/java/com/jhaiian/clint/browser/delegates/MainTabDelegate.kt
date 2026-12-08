@@ -12,6 +12,7 @@ import com.jhaiian.clint.tabs.InactiveTabsPolicy
 import com.jhaiian.clint.tabs.SavedTab
 import com.jhaiian.clint.tabs.TabGroupPrefs
 import com.jhaiian.clint.tabs.TabSessionManager
+import com.jhaiian.clint.tabs.TabSessionSnapshot
 import com.jhaiian.clint.tabs.TabThumbnailCache
 import com.jhaiian.clint.browser.webview.ClintAutofill
 import com.jhaiian.clint.browser.webview.ClintWebChromeClient
@@ -48,6 +49,7 @@ internal fun MainActivity.closeAllIncognitoTabs() {
         val index = tabManager.tabs.indexOfFirst { it.id == id }
         if (index >= 0) onTabClosed(index)
     }
+    tabManager.groups.removeAll { it.isIncognito }
     if (tabManager.activeTab?.isIncognito != false) switchToTabMode(false)
     onTabGroupsChanged()
     recordBrowsingMode()
@@ -57,6 +59,7 @@ internal fun MainActivity.closeAllIncognitoTabs() {
 }
 
 internal fun MainActivity.saveTabs() {
+    if (!tabSessionReady) return
     tabManager.touchActive()
     val activeTab = tabManager.activeTab
     val restoreActiveId = if (activeTab != null && tabManager.isFramelessGhost(activeTab)) {
@@ -84,15 +87,15 @@ internal fun MainActivity.saveTabs() {
                 isPinned = tab.isPinned
             )
         }
-    val savedGroupIds = savedTabs.mapNotNull { it.groupId }.toSet()
-    val savedGroups = tabManager.groups.filter { !it.isIncognito && it.id in savedGroupIds }
+    tabManager.rememberUnownedGroupProfiles()
+    val savedGroups = tabManager.groups.filterNot { it.isIncognito }
     TabSessionManager.saveAsync(this, savedTabs, savedGroups)
     persistAllShortcutTabGroups()
 }
 
 internal fun MainActivity.discardSavedTabs() {
-    TabSessionManager.awaitPendingWrites()
-    TabSessionManager.clear(this)
+    TabSessionManager.clearSavedSession(this)
+    prefs.edit().remove("saved_tab_urls").remove("saved_tab_active").apply()
     TabThumbnailCache.pruneDisk(this, emptySet())
 }
 
@@ -101,31 +104,44 @@ internal fun MainActivity.discardSavedTabsAsync() {
     TabThumbnailCache.pruneDisk(this, emptySet())
 }
 
-internal fun MainActivity.restoreTabs(): Boolean {
-    TabSessionManager.awaitPendingWrites()
-    migrateTabsFromPrefsIfNeeded()
-    val savedTabs = TabSessionManager.load(this).filter { it.shortcutId == null }
+internal fun MainActivity.readTabSnapshot(): TabSessionSnapshot {
+    val snapshot = TabSessionManager.loadSnapshot(this, legacySavedTabs())
+    if (snapshot.migratedLegacyTabs) prefs.edit().remove("saved_tab_urls").remove("saved_tab_active").apply()
+    return snapshot
+}
+
+internal fun MainActivity.restoreTabs(snapshot: TabSessionSnapshot): Boolean {
+    val profiles = com.jhaiian.clint.profiles.ProfileRepository.all(this).mapTo(mutableSetOf(WebProfiles.DEFAULT_ID)) { it.id }
+    val available = snapshot.withAvailableProfiles(profiles)
+    val groupsEnabled = TabGroupPrefs.isEnabled(prefs)
+    if (groupsEnabled) available.groups.forEach { tabManager.restoreGroup(it) }
+    val savedTabs = available.tabs.filter { it.shortcutId == null }
     if (savedTabs.isEmpty()) return false
     val activeIndex = savedTabs.indexOfFirst { it.isActive }.coerceAtLeast(0)
-    val groupsEnabled = TabGroupPrefs.isEnabled(prefs)
-    val referencedGroupIds = savedTabs.mapNotNull { it.groupId }.toSet()
-    if (groupsEnabled) {
-        TabSessionManager.loadGroups(this)
-            .filter { it.id in referencedGroupIds }
-            .forEach { tabManager.restoreGroup(it) }
+    val restored = savedTabs.filterIndexed { index, saved ->
+        openNewTabSilent(saved.url, saved.tabId, saved.shortcutId, deferLoad = index != activeIndex, title = saved.title,
+            profileId = saved.profileId, groupId = saved.groupId.takeIf { groupsEnabled }, isPinned = saved.isPinned)
     }
-    savedTabs.forEachIndexed { index, saved ->
-        openNewTabSilent(saved.url, saved.tabId, saved.shortcutId, deferLoad = index != activeIndex, title = saved.title, profileId = saved.profileId, groupId = saved.groupId.takeIf { groupsEnabled }, isPinned = saved.isPinned)
-    }
-    tabManager.pruneEmptyGroups()
-    val activeTabId = savedTabs[activeIndex].tabId
-    tabManager.switchTo(tabManager.tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0))
-    savedTabs.forEach { saved ->
+    if (restored.isEmpty()) return false
+    val activeTabId = restored.firstOrNull { it.isActive }?.tabId ?: restored.first().tabId
+    tabManager.switchTo(tabManager.tabs.indexOfFirst { it.id == activeTabId })
+    restored.forEach { saved ->
         tabManager.tabs.firstOrNull { it.id == saved.tabId }?.lastActiveAt = saved.lastActiveAt
     }
     attachActiveWebView()
-    TabThumbnailCache.pruneDisk(this, savedTabs.map { it.tabId }.toSet())
+    TabThumbnailCache.pruneDisk(this, restored.map { it.tabId }.toSet())
     return true
+}
+
+private fun MainActivity.updateTabTitle(tab: BrowserTab, title: String) {
+    if (tab.title == title) return
+    tab.title = title
+    if (tabManager.activeTab?.id == tab.id) {
+        updateTabCount()
+    } else {
+        uiState.tabsRevision++
+        if (uiState.tabStrip != null) refreshTabStrip()
+    }
 }
 
 internal fun MainActivity.closeInactiveTabs() {
@@ -165,28 +181,14 @@ internal fun MainActivity.captureActiveTabThumbnail() {
     TabThumbnailCache.capture(tab.id, tab.webView, tab.isIncognito)
 }
 
-private fun MainActivity.migrateTabsFromPrefsIfNeeded() {
-    if (!TabSessionManager.isEmpty(this)) return
-    val savedUrls = prefs.getString("saved_tab_urls", null)
-        ?.split("\n")
-        ?.filter { it.isNotEmpty() }
-        ?: return
-    if (savedUrls.isEmpty()) return
-    val activeIdx = prefs.getInt("saved_tab_active", 0).coerceIn(0, savedUrls.lastIndex)
-    val migratedTabs = savedUrls.mapIndexed { index, url ->
-        SavedTab(
-            position = index,
-            url = url,
-            title = "",
-            isActive = index == activeIdx,
-            tabId = java.util.UUID.randomUUID().toString()
-        )
+private fun MainActivity.legacySavedTabs(): List<SavedTab> {
+    val urls = prefs.getString("saved_tab_urls", null)?.lineSequence()?.filter { it.isNotEmpty() }?.toList().orEmpty()
+    if (urls.isEmpty()) return emptyList()
+    val activeIndex = prefs.getInt("saved_tab_active", 0).coerceIn(0, urls.lastIndex)
+    return urls.mapIndexed { index, url ->
+        SavedTab(position = index, url = url, title = "", isActive = index == activeIndex,
+            tabId = java.util.UUID.randomUUID().toString())
     }
-    TabSessionManager.save(this, migratedTabs)
-    prefs.edit()
-        .remove("saved_tab_urls")
-        .remove("saved_tab_active")
-        .apply()
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -199,8 +201,9 @@ internal fun MainActivity.openNewTabSilent(
     profileId: String = WebProfiles.DEFAULT_ID,
     groupId: String? = null,
     isPinned: Boolean = false
-) {
-    val webView = createClintWebView(false, WebProfiles.resolve(this, profileId), deferLoad)
+): Boolean {
+    if (!WebProfiles.isAvailable(this, profileId)) return false
+    val webView = createClintWebView(false, profileId, deferLoad)
     val tab = BrowserTab(id = id, url = url, shortcutId = shortcutId, profileId = WebProfiles.profileOf(webView), groupId = groupId, isPinned = isPinned, webView = webView)
     if (!title.isNullOrBlank()) tab.title = title
     tabManager.add(tab)
@@ -225,8 +228,7 @@ internal fun MainActivity.openNewTabSilent(
     webView.webChromeClient = ClintWebChromeClient(
         isActive = { tabManager.activeTab?.id == tab.id },
         onTitleChanged = { title ->
-            tab.title = title
-            if (tabManager.activeTab?.id == tab.id) updateTabCount() else if (uiState.tabStrip != null) refreshTabStrip()
+            updateTabTitle(tab, title)
         },
         onProgressChanged = { progress -> if (tabManager.activeTab?.id == tab.id) onProgressChanged(progress) },
         onUrlChanged = { url -> if (tabManager.activeTab?.id == tab.id) updateAddressBar(url) },
@@ -244,6 +246,7 @@ internal fun MainActivity.openNewTabSilent(
     if (deferLoad) tab.pendingUrl = url else {
         webView.loadUrl(url)
     }
+    return true
 }
 
 internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: String? = null, markerRequestObject: Any? = null): BrowserTab {
@@ -277,8 +280,7 @@ internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: Strin
     webView.webChromeClient = ClintWebChromeClient(
         isActive = { tabManager.activeTab?.id == tab.id },
         onTitleChanged = { title ->
-            tab.title = title
-            if (tabManager.activeTab?.id == tab.id) updateTabCount() else if (uiState.tabStrip != null) refreshTabStrip()
+            updateTabTitle(tab, title)
         },
         onProgressChanged = { progress -> if (tabManager.activeTab?.id == tab.id) onProgressChanged(progress) },
         onUrlChanged = { url -> if (tabManager.activeTab?.id == tab.id) updateAddressBar(url) },
@@ -302,7 +304,11 @@ internal fun MainActivity.activeProfileId(): String = tabManager.activeProfileId
 
 internal fun MainActivity.applyActiveProfile(profileId: String) {
     val resolved = WebProfiles.resolve(this, profileId)
-    if (resolved != tabManager.activeProfileId) resetSideDrawer()
+    if (resolved != tabManager.activeProfileId) {
+        uiState.tabMenuExpandedGroupId = null
+        uiState.tabMenuExpandedProfileId = null
+        resetSideDrawer()
+    }
     tabManager.activeProfileId = resolved
     com.jhaiian.clint.profiles.ActiveProfile.set(this, resolved)
     com.jhaiian.clint.extensions.ClintExtensions.applyProfile(resolved)
@@ -336,10 +342,12 @@ internal fun MainActivity.wipeTemporaryIfUnused(profileId: String) {
     if (profileId == WebProfiles.DEFAULT_ID) return
     if (tabManager.tabs.any { !it.isIncognito && it.profileId == profileId }) return
     if (com.jhaiian.clint.profiles.ProfileRepository.get(this, profileId)?.temporary != true) return
+    if (tabManager.removeEmptyGroupsOwnedBy(profileId)) uiState.tabsRevision++
     com.jhaiian.clint.profiles.ProfileWiper.eraseData(this, profileId, keepDownloads = false)
 }
 
-internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHomepageUrl(isIncognito), openerTabId: String? = null, shortcutId: String? = null, previousTabId: String? = null, profileId: String? = null, groupId: String? = null, popupWindow: ClintPopupWindow? = null, markerRequestObject: Any? = null) {
+internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHomepageUrl(isIncognito), openerTabId: String? = null, shortcutId: String? = null, previousTabId: String? = null, profileId: String? = null, groupId: String? = null, popupWindow: ClintPopupWindow? = null, markerRequestObject: Any? = null, requireExactProfile: Boolean = false) {
+    if (requireExactProfile && (profileId == null || !WebProfiles.isAvailable(this, profileId))) return
     captureActiveTabThumbnail()
     val resolvedGroupId = groupId ?: openerTabId
         ?.let { id -> tabManager.tabs.firstOrNull { it.id == id } }
@@ -354,7 +362,8 @@ internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHome
             ?.profileId
             ?: tabManager.activeProfileId
     }
-    val resolvedProfile = WebProfiles.resolve(this, requestedProfile)
+    if (WebProfiles.isDeleting(requestedProfile)) return
+    val resolvedProfile = if (requireExactProfile) requestedProfile else WebProfiles.resolve(this, requestedProfile)
     val inShortcut = shortcutId != null || openerTabId
         ?.let { id -> tabManager.tabs.firstOrNull { it.id == id } }
         ?.let { tabManager.effectiveShortcutId(it) } != null
@@ -387,8 +396,7 @@ internal fun MainActivity.openNewTab(isIncognito: Boolean, url: String = getHome
     webView.webChromeClient = ClintWebChromeClient(
         isActive = { tabManager.activeTab?.id == tab.id },
         onTitleChanged = { title ->
-            tab.title = title
-            if (tabManager.activeTab?.id == tab.id) updateTabCount() else if (uiState.tabStrip != null) refreshTabStrip()
+            updateTabTitle(tab, title)
         },
         onProgressChanged = { progress -> if (tabManager.activeTab?.id == tab.id) onProgressChanged(progress) },
         onUrlChanged = { url -> if (tabManager.activeTab?.id == tab.id) updateAddressBar(url) },
@@ -511,6 +519,7 @@ internal fun MainActivity.focusTabById(tabId: String) {
 internal fun MainActivity.toggleTabMute(tabId: String) {
     val tab = tabManager.tabs.firstOrNull { it.id == tabId } ?: return
     tab.webView.setAudioMuted(!tab.webView.audioState.muted)
+    uiState.tabsRevision++
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -540,8 +549,7 @@ internal fun MainActivity.openRefreshLinkTab(url: String) {
     webView.webChromeClient = ClintWebChromeClient(
         isActive = { tabManager.activeTab?.id == tab.id },
         onTitleChanged = { title ->
-            tab.title = title
-            if (tabManager.activeTab?.id == tab.id) updateTabCount() else if (uiState.tabStrip != null) refreshTabStrip()
+            updateTabTitle(tab, title)
         },
         onProgressChanged = { progress -> if (tabManager.activeTab?.id == tab.id) onProgressChanged(progress) },
         onUrlChanged = { u -> if (tabManager.activeTab?.id == tab.id) updateAddressBar(u) },

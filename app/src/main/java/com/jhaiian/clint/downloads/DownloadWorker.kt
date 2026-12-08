@@ -1,5 +1,6 @@
 package com.jhaiian.clint.downloads
 
+import androidx.annotation.StringRes
 import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
@@ -12,7 +13,6 @@ import com.jhaiian.clint.downloads.mega.MegaErrors
 import com.jhaiian.clint.downloads.mega.MegaException
 import com.jhaiian.clint.downloads.mega.MegaPaths
 import com.jhaiian.clint.downloads.mega.MegaRanges
-import com.jhaiian.clint.util.formatFileSize
 import com.jhaiian.clint.settings.downloads.DownloadSettingsKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -350,7 +350,7 @@ internal object DownloadWorker {
                 DownloadLog.e(item.id, "HTTP") { "Server refused the request with ${response.code} ${response.message}" }
                 response.close()
                 if (item.mega != null && response.code == MEGA_QUOTA_HTTP_CODE) {
-                    fail(context, item, context.getString(R.string.mega_error_quota), kind = FailureKind.TRANSIENT)
+                    fail(context, item, R.string.mega_error_quota, kind = FailureKind.TRANSIENT)
                     return
                 }
                 fail(context, item, "Server error ${response.code}", kind = httpFailureKind(response.code))
@@ -389,7 +389,7 @@ internal object DownloadWorker {
                         "Server ignored the range request and returned ${contentType ?: "an unknown type"} instead of the file; the link has probably expired. The downloaded part is kept"
                     }
                     response.close()
-                    fail(context, item, context.getString(R.string.download_error_link_expired))
+                    fail(context, item, R.string.download_error_link_expired)
                     return
                 }
                 DownloadLog.w(item.id, "RESUME") { "Server ignored the range request (HTTP ${response.code}); restarting from the beginning" }
@@ -432,7 +432,7 @@ internal object DownloadWorker {
                             "${response.header("Content-Type") ?: "an unknown type"} instead; the link has probably expired"
                     }
                     response.close()
-                    fail(context, beforeProbe, context.getString(R.string.download_error_link_expired))
+                    fail(context, beforeProbe, R.string.download_error_link_expired)
                     return
                 }
 
@@ -483,7 +483,7 @@ internal object DownloadWorker {
                         response.close()
                         fail(
                             context, item,
-                            context.getString(R.string.download_error_not_enough_space, formatFileSize(item.totalBytes), formatFileSize(free)),
+                            R.string.download_error_not_enough_space, DownloadFailureLabel.FileSize(item.totalBytes), DownloadFailureLabel.FileSize(free),
                             scheduleRetry = false
                         )
                         return
@@ -542,7 +542,7 @@ internal object DownloadWorker {
                 DownloadLog.e(item.id, "VERIFY") { "Size check failed: received ${item.bytesDownloaded} of ${item.totalBytes} bytes" }
                 fail(
                     context, item.resetRetriesIfProgressed(initialItem.bytesDownloaded),
-                    context.getString(R.string.download_error_size_mismatch, formatFileSize(item.bytesDownloaded), formatFileSize(item.totalBytes))
+                    R.string.download_error_size_mismatch, DownloadFailureLabel.FileSize(item.bytesDownloaded), DownloadFailureLabel.FileSize(item.totalBytes)
                 )
                 return
             }
@@ -570,6 +570,7 @@ internal object DownloadWorker {
             DownloadLog.e(item.id, "MEGA") { "MEGA refused the link request (code ${e.code})" }
             fail(
                 context, item, MegaErrors.message(context, e),
+                label = MegaErrors.label(e),
                 kind = if (e.isPermanent) FailureKind.NEEDS_USER_ACTION else FailureKind.TRANSIENT
             )
             return null
@@ -942,10 +943,23 @@ internal object DownloadWorker {
 
     suspend fun fail(
         context: Context,
+        item: DownloadItem,
+        @StringRes resource: Int,
+        vararg arguments: Any,
+        scheduleRetry: Boolean = true,
+        kind: FailureKind? = null
+    ) {
+        val label = DownloadFailureLabel(resource, arguments.toList())
+        fail(context, item, label.text(context, diagnostic = true), scheduleRetry, kind, label)
+    }
+
+    suspend fun fail(
+        context: Context,
         initialItem: DownloadItem,
         msg: String,
         scheduleRetry: Boolean = true,
-        kind: FailureKind? = null
+        kind: FailureKind? = null,
+        label: DownloadFailureLabel? = null
     ) {
         currentCoroutineContext().ensureActive()
         if (ClintDownloadManager.isStale(initialItem)) return
@@ -965,7 +979,7 @@ internal object DownloadWorker {
             item = finalizeElapsed(item)
             item = item.copy(
                 status = DownloadStatus.PAUSED, waitingForNetwork = true, speedBytesPerSec = 0L,
-                retryAttempt = 0, retryDelaySec = 0, errorMessage = null
+                retryAttempt = 0, retryDelaySec = 0, errorMessage = null, failureLabel = null
             )
             DownloadNetworkMonitor.networkWaitingIds.add(item.id)
             context.getSystemService(NotificationManager::class.java).cancel(item.id)
@@ -995,6 +1009,8 @@ internal object DownloadWorker {
         val diskFull = failureKind == FailureKind.DISK_FULL
         val needsUserAction = failureKind == FailureKind.NEEDS_USER_ACTION
         val displayMsg = if (diskFull) context.getString(R.string.download_error_disk_full) else msg
+        val failureLabel = if (diskFull) DownloadFailureLabel(R.string.download_error_disk_full)
+            else label ?: DownloadFailureLabel.fromDiagnostic(msg)
         val canRetry = scheduleRetry &&
             !needsUserAction &&
             item.generation != 0L &&
@@ -1016,6 +1032,7 @@ internal object DownloadWorker {
                 retryDelaySec = delaySeconds.toInt(),
                 lastErrorWasServerError = serverError,
                 errorMessage = displayMsg,
+                failureLabel = failureLabel,
                 speedBytesPerSec = 0L
             )
             ClintDownloadManager.persistDownload(item)
@@ -1037,7 +1054,7 @@ internal object DownloadWorker {
         } else if (item.id !in ClintDownloadManager.removedIds) {
             item = item.copy(
                 retryAttempt = 0, status = DownloadStatus.FAILED,
-                lastErrorWasServerError = serverError, errorMessage = displayMsg
+                lastErrorWasServerError = serverError, errorMessage = displayMsg, failureLabel = failureLabel
             )
             ClintDownloadManager.persistDownload(item)
             ClintDownloadManager.publish(item)

@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser.delegates
+import com.jhaiian.clint.ui.ResourceText
 import androidx.compose.ui.graphics.toArgb
 import com.jhaiian.clint.browser.find.findSuggestionFor
 import com.jhaiian.clint.browser.webview.ClintWebView
@@ -368,7 +369,12 @@ internal fun MainActivity.updateAddressBar(url: String) {
 }
 
 internal fun MainActivity.onTabUrlUpdated(webView: ClintWebView, url: String) {
-    tabManager.tabs.find { it.webView === webView }?.url = url
+    tabManager.tabs.find { it.webView === webView }?.let { tab ->
+        if (tab.url != url) {
+            tab.url = url
+            uiState.tabsRevision++
+        }
+    }
     if (tabManager.activeTab?.webView === webView && !uiState.searchOverlayOpen) {
         updateAddressBar(url)
     }
@@ -460,6 +466,7 @@ internal fun MainActivity.updateNavigationState() {
 }
 
 internal fun MainActivity.updateTabCount() {
+    uiState.tabsRevision++
     val count = tabManager.previews().size
     uiState.tabCountText = if (count > 99) ":D" else count.toString()
     val activeTabId = tabManager.activeTab?.id
@@ -533,11 +540,11 @@ internal fun MainActivity.handleVoiceSearchTap() {
         launchVoiceSearch()
     } else {
         uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-            title = getString(R.string.voice_search_permission_title),
-            message = getString(R.string.voice_search_permission_message),
-            positiveLabel = getString(android.R.string.ok),
+            title = ResourceText.StringText(R.string.voice_search_permission_title),
+            message = ResourceText.StringText(R.string.voice_search_permission_message),
+            positiveLabel = ResourceText.StringText(android.R.string.ok),
             onPositive = { microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-            negativeLabel = getString(android.R.string.cancel)
+            negativeLabel = ResourceText.StringText(android.R.string.cancel)
         )
     }
 }

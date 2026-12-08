@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.browser.markers.markersSafely
 
 import com.jhaiian.clint.R
@@ -75,6 +76,8 @@ internal fun MainActivity.showPopupAlertDialog(popup: ClintPopupWindow, isIncogn
             message = getString(R.string.popup_alert_snackbar_message, sourceHost),
             destination = newUrl,
             actionLabel = getString(R.string.popup_alert_snackbar_action),
+            messageText = ResourceText.StringText(R.string.popup_alert_snackbar_message, sourceHost),
+            actionText = ResourceText.StringText(R.string.popup_alert_snackbar_action),
             onAction = onAllow,
             onDismissed = {
                 if (!resolutionRecorded) {

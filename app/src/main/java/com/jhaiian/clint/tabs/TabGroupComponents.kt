@@ -534,6 +534,8 @@ internal fun TabGroupEditorDialog(
     hideStatusBar: Boolean,
     hideSystemNavigation: Boolean,
     onDismiss: () -> Unit,
+    editName: Boolean = true,
+    editColor: Boolean = true,
     onConfirm: (String, Int) -> Unit
 ) {
     val colors = LocalClintColors.current
@@ -571,20 +573,20 @@ internal fun TabGroupEditorDialog(
                     modifier = Modifier.padding(start = 8.dp)
                 )
             }
-            ClintOutlinedTextField(
+            if (editName) ClintOutlinedTextField(
                 value = name,
                 onValueChange = { if (it.length <= TAB_GROUP_NAME_MAX_LENGTH) name = it },
                 modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                 label = { Text(stringResource(R.string.tab_group_name_label)) },
                 singleLine = true
             )
-            Text(
+            if (editColor) Text(
                 stringResource(R.string.tab_group_color_label),
                 color = colors.secondaryText,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 16.dp, bottom = 10.dp)
             )
-            com.jhaiian.clint.ui.ClintColorSwatchGrid(
+            if (editColor) com.jhaiian.clint.ui.ClintColorSwatchGrid(
                 presets = TabGroupColor.entries.map { it.argb },
                 labels = TabGroupColor.entries.map { stringResource(it.labelRes) },
                 selected = color,

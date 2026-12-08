@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.ClintDialog
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 
 @Composable
 fun WebsiteBlockerDownloadProgressDialog(progress: WebsiteBlockerDownloadProgress?, categoryName: String?, hideStatusBar: Boolean, hideSystemNavigation: Boolean, onCancel: () -> Unit) {
@@ -65,9 +65,9 @@ private fun websiteBlockerDownloadStatusText(progress: WebsiteBlockerDownloadPro
     progress.bytesRead == 0L && progress.contentLength == 0L -> stringResource(R.string.shared_download_progress_starting)
     progress.contentLength > 0L -> {
         val percent = ((progress.bytesRead * 100) / progress.contentLength).toInt()
-        stringResource(R.string.shared_download_progress_known, formatFileSize(progress.bytesRead), formatFileSize(progress.contentLength), percent)
+        stringResource(R.string.shared_download_progress_known, formatUiFileSize(progress.bytesRead), formatUiFileSize(progress.contentLength), percent)
     }
-    else -> stringResource(R.string.shared_download_progress_unknown, formatFileSize(progress.bytesRead))
+    else -> stringResource(R.string.shared_download_progress_unknown, formatUiFileSize(progress.bytesRead))
 }
 
 @Composable

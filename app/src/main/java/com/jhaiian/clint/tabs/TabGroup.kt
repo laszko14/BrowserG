@@ -9,7 +9,8 @@ data class TabGroup(
     val name: String,
     val color: Int,
     val isIncognito: Boolean = false,
-    val collapsed: Boolean = false
+    val collapsed: Boolean = false,
+    val ownerProfileId: String? = null
 )
 
 fun newTabGroupId(): String = "g" + UUID.randomUUID().toString().replace("-", "").take(12)

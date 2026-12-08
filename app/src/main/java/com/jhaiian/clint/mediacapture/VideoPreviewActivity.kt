@@ -10,7 +10,6 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -150,7 +149,7 @@ class VideoPreviewActivity : ClintActivity() {
     private var player: ExoPlayer? = null
     private var pipReceiver: BroadcastReceiver? = null
     private var resumeOnStart = false
-    private var previewTitle = ""
+    private var previewTitle by mutableStateOf("")
     private var currentMedia: DetectedMedia? = null
     private var alternates: List<DetectedMedia> = emptyList()
     private var pendingVideo: DetectedMedia? = null
@@ -250,7 +249,7 @@ class VideoPreviewActivity : ClintActivity() {
             ?: media.format
 
     private fun languageLabel(format: Format, ordinal: Int): String =
-        trackLanguageName(format.label, format.language) ?: getString(R.string.video_player_track, ordinal)
+        trackLanguageName(format.label, format.language, resources.configuration.locales[0]) ?: getString(R.string.video_player_track, ordinal)
 
     private fun applyPendingSelection(tracks: Tracks) {
         val p = player ?: return
@@ -364,9 +363,7 @@ class VideoPreviewActivity : ClintActivity() {
                     (seconds == null || mediaSeconds == null || seconds <= 0.0 || mediaSeconds <= 0.0 || kotlin.math.abs(seconds - mediaSeconds) < 3.0)
             }.sortedWith(compareByDescending<DetectedMedia> { it.height ?: 0 }.thenByDescending { it.bandwidthBitsPerSec ?: 0L })
         }
-        previewTitle = media.label?.takeIf { it.isNotBlank() }
-            ?: runCatching { Uri.parse(media.url).lastPathSegment }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: media.format
+        updatePreviewTitle(media)
 
         requestedOrientation = orientationFor(media.width, media.height)
 
@@ -382,7 +379,7 @@ class VideoPreviewActivity : ClintActivity() {
 
         val theme = PreferenceManager.getDefaultSharedPreferences(this).getString("app_theme", "system") ?: "system"
 
-        setContent {
+        setLocalizedContent {
             ClintComposeTheme(theme = theme) {
                 PreviewScreen(exo)
             }
@@ -497,6 +494,21 @@ class VideoPreviewActivity : ClintActivity() {
         if (isChangingConfigurations) return
         resumeOnStart = !video.paused
         if (!video.paused) setPreviewPaused(true)
+    }
+
+    private fun updatePreviewTitle(media: DetectedMedia) {
+        previewTitle = media.label?.takeIf { it.isNotBlank() }
+            ?: runCatching { Uri.parse(media.url).lastPathSegment }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: when {
+                media.format == "UNKNOWN" -> getString(R.string.media_format_unknown)
+                media.id == DIRECT_MEDIA_ID && media.format == "VIDEO" -> getString(R.string.media_format_video)
+                else -> media.format
+            }
+    }
+
+    override fun onUiLocaleChanged() {
+        player?.let { updateTrackOptions(it.currentTracks) }
+        currentMedia?.let(::updatePreviewTitle)
     }
 
     override fun onResume() {

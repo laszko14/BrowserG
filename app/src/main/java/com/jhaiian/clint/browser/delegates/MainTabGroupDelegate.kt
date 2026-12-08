@@ -1,9 +1,9 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.home.isClintHomeUrl
-import com.jhaiian.clint.profiles.ProfileRepository
 import com.jhaiian.clint.profiles.WebProfiles
 import com.jhaiian.clint.tabs.BrowserTab
 import com.jhaiian.clint.tabs.ClosedTab
@@ -48,14 +48,29 @@ internal fun MainActivity.applyTabGroupsSetting() {
 internal fun MainActivity.onTabGroupsChanged() {
     updateTabCount()
     saveTabs()
-    uiState.tabsRevision++
 }
 
-internal fun MainActivity.openNewTabInGroup(groupId: String) {
-    val group = tabManager.group(groupId) ?: return
-    val profileId = tabManager.tabsInGroup(groupId).lastOrNull()?.takeIf { !it.isIncognito }?.profileId
-    openNewTab(isIncognito = group.isIncognito, profileId = profileId, groupId = groupId)
+internal fun MainActivity.openNewTabInGroup(groupId: String): Boolean {
+    if (!TabGroupPrefs.isEnabled(prefs)) return false
+    val group = tabManager.group(groupId) ?: return false
+    val profileId = tabManager.groupProfile(groupId) ?: return false
+    if (!WebProfiles.isAvailable(this, profileId)) return false
+    val before = tabManager.activeTab?.id
+    openNewTab(isIncognito = group.isIncognito, profileId = profileId, groupId = groupId, requireExactProfile = true)
+    if (tabManager.activeTab?.id == before) return false
     onTabGroupsChanged()
+    return true
+}
+
+internal fun MainActivity.closeTabGroup(groupId: String, message: ResourceText) {
+    val group = tabManager.group(groupId) ?: return
+    val ids = tabManager.tabs.filter { it.groupId == groupId }.map { it.id }
+    if (ids.isEmpty()) {
+        tabManager.groups.remove(group)
+        onTabGroupsChanged()
+    } else {
+        closeTabsWithUndo(ids, message, removeGroupId = groupId)
+    }
 }
 
 internal fun MainActivity.createTabGroupWithNewTab(name: String, color: Int, isIncognito: Boolean = false) {
@@ -65,7 +80,7 @@ internal fun MainActivity.createTabGroupWithNewTab(name: String, color: Int, isI
     onTabGroupsChanged()
 }
 
-internal fun MainActivity.closeTabsWithUndo(ids: List<String>, message: String) {
+internal fun MainActivity.closeTabsWithUndo(ids: List<String>, message: ResourceText, removeGroupId: String? = null) {
     val targets = ids.distinct().mapNotNull { id -> tabManager.tabs.firstOrNull { it.id == id } }
     if (targets.isEmpty()) return
     val previousActiveId = tabManager.activeTab?.id
@@ -80,7 +95,11 @@ internal fun MainActivity.closeTabsWithUndo(ids: List<String>, message: String) 
             ClosedTabSnapshot(url, tab.title, tab.profileId, tab.groupId, tabManager.tabs.indexOf(tab), tab.isPinned)
         }
         .sortedBy { it.index }
-    val closedGroups = snapshots.mapNotNull { it.groupId }.distinct().mapNotNull { tabManager.group(it) }
+    val affectedGroupIds = snapshots.mapNotNull { it.groupId }.toSet()
+    tabManager.rememberUnownedGroupProfiles(affectedGroupIds)
+    val closedGroups = affectedGroupIds.mapNotNull { id ->
+        tabManager.group(id)?.let { tabManager.groups.indexOf(it) to it }
+    }
     val activeWasClosed = targets.any { it.id == previousActiveId }
     val closedAt = System.currentTimeMillis()
     recordClosedTabs(targets, closedAt)
@@ -88,12 +107,14 @@ internal fun MainActivity.closeTabsWithUndo(ids: List<String>, message: String) 
         val index = tabManager.tabs.indexOfFirst { it.id == tab.id }
         if (index >= 0) onTabClosed(index)
     }
+    if (removeGroupId != null) tabManager.groups.removeAll { it.id == removeGroupId }
     val placeholderTabId = if (closingAll) tabManager.activeTab?.id else null
     onTabGroupsChanged()
     if (snapshots.isEmpty()) return
-    showClintSnackbar(message, getString(R.string.action_undo), timeoutMs = UNDO_SNACKBAR_TIMEOUT_MS) {
-        TabSessionManager.removeClosedBatchAsync(this, closedAt)
-        reopenClosedTabs(snapshots, closedGroups, placeholderTabId, if (activeWasClosed) null else previousActiveId)
+    showClintSnackbar(message, ResourceText.StringText(R.string.action_undo), timeoutMs = UNDO_SNACKBAR_TIMEOUT_MS) {
+        if (reopenClosedTabs(snapshots, closedGroups, placeholderTabId, if (activeWasClosed) null else previousActiveId)) {
+            TabSessionManager.removeClosedBatchAsync(this, closedAt)
+        }
     }
 }
 
@@ -123,40 +144,52 @@ internal fun MainActivity.recordClosedTabs(tabs: List<BrowserTab>, closedAt: Lon
     TabSessionManager.addClosedAsync(this, closedTabEntries(tabs, closedAt))
 }
 
-internal fun MainActivity.reopenClosedTab(entry: ClosedTab) {
-    val profileId = if (entry.profileId == WebProfiles.DEFAULT_ID || ProfileRepository.get(this, entry.profileId) != null) {
-        entry.profileId
-    } else {
-        WebProfiles.DEFAULT_ID
-    }
+internal fun MainActivity.reopenClosedTab(entry: ClosedTab): Boolean {
+    val profileId = entry.profileId
+    if (!WebProfiles.isAvailable(this, profileId)) return false
     val groupName = entry.groupName
     val groupColor = entry.groupColor
     val grouped = TabGroupPrefs.isEnabled(prefs) && groupName != null && groupColor != null
     val match = if (grouped) {
-        tabManager.groups.firstOrNull { !it.isIncognito && it.name == groupName && it.color == groupColor }
+        tabManager.groups.firstOrNull {
+            !it.isIncognito && it.name == groupName && it.color == groupColor && tabManager.groupProfile(it.id) == profileId
+        }
     } else {
         null
     }
-    openNewTab(isIncognito = false, url = entry.url, profileId = profileId, groupId = match?.id)
+    val before = tabManager.activeTab?.id
+    openNewTab(isIncognito = false, url = entry.url, profileId = profileId, groupId = match?.id, requireExactProfile = true)
+    if (tabManager.activeTab?.id == before) return false
     if (grouped && match == null) {
         tabManager.activeTab?.id?.let { tabManager.createGroup(groupName, groupColor, listOf(it)) }
     }
     TabSessionManager.removeClosedAsync(this, entry.id)
     onTabGroupsChanged()
+    return true
 }
 
 private fun MainActivity.reopenClosedTabs(
     snapshots: List<ClosedTabSnapshot>,
-    groups: List<TabGroup>,
+    groups: List<Pair<Int, TabGroup>>,
     placeholderTabId: String?,
     keepActiveId: String?
-) {
+): Boolean {
+    val eligible = snapshots.filter { WebProfiles.isAvailable(this, it.profileId) }
+    if (eligible.isEmpty()) return false
+    val restoredGroupIds = eligible.mapNotNull { it.groupId }.toSet()
     val groupsEnabled = TabGroupPrefs.isEnabled(prefs)
-    if (groupsEnabled) groups.forEach { tabManager.restoreGroup(it) }
+    if (groupsEnabled) groups.sortedBy { it.first }.forEach { (position, group) ->
+        if (group.id in restoredGroupIds) {
+            val owner = group.ownerProfileId
+            val safeGroup = if (owner == null || WebProfiles.isAvailable(this, owner)) group
+                else group.copy(ownerProfileId = null)
+            tabManager.restoreGroup(safeGroup, position)
+        }
+    }
     val currentActiveId = tabManager.activeTab?.id
-    val reopenedIds = snapshots.map { snapshot ->
+    val reopened = eligible.mapNotNull { snapshot ->
         val id = java.util.UUID.randomUUID().toString()
-        openNewTabSilent(
+        val opened = openNewTabSilent(
             snapshot.url,
             id = id,
             deferLoad = true,
@@ -165,10 +198,12 @@ private fun MainActivity.reopenClosedTabs(
             groupId = snapshot.groupId.takeIf { groupsEnabled },
             isPinned = snapshot.isPinned
         )
-        id
+        if (opened) snapshot to id else null
     }
+    if (reopened.isEmpty()) return false
+    val reopenedIds = reopened.map { it.second }.toSet()
     val order = tabManager.tabs.map { it.id }.filterNot { it in reopenedIds }.toMutableList()
-    snapshots.zip(reopenedIds).forEach { (snapshot, id) -> order.add(snapshot.index.coerceIn(0, order.size), id) }
+    reopened.forEach { (snapshot, id) -> order.add(snapshot.index.coerceIn(0, order.size), id) }
     tabManager.reorderTo(order)
     tabManager.normalizeGroups()
     val placeholder = placeholderTabId?.let { id -> tabManager.tabs.firstOrNull { it.id == id } }
@@ -178,11 +213,12 @@ private fun MainActivity.reopenClosedTabs(
     }
     val targetId = when {
         keepActiveId != null && tabManager.tabs.any { it.id == keepActiveId } -> keepActiveId
-        placeholderUntouched || keepActiveId == null -> reopenedIds.first()
+        placeholderUntouched || keepActiveId == null -> reopened.first().second
         else -> currentActiveId
     }
     val targetIndex = tabManager.tabs.indexOfFirst { it.id == targetId }
     if (targetIndex >= 0) tabManager.switchTo(targetIndex)
     attachActiveWebView()
     onTabGroupsChanged()
+    return true
 }

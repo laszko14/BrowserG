@@ -12,12 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -147,7 +146,6 @@ internal fun SearchOverlay(
     suggestions: List<SuggestionItem>,
     statusBarPaddingPx: Int,
     display: SuggestionDisplay,
-    navBarPaddingPx: Int = 0,
     onQueryChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
     onVoiceSearch: () -> Unit,
@@ -381,14 +379,12 @@ internal fun SearchOverlay(
         }
     }
 
-    val bottomInsetPx = maxOf(WindowInsets.ime.getBottom(density), navBarPaddingPx)
     Surface(color = colors.background, modifier = modifier.fillMaxSize()) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize().padding(
-                top = with(density) { statusBarPaddingPx.toDp() },
-                bottom = with(density) { bottomInsetPx.toDp() }
-            )
+            modifier = Modifier.fillMaxSize()
+                .padding(top = with(density) { statusBarPaddingPx.toDp() })
+                .imePadding()
         ) {
             if (isBottom) {
                 Box(modifier = Modifier.weight(1f, fill = true), contentAlignment = Alignment.BottomCenter) { suggestionsList() }

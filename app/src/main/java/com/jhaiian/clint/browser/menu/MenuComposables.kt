@@ -281,7 +281,11 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
 )
 
 @Composable
-internal fun MenuTriggerButton(activity: MainActivity, modifier: Modifier = Modifier) {
+internal fun MenuTriggerButton(
+    activity: MainActivity,
+    modifier: Modifier = Modifier,
+    trigger: (@Composable (onClick: () -> Unit) -> Unit)? = null
+) {
     var expanded by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<BrowserMenuSnapshot?>(null) }
     val colors = LocalClintColors.current
@@ -297,15 +301,20 @@ internal fun MenuTriggerButton(activity: MainActivity, modifier: Modifier = Modi
     }
 
     Box(modifier = modifier) {
-        IconButton(onClick = {
+        val openMenu = {
             snapshot = activity.buildMenuSnapshot(snapshot)
             expanded = true
-        }) {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.menu),
-                tint = colors.iconTint
-            )
+        }
+        if (trigger != null) {
+            trigger(openMenu)
+        } else {
+            IconButton(onClick = openMenu) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.menu),
+                    tint = colors.iconTint
+                )
+            }
         }
 
         val menuStyle = activity.prefs.getString("menu_style", "popup") ?: "popup"

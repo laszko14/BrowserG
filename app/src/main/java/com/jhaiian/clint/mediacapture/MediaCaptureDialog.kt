@@ -1,5 +1,6 @@
 package com.jhaiian.clint.mediacapture
 
+import androidx.compose.ui.platform.LocalResources
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -90,7 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
-import com.jhaiian.clint.downloads.formatElapsed
+import com.jhaiian.clint.downloads.formatUiElapsed
 import com.jhaiian.clint.ui.ClintCheckbox
 import com.jhaiian.clint.ui.ClintDialogStatusBarEffect
 import com.jhaiian.clint.ui.ClintOutlinedTextField
@@ -100,7 +101,7 @@ import com.jhaiian.clint.ui.listscreen.ListMenuItem
 import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.rememberSheetFlingConnection
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import java.util.Locale
 
 private const val INFO_SEPARATOR = "  •  "
@@ -196,7 +197,7 @@ fun MediaCaptureDialog(
         selectionMode -> {
             val base = stringResource(R.string.media_capture_selected_count, selectedEntries.size)
             if (selectedBytes > 0L) {
-                base + INFO_SEPARATOR + stringResource(R.string.media_capture_estimated_size, formatFileSize(selectedBytes))
+                base + INFO_SEPARATOR + stringResource(R.string.media_capture_estimated_size, formatUiFileSize(selectedBytes))
             } else {
                 base
             }
@@ -806,12 +807,14 @@ private fun mediaKindIcon(kind: MediaKind): ImageVector = when (kind) {
     MediaKind.SUBTITLE -> Icons.Filled.Subtitles
 }
 
+@Composable
 private fun formatBitrate(bitsPerSec: Long): String {
+    val locale = LocalResources.current.configuration.locales[0]
     val mbps = bitsPerSec / 1_000_000.0
     return if (mbps >= 1.0) {
-        String.format(Locale.US, "%.1f Mbps", mbps)
+        String.format(locale, "%.1f Mbps", mbps)
     } else {
-        String.format(Locale.US, "%.0f Kbps", bitsPerSec / 1000.0)
+        String.format(locale, "%.0f kbps", bitsPerSec / 1000.0)
     }
 }
 
@@ -820,14 +823,19 @@ internal fun mediaCaptureTitle(media: DetectedMedia): String {
     media.label?.takeIf { it.isNotBlank() }?.let { return it }
     if (media.width != null && media.height != null) return "${media.width}×${media.height}"
     val name = remember(media.url) { runCatching { Uri.parse(media.url).lastPathSegment }.getOrNull() }
-    return name?.takeIf { it.isNotBlank() } ?: media.format
+    return name?.takeIf { it.isNotBlank() } ?: mediaFormatText(media)
 }
 
+@Composable
+private fun mediaFormatText(media: DetectedMedia): String =
+    if (media.format == "UNKNOWN") stringResource(R.string.media_format_unknown) else media.format
+
+@Composable
 private fun mediaCaptureLanguage(media: DetectedMedia): String? {
     if (media.kind == MediaKind.VIDEO) return null
     val tag = media.language?.takeIf { it.isNotBlank() } ?: return null
     val locale = Locale.forLanguageTag(tag.replace('_', '-'))
-    val localName = locale.getDisplayName(Locale.getDefault()).takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
+    val localName = locale.getDisplayName(LocalResources.current.configuration.locales[0]).takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
     val englishName = locale.getDisplayName(Locale.ENGLISH).takeIf { it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
     val name = localName ?: tag.uppercase(Locale.ROOT)
     val label = media.label
@@ -846,17 +854,17 @@ private fun mediaCaptureInfoChips(media: DetectedMedia, estimate: HlsSegmentEsti
     val chips = mutableListOf<MediaInfoChip>()
     val exactBytes = media.sizeBytes?.takeIf { it > 0L }
     if (exactBytes != null) {
-        chips += MediaInfoChip(formatFileSize(exactBytes), MediaInfoChipKind.SIZE)
+        chips += MediaInfoChip(formatUiFileSize(exactBytes), MediaInfoChipKind.SIZE)
     } else {
         mediaEstimatedBytes(media)?.takeIf { it > 0L }?.let {
-            chips += MediaInfoChip(stringResource(R.string.media_capture_estimated_size, formatFileSize(it)), MediaInfoChipKind.SIZE)
+            chips += MediaInfoChip(stringResource(R.string.media_capture_estimated_size, formatUiFileSize(it)), MediaInfoChipKind.SIZE)
         }
     }
-    chips += MediaInfoChip(media.format)
+    chips += MediaInfoChip(mediaFormatText(media))
     mediaCaptureLanguage(media)?.let { chips += MediaInfoChip(it) }
     mediaCaptureCodecParts(media).forEach { chips += MediaInfoChip(it) }
     media.bandwidthBitsPerSec?.takeIf { it > 0L }?.let { chips += MediaInfoChip(formatBitrate(it)) }
-    media.durationSeconds?.takeIf { it > 0.0 }?.let { chips += MediaInfoChip(formatElapsed(it.toLong())) }
+    media.durationSeconds?.takeIf { it > 0.0 }?.let { chips += MediaInfoChip(formatUiElapsed(it.toLong())) }
     media.cueCount?.takeIf { it > 0 }?.let { chips += MediaInfoChip(stringResource(R.string.media_capture_cue_count, it)) }
     if (estimate != null) chips += MediaInfoChip(stringResource(R.string.media_capture_segments_count, estimate.segmentCount))
     if (media.isLive) chips += MediaInfoChip(stringResource(R.string.media_capture_live_badge), MediaInfoChipKind.ALERT)
@@ -883,9 +891,11 @@ private fun mediaCaptureCodecParts(media: DetectedMedia): List<String> {
     return parts
 }
 
+@Composable
 private fun formatFrameRate(rate: Double): String {
+    val locale = LocalResources.current.configuration.locales[0]
     val rounded = Math.round(rate)
-    return if (kotlin.math.abs(rate - rounded) < 0.01) rounded.toString() else String.format(Locale.getDefault(), "%.2f", rate)
+    return if (kotlin.math.abs(rate - rounded) < 0.01) String.format(locale, "%d", rounded) else String.format(locale, "%.2f", rate)
 }
 
 @Composable
@@ -910,10 +920,10 @@ private fun mediaCaptureOptionDetails(video: DetectedMedia, audio: DetectedMedia
     audio.bandwidthBitsPerSec?.takeIf { it > 0L }?.let { audioParts += formatBitrate(it) }
     val chips = mutableListOf<MediaInfoChip>()
     estimatedBytes?.takeIf { it > 0L }?.let {
-        chips += MediaInfoChip(stringResource(R.string.media_capture_estimated_size, formatFileSize(it)), MediaInfoChipKind.SIZE)
+        chips += MediaInfoChip(stringResource(R.string.media_capture_estimated_size, formatUiFileSize(it)), MediaInfoChipKind.SIZE)
     }
-    chips += MediaInfoChip(video.format)
-    (video.durationSeconds ?: audio.durationSeconds)?.takeIf { it > 0.0 }?.let { chips += MediaInfoChip(formatElapsed(it.toLong())) }
+    chips += MediaInfoChip(mediaFormatText(video))
+    (video.durationSeconds ?: audio.durationSeconds)?.takeIf { it > 0.0 }?.let { chips += MediaInfoChip(formatUiElapsed(it.toLong())) }
     if (video.isLive) chips += MediaInfoChip(stringResource(R.string.media_capture_live_badge), MediaInfoChipKind.ALERT)
     return MediaOptionDetails(
         videoLine = videoParts.takeIf { it.isNotEmpty() }
@@ -985,7 +995,7 @@ private fun MediaCaptureRow(
     val context = LocalContext.current
     val estimate = media.estimate
     val optionBytes = if (audio != null) optionEstimatedBytes(MediaCaptureOption(media, audio)) else estimate?.estimatedBytes
-    val audioName = audio?.let { audioTrackName(it) ?: stringResource(R.string.media_capture_audio_track_number, audioOrdinal.coerceAtLeast(1)) }
+    val audioName = audio?.let { audioTrackName(it, LocalResources.current.configuration.locales[0]) ?: stringResource(R.string.media_capture_audio_track_number, audioOrdinal.coerceAtLeast(1)) }
     val details = if (audio != null) mediaCaptureOptionDetails(media, audio, optionBytes) else null
     val chips = details?.chips ?: mediaCaptureInfoChips(media, estimate)
     val title = mediaCaptureTitle(media).let { if (audioName != null) "$it + $audioName" else it }

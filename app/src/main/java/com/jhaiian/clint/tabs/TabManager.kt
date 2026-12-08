@@ -13,6 +13,28 @@ class TabManager {
     val activeTab: BrowserTab? get() = tabs.getOrNull(activeIndex)
     val count: Int get() = tabs.size
 
+    internal data class ArrangementTab(
+        val id: String,
+        val groupId: String?,
+        val profileId: String,
+        val isIncognito: Boolean,
+        val isPinned: Boolean,
+        val movable: Boolean
+    )
+
+    internal data class Arrangement(
+        val tabs: List<ArrangementTab>,
+        val groupIds: List<String>,
+        val profileId: String,
+        val isIncognito: Boolean
+    )
+
+    internal fun arrangement(): Arrangement = Arrangement(
+        tabs.map { ArrangementTab(it.id, it.groupId, it.profileId, it.isIncognito, it.isPinned,
+            !it.isPinned && !it.isRefreshLinkTab && !isGhostTab(it)) },
+        groups.map { it.id }, activeProfileId, activeTab?.isIncognito == true
+    )
+
     fun touchActive() {
         activeTab?.lastActiveAt = System.currentTimeMillis()
     }
@@ -39,6 +61,7 @@ class TabManager {
             tab.webView.clearCache(true)
             tab.webView.clearHistory()
         }
+        rememberUnownedGroupProfiles(setOfNotNull(tab.groupId))
         releaseWebView(tab)
         tabs.removeAt(index)
         if (!wasActive) {
@@ -55,7 +78,6 @@ class TabManager {
                 else -> activeIndex
             }
         }
-        pruneEmptyGroups()
     }
 
     private fun releaseWebView(tab: BrowserTab) {
@@ -105,7 +127,11 @@ class TabManager {
     }
 
     fun previews(): List<TabPreview> = tabs.filter { !isGhostTab(it) }.map {
-        TabPreview(it.id, it.title.ifBlank { "New Tab" }, if (com.jhaiian.clint.browser.home.isClintHomeUrl(it.url)) "" else it.url, it.isIncognito, it.profileId, it.webView.audioState, it.groupId, it.isPinned)
+        val isHome = com.jhaiian.clint.browser.home.isClintHomeUrl(it.url)
+        TabPreview(
+            it.id, if (isHome) "" else it.title, if (isHome) "" else it.url,
+            it.isIncognito, it.profileId, it.webView.audioState, it.groupId, it.isPinned
+        )
     }
 
     fun moveTab(fromIndex: Int, toIndex: Int) {
@@ -115,20 +141,11 @@ class TabManager {
         tabs.add(toIndex, tab)
         if (activeTabId != null) activeIndex = tabs.indexOfFirst { it.id == activeTabId }
         normalizeGroups()
+        syncGroupOrderFromTabs()
     }
 
     fun reorderTo(orderedIds: List<String>) {
-        val activeTabId = activeTab?.id
-        val byId = tabs.associateBy { it.id }
-        val reorderedVisible = orderedIds.mapNotNull { byId[it] }
-        if (reorderedVisible.size != orderedIds.size) return
-        val includedIds = orderedIds.toSet()
-        var cursor = 0
-        val result = tabs.map { tab -> if (tab.id in includedIds) reorderedVisible[cursor++] else tab }
-        tabs.clear()
-        tabs.addAll(result)
-        if (activeTabId != null) activeIndex = tabs.indexOfFirst { it.id == activeTabId }
-        normalizeGroups(activeTabId)
+        applyArrangement(orderedIds, emptyMap())
     }
 
     fun setPinned(tabIds: List<String>, pinned: Boolean) {
@@ -137,6 +154,7 @@ class TabManager {
         val targets = tabs.filter { it.id in ids && it.isPinned != pinned && !isGhostTab(it) && !it.isRefreshLinkTab }
         if (targets.isEmpty()) return
         val targetIds = targets.map { it.id }.toSet()
+        if (pinned) rememberUnownedGroupProfiles(targets.mapNotNull { it.groupId }.toSet())
         tabs.removeAll { it.id in targetIds }
         targets.forEach {
             it.isPinned = pinned
@@ -144,7 +162,6 @@ class TabManager {
         }
         tabs.addAll(tabs.indexOfLast { it.isPinned } + 1, targets)
         normalizeGroups(activeTabId)
-        pruneEmptyGroups()
     }
 
     fun sortTabs(mode: TabSortMode) {
@@ -161,14 +178,14 @@ class TabManager {
         }
         val ordered = pinned + units.sortedWith { a, b -> comparator.compare(a.first(), b.first()) }.flatten()
         reorderTo(ordered.map { it.id })
-        normalizeGroups()
+        syncGroupOrderFromTabs()
     }
 
     fun groupBySite(): Int {
         val buckets = tabs
             .filter { it.groupId == null && !it.isPinned && !isGhostTab(it) && !it.isRefreshLinkTab }
-            .groupBy { it.isIncognito to siteOf(it) }
-            .filter { it.key.second.isNotEmpty() && it.value.size >= 2 }
+            .groupBy { Triple(it.isIncognito, it.profileId, siteOf(it)) }
+            .filter { it.key.third.isNotEmpty() && it.value.size >= 2 }
         val usedColors = groups.map { it.color }.toMutableList()
         var created = 0
         buckets.values.forEach { members ->
@@ -211,84 +228,301 @@ class TabManager {
     fun createGroup(name: String, color: Int, tabIds: List<String>): TabGroup? {
         val members = groupableTabs(tabIds)
         val first = members.firstOrNull() ?: return null
-        val group = TabGroup(name = name, color = color, isIncognito = first.isIncognito)
-        groups.add(group)
-        moveIntoGroup(members.filter { it.isIncognito == group.isIncognito }, group.id)
-        return group(group.id)
+        if (members.size != tabIds.size || members.any {
+                it.isPinned || it.isIncognito != first.isIncognito || it.profileId != first.profileId
+            }) return null
+        val group = createEmptyGroup(name, color, first.isIncognito, first.profileId)
+        if (moveIntoGroup(members, group.id)) return group
+        groups.remove(group)
+        return null
     }
 
-    fun addToGroup(tabIds: List<String>, groupId: String) {
-        val group = group(groupId) ?: return
-        val members = groupableTabs(tabIds).filter { it.isIncognito == group.isIncognito && it.groupId != groupId }
-        moveIntoGroup(members, groupId)
+    fun createEmptyGroup(name: String, color: Int, isIncognito: Boolean, profileId: String): TabGroup =
+        TabGroup(name = name, color = color, isIncognito = isIncognito, ownerProfileId = profileId).also(groups::add)
+
+    internal fun groupProfiles(): Map<String, String?> {
+        val members = tabs.groupBy { it.groupId }
+        return groups.associate { group -> group.id to groupProfile(group, members[group.id].orEmpty()) }
     }
 
-    fun removeFromGroup(tabIds: List<String>) {
-        val activeTabId = activeTab?.id
-        val ids = tabIds.toSet()
-        val members = tabs.filter { it.id in ids && it.groupId != null }
-        if (members.isEmpty()) return
-        members.groupBy { it.groupId }.forEach { (groupId, leaving) ->
-            val groupTabs = tabs.filter { it.groupId == groupId }
-            val start = tabs.indexOf(groupTabs.first())
-            val remaining = groupTabs - leaving.toSet()
-            tabs.removeAll(leaving.toSet())
-            leaving.forEach { it.groupId = null }
-            val insertAt = remaining.lastOrNull()?.let { tabs.indexOf(it) + 1 } ?: start.coerceAtMost(tabs.size)
-            tabs.addAll(insertAt, leaving)
+    fun groupProfile(groupId: String): String? {
+        val group = group(groupId) ?: return null
+        return groupProfile(group, tabs.filter { it.groupId == groupId })
+    }
+
+    private fun groupProfile(group: TabGroup, members: List<BrowserTab>): String? {
+        val memberProfiles = members.map { it.profileId }.distinct()
+        val owner = group.ownerProfileId
+        return when {
+            memberProfiles.isEmpty() -> owner
+            memberProfiles.size != 1 -> null
+            owner == null || owner == memberProfiles.single() -> memberProfiles.single()
+            else -> null
         }
-        normalizeGroups(activeTabId)
-        pruneEmptyGroups()
+    }
+
+    internal fun rememberUnownedGroupProfiles(groupIds: Set<String> = groups.map { it.id }.toSet()) {
+        val candidates = groups.withIndex().filter { (_, group) ->
+            group.id in groupIds && !group.isIncognito && group.ownerProfileId == null
+        }
+        if (candidates.isEmpty()) return
+        val members = tabs.groupBy { it.groupId }
+        for ((index, group) in candidates) {
+            val current = members[group.id].orEmpty()
+            if (current.isEmpty() || current.any { it.isIncognito }) continue
+            val owner = groupProfile(group, current) ?: continue
+            groups[index] = group.copy(ownerProfileId = owner)
+        }
+    }
+
+    fun addToGroup(tabIds: List<String>, groupId: String): Boolean {
+        val group = group(groupId) ?: return false
+        val profile = groupProfile(groupId) ?: return false
+        val members = groupableTabs(tabIds)
+        if (members.size != tabIds.size || members.any {
+                it.isPinned || it.isIncognito != group.isIncognito || it.profileId != profile
+            }) return false
+        return moveIntoGroup(members.filter { it.groupId != groupId }, groupId)
+    }
+
+    fun removeFromGroup(tabIds: List<String>): Boolean {
+        val ids = tabIds.toSet()
+        if (ids.size != tabIds.size || tabs.count { it.id in ids } != ids.size) return false
+        val members = tabs.filter { it.id in ids && it.groupId != null }
+        if (members.isEmpty()) return false
+        val order = tabs.toMutableList()
+        members.groupBy { it.groupId }.forEach { (groupId, leaving) ->
+            val start = order.indexOfFirst { it.groupId == groupId }
+            order.removeAll(leaving.toSet())
+            val lastMember = order.indexOfLast { it.groupId == groupId }
+            order.addAll(if (lastMember >= 0) lastMember + 1 else start.coerceAtMost(order.size), leaving)
+        }
+        return applyArrangement(order.map { it.id }, members.associate { it.id to null })
     }
 
     fun ungroup(groupId: String) {
-        removeFromGroup(tabs.filter { it.groupId == groupId }.map { it.id })
-        groups.removeAll { it.id == groupId }
+        val members = tabs.filter { it.groupId == groupId }.map { it.id }
+        if (members.isEmpty() || removeFromGroup(members)) groups.removeAll { it.id == groupId }
     }
 
     fun updateGroup(groupId: String, transform: (TabGroup) -> TabGroup) {
         val index = groups.indexOfFirst { it.id == groupId }
-        if (index >= 0) groups[index] = transform(groups[index]).copy(id = groupId, isIncognito = groups[index].isIncognito)
-    }
-
-    fun restoreGroup(group: TabGroup) {
-        if (groups.none { it.id == group.id }) groups.add(group)
-    }
-
-    fun applyArrangement(orderedIds: List<String>, assignments: Map<String, String?>) {
-        val activeTabId = activeTab?.id
-        assignments.forEach { (tabId, groupId) ->
-            val tab = tabs.firstOrNull { it.id == tabId } ?: return@forEach
-            val target = group(groupId)
-            tab.groupId = if (target != null && target.isIncognito == tab.isIncognito && !isGhostTab(tab)) target.id else null
-            if (tab.groupId != null) tab.isPinned = false
+        if (index >= 0) {
+            val group = groups[index]
+            groups[index] = transform(group).copy(id = groupId, isIncognito = group.isIncognito, ownerProfileId = group.ownerProfileId)
         }
-        reorderTo(orderedIds)
-        normalizeGroups(activeTabId)
-        pruneEmptyGroups()
     }
 
-    fun pruneEmptyGroups() {
-        groups.retainAll { group -> tabs.any { it.groupId == group.id } }
+    fun restoreGroup(group: TabGroup, position: Int = groups.size) {
+        if (groups.none { it.id == group.id }) groups.add(position.coerceIn(0, groups.size), group)
+    }
+
+    // Validate the entire permutation before applying any assignment.
+    fun applyArrangement(orderedIds: List<String>, assignments: Map<String, String?>): Boolean {
+        val byId = tabs.associateBy { it.id }
+        val orderedSet = orderedIds.toSet()
+        if (byId.size != tabs.size || orderedIds.size != orderedSet.size || !byId.keys.containsAll(orderedSet) ||
+            !orderedSet.containsAll(assignments.keys)
+        ) return false
+        val changes = assignments.filter { (id, groupId) -> byId.getValue(id).groupId != groupId }
+        if (changes.any { (id, groupId) ->
+                val tab = byId.getValue(id)
+                tab.isPinned || tab.isRefreshLinkTab || isGhostTab(tab) ||
+                    (groupId != null && !canJoinGroup(tab, groupId))
+            }) return false
+
+        val reordered = orderedIds.map(byId::getValue).iterator()
+        val fullOrder = tabs.map { if (it.id in orderedSet) reordered.next() else it }
+        commitArrangement(fullOrder, changes, byId)
+        return true
+    }
+
+    internal fun undoArrangement(previous: Arrangement, expected: Arrangement): Boolean {
+        if (arrangement() != expected || previous.profileId != expected.profileId ||
+            previous.isIncognito != expected.isIncognito
+        ) return false
+        val live = expected.tabs.associateBy { it.id }
+        val byId = tabs.associateBy { it.id }
+        val groupById = groups.associateBy { it.id }
+        val previousIds = previous.tabs.map { it.id }.toSet()
+        val targetGroups = previous.groupIds.toSet()
+        if (live.size != tabs.size || previous.tabs.size != tabs.size || previousIds != live.keys ||
+            targetGroups.size != previous.groupIds.size || !groupById.keys.containsAll(targetGroups)
+        ) return false
+
+        val changes = mutableMapOf<String, String?>()
+        for (original in previous.tabs) {
+            val current = live.getValue(original.id)
+            if (original.copy(groupId = current.groupId) != current) return false
+            val groupId = original.groupId
+            if (groupId != null && (groupId !in targetGroups || groupById.getValue(groupId).isIncognito != original.isIncognito)) {
+                return false
+            }
+            if (groupId != current.groupId) {
+                if (!current.movable) return false
+                // The exact pre-action membership is authoritative, including mixed groups.
+                changes[original.id] = groupId
+            }
+        }
+        commitArrangement(previous.tabs.map { byId.getValue(it.id) }, changes, byId, previous.groupIds)
+        return true
+    }
+
+    private fun commitArrangement(
+        order: List<BrowserTab>,
+        changes: Map<String, String?>,
+        byId: Map<String, BrowserTab>,
+        groupOrder: List<String>? = null
+    ) {
+        val activeId = activeTab?.id
+        rememberUnownedGroupProfiles(changes.keys.mapNotNull { byId.getValue(it).groupId }.toSet())
+        changes.forEach { (id, groupId) -> byId.getValue(id).groupId = groupId }
+        if (groupOrder != null) {
+            val currentGroups = groups.associateBy { it.id }
+            groups.clear()
+            groups.addAll(groupOrder.map(currentGroups::getValue))
+        }
+        tabs.clear()
+        tabs.addAll(order)
+        normalizeGroups(activeId)
+    }
+
+    private fun canJoinGroup(tab: BrowserTab, groupId: String): Boolean =
+        group(groupId)?.isIncognito == tab.isIncognito && groupProfile(groupId) == tab.profileId
+
+    fun moveCard(tabId: String, groupId: String?, anchorId: String? = null, after: Boolean = false): Boolean {
+        val source = tabs.firstOrNull { it.id == tabId } ?: return false
+        if (source.isPinned || source.isRefreshLinkTab || isGhostTab(source) || anchorId == tabId) return false
+        if (source.groupId != groupId && groupId != null && !canJoinGroup(source, groupId)) return false
+        val remaining = tabs.filter { it.id != tabId }.toMutableList()
+        val position = if (anchorId != null) {
+            val index = remaining.indexOfFirst { it.id == anchorId }
+            val anchor = remaining.getOrNull(index) ?: return false
+            if (anchor.isIncognito != source.isIncognito || anchor.profileId != source.profileId ||
+                anchor.groupId != groupId || anchor.isPinned || anchor.isRefreshLinkTab || isGhostTab(anchor)
+            ) return false
+            index + if (after) 1 else 0
+        } else {
+            if (groupId != null && !canJoinGroup(source, groupId)) return false
+            val end = remaining.indexOfLast {
+                it.isIncognito == source.isIncognito && it.profileId == source.profileId &&
+                    it.groupId == groupId && !it.isPinned && !it.isRefreshLinkTab && !isGhostTab(it)
+            }
+            if (end >= 0) end + 1 else tabs.indexOf(source).coerceAtMost(remaining.size)
+        }
+        remaining.add(position, source)
+        val order = remaining.map { it.id }
+        if (groupId == source.groupId && order == tabs.map { it.id }) return false
+        return applyArrangement(order, mapOf(tabId to groupId))
+    }
+
+    fun moveCardOutsideGroup(tabId: String, anchorGroupId: String, after: Boolean): Boolean {
+        val source = tabs.firstOrNull { it.id == tabId } ?: return false
+        if (source.isPinned || source.isRefreshLinkTab || isGhostTab(source) ||
+            !canJoinGroup(source, anchorGroupId)
+        ) return false
+        val order = tabs.filter { it.id != tabId }.toMutableList()
+        val anchor = if (after) order.indexOfLast { it.groupId == anchorGroupId }
+            else order.indexOfFirst { it.groupId == anchorGroupId }
+        if (anchor < 0) return false
+        order.add(anchor + if (after) 1 else 0, source)
+        return applyArrangement(order.map { it.id }, mapOf(tabId to null))
+    }
+
+    fun moveGroupBesideCard(groupId: String, anchorId: String, after: Boolean): Boolean {
+        val group = group(groupId) ?: return false
+        val profile = groupProfile(groupId) ?: return false
+        val members = tabs.filter { it.groupId == groupId }
+        if (members.isEmpty()) return false
+        val order = tabs.filter { it.groupId != groupId }.toMutableList()
+        val index = order.indexOfFirst { it.id == anchorId }
+        val anchor = order.getOrNull(index) ?: return false
+        if (anchor.groupId != null || anchor.isPinned || anchor.isRefreshLinkTab || isGhostTab(anchor) ||
+            anchor.isIncognito != group.isIncognito || anchor.profileId != profile
+        ) return false
+        order.addAll(index + if (after) 1 else 0, members)
+        if (!applyArrangement(order.map { it.id }, emptyMap())) return false
+        syncGroupOrderFromTabs()
+        return true
+    }
+
+    fun moveGroup(groupId: String, anchorId: String, after: Boolean): Boolean {
+        val source = group(groupId) ?: return false
+        val anchor = group(anchorId) ?: return false
+        if (source.id == anchor.id || source.isIncognito != anchor.isIncognito) return false
+        val sameMode = groups.filter { it.isIncognito == source.isIncognito && it.id != source.id }.toMutableList()
+        sameMode.add(sameMode.indexOf(anchor) + if (after) 1 else 0, source)
+        val order = sameMode.iterator()
+        val updated = groups.map { if (it.isIncognito == source.isIncognito) order.next() else it }
+        if (updated == groups) return false
+
+        val members = tabs.filter { it.groupId != null }.groupBy { it.groupId }
+        val replacements = sameMode.mapNotNull { members[it.id] }.iterator()
+        val groupIds = sameMode.map { it.id }.toSet()
+        val emitted = mutableSetOf<String>()
+        val tabOrder = tabs.flatMap { tab ->
+            val id = tab.groupId
+            when {
+                id == null || id !in groupIds -> listOf(tab.id)
+                emitted.add(id) -> replacements.next().map { it.id }
+                else -> emptyList()
+            }
+        }
+        if (!applyArrangement(tabOrder, emptyMap())) return false
+        groups.clear()
+        groups.addAll(updated)
+        return true
+    }
+
+    fun syncGroupOrderFromTabs() {
+        for (privateMode in listOf(false, true)) {
+            val order = tabs.asSequence()
+                .filter { it.isIncognito == privateMode }
+                .mapNotNull { group(it.groupId) }
+                .distinctBy { it.id }
+                .toList()
+            val ids = order.map { it.id }.toSet()
+            val replacements = order.iterator()
+            for (index in groups.indices) {
+                if (groups[index].id in ids) groups[index] = replacements.next()
+            }
+        }
+    }
+
+    fun removeEmptyGroupsOwnedBy(profileId: String): Boolean {
+        val occupiedIds = tabs.mapNotNull { it.groupId }.toSet()
+        return groups.removeAll { it.ownerProfileId == profileId && it.id !in occupiedIds }
+    }
+
+    internal fun forgetDeletedProfileOwnership(profileId: String): Boolean {
+        var changed = removeEmptyGroupsOwnedBy(profileId)
+        for (index in groups.indices) {
+            val group = groups[index]
+            if (group.ownerProfileId == profileId) {
+                groups[index] = group.copy(ownerProfileId = null)
+                changed = true
+            }
+        }
+        return changed
     }
 
     fun normalizeGroups(activeTabId: String? = activeTab?.id) {
+        val groupsById = groups.associateBy { it.id }
         tabs.forEach { tab ->
-            val group = group(tab.groupId)
+            val group = tab.groupId?.let { groupsById[it] }
             if (tab.groupId != null && (group == null || group.isIncognito != tab.isIncognito || tab.isRefreshLinkTab || tab.isPinned)) tab.groupId = null
         }
+        val members = tabs.groupBy { it.groupId }
         val emitted = mutableSetOf<String>()
         val ordered = ArrayList<BrowserTab>(tabs.size)
         tabs.forEach { tab ->
             val groupId = tab.groupId
             if (groupId == null) ordered.add(tab)
-            else if (emitted.add(groupId)) ordered.addAll(tabs.filter { it.groupId == groupId })
+            else if (emitted.add(groupId)) ordered.addAll(members.getValue(groupId))
         }
         tabs.clear()
         tabs.addAll(ordered.filter { it.isPinned })
         tabs.addAll(ordered.filter { !it.isPinned })
-        val groupOrder = tabs.mapNotNull { it.groupId }.distinct()
-        groups.sortBy { group -> groupOrder.indexOf(group.id).let { if (it < 0) Int.MAX_VALUE else it } }
         if (activeTabId != null) {
             val index = tabs.indexOfFirst { it.id == activeTabId }
             if (index >= 0) activeIndex = index
@@ -301,23 +535,15 @@ class TabManager {
         return tabIds.distinct().mapNotNull { byId[it] }.filter { !isGhostTab(it) && !it.isRefreshLinkTab }
     }
 
-    private fun moveIntoGroup(members: List<BrowserTab>, groupId: String) {
-        if (members.isEmpty()) {
-            pruneEmptyGroups()
-            return
-        }
-        val activeTabId = activeTab?.id
-        val existing = tabs.filter { it.groupId == groupId }
-        val anchor = members.minOf { tabs.indexOf(it) }
-        tabs.removeAll(members.toSet())
-        members.forEach {
-            it.groupId = groupId
-            it.isPinned = false
-        }
-        val insertAt = existing.lastOrNull()?.let { tabs.indexOf(it) + 1 } ?: anchor.coerceAtMost(tabs.size)
-        tabs.addAll(insertAt, members)
-        normalizeGroups(activeTabId)
-        pruneEmptyGroups()
+    private fun moveIntoGroup(members: List<BrowserTab>, groupId: String): Boolean {
+        if (members.isEmpty()) return false
+        val ids = members.map { it.id }.toSet()
+        val anchor = tabs.indexOfFirst { it.id in ids }
+        val order = tabs.filterNot { it.id in ids }.toMutableList()
+        val lastMember = order.indexOfLast { it.groupId == groupId }
+        val position = if (lastMember >= 0) lastMember + 1 else anchor.coerceIn(0, order.size)
+        order.addAll(position, members)
+        return applyArrangement(order.map { it.id }, members.associate { it.id to groupId })
     }
 
     fun destroyAll() {

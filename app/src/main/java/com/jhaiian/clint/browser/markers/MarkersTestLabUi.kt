@@ -90,7 +90,7 @@ internal fun MarkersTestLabUi(activity: MainActivity, modifier: Modifier = Modif
             title = { Text(stringResource(R.string.markers_test_report_title)) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.markers_test_result_reason, state.stopReason ?: "UNKNOWN"))
+                    Text(stringResource(R.string.markers_test_result_reason, stringResource(markerStopReasonRes(state.stopReason))))
                     Text(stringResource(R.string.markers_test_result_counts, state.candidateCount, state.eventCount))
                     Text(
                         stringResource(
@@ -120,7 +120,7 @@ internal fun MarkersTestLabUi(activity: MainActivity, modifier: Modifier = Modif
             confirmButton = {
                 TextButton(onClick = {
                     val manager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    manager.setPrimaryClip(android.content.ClipData.newPlainText("Markers TestLab JSON", report))
+                    manager.setPrimaryClip(android.content.ClipData.newPlainText(activity.getString(R.string.markers_test_clip_label), report))
                 }) { Text(stringResource(R.string.markers_test_copy_json)) }
             },
             dismissButton = {
@@ -152,4 +152,19 @@ private fun MarkerExportDetails(result: MarkerReportExport) {
         MarkerExportRead.NOT_ATTEMPTED -> R.string.video_markers_export_not_attempted
     })
     Text(stringResource(R.string.video_markers_export_details, write, close, read))
+}
+
+private fun markerStopReasonRes(reason: String?): Int = when (reason) {
+    "MANUAL" -> R.string.markers_stop_manual
+    "DEADLINE" -> R.string.markers_stop_deadline
+    "TAB_DEACTIVATED" -> R.string.markers_stop_tab
+    "SESSION_DESTROYED" -> R.string.markers_stop_session
+    "OWNER_DESTROYED" -> R.string.markers_stop_owner
+    "ON_PAUSE", "ON_STOP" -> R.string.markers_stop_background
+    "PROFILE_CHANGED" -> R.string.markers_stop_profile
+    "DOCUMENT_PORT_SCOPE_UNVERIFIED" -> R.string.markers_stop_scope
+    "UNRELATED_TAB" -> R.string.markers_stop_unrelated_tab
+    "HANDOVER_UNCONFIRMED" -> R.string.markers_stop_handover
+    "MPV_HANDOFF" -> R.string.markers_stop_mpv
+    else -> R.string.markers_stop_unknown
 }

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_folders_view">Widok folderów</string>
+    <string name="tab_folders_legacy">Dotychczasowy widok kart</string>
+    <string name="tab_folders_normal">Zwykłe</string>
+    <string name="tab_folders_private">Incognito</string>
+    <string name="tab_folders_mode_count">%1$s · %2$d</string>
+    <string name="tab_folders_heading">Grupy kart</string>
+    <string name="tab_folders_heading_singular">Grupa</string>
+    <string name="tab_folders_manage">Zarządzaj grupami</string>
+    <string name="tab_folders_loose">Bez grupy</string>
+    <string name="tab_folders_no_groups">Brak grup kart</string>
+    <string name="tab_folders_no_loose">Brak kart bez grupy</string>
+    <string name="tab_folders_empty">W tej grupie nie ma kart</string>
+    <string name="tab_folders_add">Do grupy</string>
+    <string name="tab_folders_add_loose">Nowa karta bez grupy</string>
+    <string name="tab_folders_done">Gotowe</string>
+    <string name="tab_folders_earlier">Przesuń folder wcześniej</string>
+    <string name="tab_folders_later">Przesuń folder później</string>
+    <string name="tab_folders_up">Przesuń wyżej</string>
+    <string name="tab_folders_down">Przesuń niżej</string>
+    <string name="tab_folders_move">Przenieś kartę</string>
+    <string name="tab_folders_move_selected">Przenieś zaznaczone karty</string>
+    <string name="tab_folders_open">Otwórz kartę %1$s</string>
+    <string name="tab_folders_options">Opcje karty %1$s</string>
+    <string name="tab_folders_close">Zamknij kartę %1$s</string>
+    <string name="tab_folders_drag">Zmień kolejność lub przeciągnij kartę %1$s</string>
+    <string name="tab_folders_current">Bieżąca karta</string>
+    <string name="tab_folders_active_group">Aktywna grupa</string>
+    <string name="tab_folders_expanded">Rozwinięta</string>
+    <string name="tab_folders_collapsed">Zwinięta</string>
+    <string name="tab_folders_group_options">Opcje grupy %1$s</string>
+    <string name="tab_folders_rename">Zmień nazwę grupy</string>
+    <string name="tab_folders_recolor">Zmień kolor grupy</string>
+    <string name="tab_folders_context_unavailable">Kontekst przeglądania tej grupy jest niedostępny</string>
+    <string name="tab_folders_results">Wyniki wyszukiwania</string>
+    <plurals name="tab_folders_group_count">
+        <item quantity="one">%d grupa</item>
+        <item quantity="few">%d grupy</item>
+        <item quantity="many">%d grup</item>
+        <item quantity="other">%d grupy</item>
+    </plurals>
+    <string name="tab_folders_select">Zaznacz kartę %1$s</string>
+    <string name="tab_folders_deselect">Odznacz kartę %1$s</string>
+    <string name="tab_session_restore_failed">Nie udało się odczytać zapisanej sesji kart.</string>
+    <string name="tab_session_restore_retry">Ponów</string>
+    <string name="tab_profile_delete_failed">Nie udało się zakończyć usuwania profilu.</string>
+</resources>

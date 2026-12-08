@@ -8,7 +8,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FindInPage
@@ -19,8 +18,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.home.HOMEPAGE_SHAPE_PILL
@@ -59,12 +64,29 @@ enum class ToolbarButton(val id: String, val canHide: Boolean) {
     }
 }
 
+private val CloseTabIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "CloseTab", defaultWidth = 24.dp, defaultHeight = 24.dp,
+        viewportWidth = 24f, viewportHeight = 24f
+    ).addPath(
+        pathData = PathParser().parsePathString(
+            "M11 19H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1.5" +
+                "M22 17a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0Z" +
+                "M16 15.5l3 3m0-3-3 3"
+        ).toNodes(),
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.6f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round
+    ).build()
+}
+
 fun ToolbarButton.icon(): ImageVector = when (this) {
     ToolbarButton.EXTENSIONS -> Icons.Filled.Extension
     ToolbarButton.MEDIA_CAPTURE -> Icons.Filled.VideoLibrary
     ToolbarButton.PROFILE -> Icons.Filled.AccountCircle
     ToolbarButton.TAB_COUNT -> Icons.Filled.Tab
-    ToolbarButton.CLOSE_TAB -> Icons.Filled.Close
+    ToolbarButton.CLOSE_TAB -> CloseTabIcon
     ToolbarButton.MENU -> Icons.Filled.MoreVert
 }
 
@@ -89,6 +111,8 @@ enum class BottomBarAction(val id: String) {
     DOWNLOADS("downloads"),
     HISTORY("history"),
     FIND_IN_PAGE("find_in_page"),
+    BOOKMARKS("bookmarks"),
+    CLOSE_TAB("close_tab"),
     MENU("menu");
 
     val canLongPress: Boolean get() = this != MENU
@@ -111,6 +135,8 @@ fun BottomBarAction.icon(): ImageVector = when (this) {
     BottomBarAction.DOWNLOADS -> Icons.Filled.Download
     BottomBarAction.HISTORY -> Icons.Filled.History
     BottomBarAction.FIND_IN_PAGE -> Icons.Filled.FindInPage
+    BottomBarAction.BOOKMARKS -> Icons.Outlined.CollectionsBookmark
+    BottomBarAction.CLOSE_TAB -> CloseTabIcon
     BottomBarAction.MENU -> Icons.Filled.MoreVert
 }
 
@@ -126,6 +152,8 @@ fun BottomBarAction.titleRes(): Int = when (this) {
     BottomBarAction.DOWNLOADS -> R.string.menu_downloads
     BottomBarAction.HISTORY -> R.string.menu_history
     BottomBarAction.FIND_IN_PAGE -> R.string.menu_find_in_page
+    BottomBarAction.BOOKMARKS -> R.string.menu_bookmarks
+    BottomBarAction.CLOSE_TAB -> R.string.close_tab
     BottomBarAction.MENU -> R.string.menu
 }
 
@@ -158,7 +186,6 @@ object ToolbarCustomizationStore {
     private const val PREF_BOTTOM_POSITION = "bottom_bar_in_bottom_position"
 
     const val MIN_BOTTOM_ACTIONS = 3
-    const val MAX_BOTTOM_ACTIONS = 6
 
     fun isLayoutKey(key: String?): Boolean = key == PREF_ORDER || key == PREF_HIDDEN || key == PREF_BOTTOM ||
         key == PREF_LONG_PRESS || key == PREF_COMPACT || key == PREF_LABELS || key == PREF_BOTTOM_POSITION ||
@@ -192,7 +219,7 @@ object ToolbarCustomizationStore {
         return ToolbarLayout(
             order,
             hidden,
-            if (bottom.size in MIN_BOTTOM_ACTIONS..MAX_BOTTOM_ACTIONS) bottom else BottomBarAction.DEFAULT,
+            if (bottom.size in MIN_BOTTOM_ACTIONS..BottomBarAction.entries.size) bottom else BottomBarAction.DEFAULT,
             longPress,
             prefs.getBoolean(PREF_COMPACT, false),
             prefs.getBoolean(PREF_LABELS, false),

@@ -358,6 +358,9 @@ fun LookAndFeelPane(activity: SettingsActivity) {
         onCustomizeMenuRowClicked = {
             activity.startActivity(Intent(activity, com.jhaiian.clint.settings.menucustomization.MenuCustomizationActivity::class.java))
         },
+        onCustomizeLinkContextRowClicked = {
+            activity.startActivity(Intent(activity, com.jhaiian.clint.settings.toolbarcustomization.LinkContextCustomizationActivity::class.java))
+        },
         onCustomizeToolbarRowClicked = {
             activity.startActivity(Intent(activity, com.jhaiian.clint.settings.toolbarcustomization.ToolbarCustomizationActivity::class.java))
         },
@@ -1090,17 +1093,15 @@ fun MiscPane(activity: SettingsActivity) {
 }
 
 private const val CRASH_FILENAME_DATE_FORMAT = "yyyyMMdd_HHmmss"
-private const val CRASH_DISPLAY_DATE_FORMAT = "MMM d, yyyy  HH:mm:ss"
 
 private fun readCrashReportsFromDisk(context: Context): List<CrashReportItem> {
     val appContext = context.applicationContext
     val fileDateFmt = java.text.SimpleDateFormat(CRASH_FILENAME_DATE_FORMAT, java.util.Locale.US)
-    val displayFmt = java.text.SimpleDateFormat(CRASH_DISPLAY_DATE_FORMAT, java.util.Locale.US)
     CrashHandler.deleteOldReports(appContext)
     return CrashHandler.getCrashFiles(appContext).map { file ->
         val nameWithoutExt = file.nameWithoutExtension.removePrefix("crash_")
         val date = runCatching { fileDateFmt.parse(nameWithoutExt) }.getOrNull()
-        val title = date?.let { displayFmt.format(it) } ?: file.name
+        val title = date?.let { com.jhaiian.clint.util.formatUiDateTime(context, it.time) } ?: file.name
         CrashReportItem(file, title, file.readText())
     }
 }
@@ -1139,7 +1140,7 @@ fun DebugPane(activity: SettingsActivity) {
         val clipboardManager = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val truncated = content.length > MAX_CRASH_CLIP_CHARS
         val clipped = if (truncated) content.take(MAX_CRASH_CLIP_CHARS) + "\n${activity.getString(R.string.crash_log_truncated)}" else content
-        clipboardManager.setPrimaryClip(android.content.ClipData.newPlainText("Clint Crash Report", clipped))
+        clipboardManager.setPrimaryClip(android.content.ClipData.newPlainText(activity.getString(R.string.crash_report_clip_label), clipped))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             val msg = if (truncated) activity.getString(R.string.crash_copied_truncated) else activity.getString(R.string.crash_copied)
             android.widget.Toast.makeText(activity, msg, android.widget.Toast.LENGTH_SHORT).show()
@@ -1176,7 +1177,7 @@ fun DebugPane(activity: SettingsActivity) {
         },
         onCopyTemplate = {
             val clipboardManager = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboardManager.setPrimaryClip(android.content.ClipData.newPlainText("Bug Report Template", uiState.reportTemplate))
+            clipboardManager.setPrimaryClip(android.content.ClipData.newPlainText(activity.getString(R.string.bug_report_template_clip_label), uiState.reportTemplate))
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 android.widget.Toast.makeText(activity, activity.getString(R.string.crash_template_copied), android.widget.Toast.LENGTH_SHORT).show()
             }

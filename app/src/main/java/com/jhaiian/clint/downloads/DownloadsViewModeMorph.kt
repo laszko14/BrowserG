@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import com.jhaiian.clint.util.formatRelativeTimestamp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -629,8 +629,8 @@ private class TileTexts(
 private fun rememberTileTexts(item: DownloadItem, thumbnail: DownloadThumbnail?): TileTexts {
     val kind = downloadFileKind(item.filename)
     val details = libraryMetaParts(item, thumbnail, includeSize = false)
-    val size = formatFileSize(item.bytesDownloaded)
-    val timestamp = libraryTimestamp(item).takeIf { it > 0L }?.let { formatRelativeTimestamp(it) }
+    val size = formatUiFileSize(item.bytesDownloaded)
+    val timestamp = libraryTimestamp(item).takeIf { it > 0L }?.let { formatRelativeTimestamp(androidx.compose.ui.platform.LocalContext.current, it) }
     val duration = thumbnail?.durationMs?.takeIf { it > 0L }?.let { formatMediaDuration(it) }
     val extension = item.filename.substringAfterLast('.', "").uppercase()
     return TileTexts(

@@ -1,5 +1,6 @@
 package com.jhaiian.clint.backup
 
+import com.jhaiian.clint.util.LocaleHelper
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -157,6 +158,14 @@ object RestoreManager {
         onProgress(completed, total)
 
         ZipFile(plainZipFile).use { zip ->
+            val restoresDefaultPreferences = BackupCategory.SETTINGS in selectedCategories &&
+                manifest.entries.any {
+                    it.id == "settings_default_prefs" && it.category == BackupCategory.SETTINGS.id &&
+                        zip.getEntry(it.zipPath) != null
+                }
+            check(!restoresDefaultPreferences || LocaleHelper.preserveLegacyPolicy(appContext)) {
+                "Could not preserve device-local website language policy before restoring preferences"
+            }
             for (category in selectedCategories) {
                 var restoredAny = false
                 for (target in BackupTargets.forCategory(category)) {

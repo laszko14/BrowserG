@@ -94,7 +94,8 @@ internal fun MainActivity.onVideoState(webView: ClintWebView, json: String?) {
     video.videoWidth = o.optInt("w")
     video.videoHeight = o.optInt("h")
     video.active = true
-    video.subtitles = pageSubtitleOptions(o.optJSONArray("tt"))
+    video.subtitleMetadata = o.optJSONArray("tt")
+    video.subtitles = pageSubtitleOptions(video.subtitleMetadata)
     updateCaptureTrackOptions()
     if (video.paused) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -294,7 +295,7 @@ private fun MainActivity.pageSubtitleOptions(list: JSONArray?): List<VideoTrackO
     return listOf(off) + items.mapIndexed { n, item ->
         VideoTrackOption(
             SUBTITLE_PREFIX + item.optInt("i"),
-            trackLanguageName(item.optString("l"), item.optString("g")) ?: getString(R.string.video_player_track, n + 1),
+            trackLanguageName(item.optString("l"), item.optString("g"), resources.configuration.locales[0]) ?: getString(R.string.video_player_track, n + 1),
             item.optBoolean("on")
         )
     }
@@ -315,7 +316,17 @@ private fun MainActivity.captureQualityLabel(media: DetectedMedia): String =
     media.height?.takeIf { it > 0 }?.let { getString(R.string.video_player_quality_value, it) }
         ?: media.bandwidthBitsPerSec?.takeIf { it > 0 }?.let { getString(R.string.video_player_bitrate, (it / 1000).toInt()) }
         ?: media.label?.takeIf { it.isNotBlank() }
-        ?: media.format
+        ?: if (media.format == "UNKNOWN") getString(R.string.media_format_unknown) else media.format
+
+internal fun MainActivity.refreshVideoTrackLabels() {
+    val video = uiState.video
+    if (!video.active) return
+    val selections = video.subtitles.associate { it.id to it.selected }
+    video.subtitles = pageSubtitleOptions(video.subtitleMetadata).map { option ->
+        option.copy(selected = selections[option.id] ?: option.selected)
+    }
+    updateCaptureTrackOptions()
+}
 
 private fun MainActivity.updateCaptureTrackOptions() {
     val video = uiState.video
@@ -329,7 +340,7 @@ private fun MainActivity.updateCaptureTrackOptions() {
     val audios = group.firstOrNull()?.let { compatibleAudioTracks(it, MediaCaptureStore.observe(tabId).value) }.orEmpty()
     video.audioTracks = if (audios.size < 2) emptyList() else {
         listOf(VideoTrackOption(VIDEO_TRACK_AUTO, auto, true)) +
-            audios.mapIndexed { n, audio -> VideoTrackOption(CAPTURE_PREFIX + audio.id, audioTrackName(audio) ?: getString(R.string.video_player_track, n + 1), false) }
+            audios.mapIndexed { n, audio -> VideoTrackOption(CAPTURE_PREFIX + audio.id, audioTrackName(audio, resources.configuration.locales[0]) ?: getString(R.string.video_player_track, n + 1), false) }
     }
 }
 

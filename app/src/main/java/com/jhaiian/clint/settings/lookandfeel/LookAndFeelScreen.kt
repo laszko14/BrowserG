@@ -79,6 +79,7 @@ fun LookAndFeelScreen(
     onTabGroupsRowClicked: () -> Unit,
     onTabGroupBarPositionSelected: (String) -> Unit,
     onCustomizeMenuRowClicked: () -> Unit,
+    onCustomizeLinkContextRowClicked: () -> Unit,
     onCustomizeToolbarRowClicked: () -> Unit,
     onExitConfirmationConfirmed: (String) -> Unit,
     onBackCloseTabSelected: (String) -> Unit,
@@ -304,6 +305,14 @@ fun LookAndFeelScreen(
                 summary = stringResource(R.string.menu_customization_settings_summary),
                 colors = colors,
                 onClick = onCustomizeMenuRowClicked
+            )
+            RowDivider(colors.divider)
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.Reorder,
+                title = stringResource(R.string.link_context_title),
+                summary = stringResource(R.string.link_context_summary),
+                colors = colors,
+                onClick = onCustomizeLinkContextRowClicked
             )
         }
 

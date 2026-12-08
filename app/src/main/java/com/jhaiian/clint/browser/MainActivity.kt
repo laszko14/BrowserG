@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser
 
+import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.browser.markers.markersSafely
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.browser.home.CLINT_HOME_HOST
@@ -25,21 +26,37 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import com.jhaiian.clint.customtheme.ThemeChrome
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -50,7 +67,9 @@ import com.jhaiian.clint.crash.CrashHandler
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.profiles.ActiveProfile
+import com.jhaiian.clint.profiles.WebProfiles
 import com.jhaiian.clint.tabs.TabManager
+import com.jhaiian.clint.tabs.TabSessionSnapshot
 import com.jhaiian.clint.ui.ClintSnackbarHost
 import com.jhaiian.clint.ui.ConfirmDialogHostActivity
 import com.jhaiian.clint.ui.OverlayHostActivity
@@ -88,6 +107,16 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     private val drawerTouch = SideDrawerTouch(sideDrawer)
     internal var drawerBounds = Rect.Zero
     internal var drawerRootInWindow = Offset.Zero
+    internal var browserNavigationColor by mutableStateOf(Color.Black)
+        private set
+
+    override val managesSystemBarVisibility: Boolean get() = true
+
+    override fun applyNavigationBarChrome(chrome: ThemeChrome) {
+        browserNavigationColor = Color(chrome.navigationBar).compositeOver(Color(chrome.background).copy(alpha = 1f))
+        configureBrowserNavigationWindow(window, browserNavigationColor)
+    }
+
     internal var drawerSafeTopPx = 0
     internal var drawerSafeBottomPx = 0
     internal var drawerImeVisible by mutableStateOf(false)
@@ -112,6 +141,12 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     internal lateinit var prefs: SharedPreferences
     internal val tabManager = TabManager()
+    private var knownTabGroupProfiles = emptySet<String>()
+    internal var tabSessionReady by mutableStateOf(false)
+        private set
+    private var tabSessionReadFailed by mutableStateOf(false)
+    private var tabSessionLoadJob: Job? = null
+    private val pendingBrowserIntents = ArrayDeque<android.content.Intent>()
     internal val markersTestLab by lazy(LazyThreadSafetyMode.NONE) {
         com.jhaiian.clint.browser.markers.MarkersTestLabController(this)
     }
@@ -354,6 +389,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                 }
             }
             "scroll_hide_mode", "address_bar_position" -> animateBottomBarTo(0f, animated = false)
+            "hide_status_bar", "hide_system_navigation" -> applySystemUiVisibility()
         }
         if (com.jhaiian.clint.browser.toolbar.ToolbarCustomizationStore.isLayoutKey(key)) updateToolbarLayout()
         onTranslationPrefChanged(key)
@@ -402,10 +438,28 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         applySystemUiVisibility()
 
         val startTheme = prefs.getString("app_theme", "system") ?: "system"
-        setContent {
+        val freshStart = savedInstanceState == null
+        val launchIntent = intent
+        setLocalizedContent {
             ClintComposeTheme(theme = startTheme) {
-                Box(Modifier.fillMaxSize()) {
-                    MainScreen(activity = this@MainActivity, state = uiState)
+                BrowserWindowContent(browserNavigationColor) {
+                    if (tabSessionReady) {
+                        MainScreen(activity = this@MainActivity, state = uiState)
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (tabSessionReadFailed) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.tab_session_restore_failed),
+                                        color = com.jhaiian.clint.ui.theme.LocalClintColors.current.onSurface)
+                                    TextButton(onClick = { loadInitialTabs(freshStart, launchIntent) }) {
+                                        Text(stringResource(R.string.tab_session_restore_retry))
+                                    }
+                                }
+                            } else {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
                     overlayContent?.invoke()
                     com.jhaiian.clint.extensions.ExtensionHost()
                     ClintSnackbarHost(
@@ -435,9 +489,43 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         setupSwipeRefresh()
         setupAddressBar()
         applyAddressBarPosition()
-        if (savedInstanceState == null && com.jhaiian.clint.privacy.PrivacyPrefs.closesTabsOnExit(prefs)) discardSavedTabs()
         com.jhaiian.clint.privacy.IncognitoNotification.closeTabsHandler = closeIncognitoTabsHandler
-        if (savedInstanceState == null) com.jhaiian.clint.profiles.ProfileWiper.purgeTemporary(this, synchronous = true)
+        setupBackPressedDispatcher()
+        loadInitialTabs(freshStart, launchIntent)
+    }
+
+    private fun loadInitialTabs(freshStart: Boolean, launchIntent: android.content.Intent) {
+        if (tabSessionReady || tabSessionLoadJob?.isActive == true) return
+        tabSessionReadFailed = false
+        tabSessionLoadJob = lifecycleScope.launch {
+            val snapshot = try {
+                if (freshStart && com.jhaiian.clint.privacy.PrivacyPrefs.closesTabsOnExit(prefs)) {
+                    withContext(Dispatchers.IO) { discardSavedTabs() }
+                }
+                if (freshStart) com.jhaiian.clint.profiles.ProfileWiper.purgeTemporaryBeforeRestore(this@MainActivity)
+                withContext(Dispatchers.IO) { readTabSnapshot() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                tabSessionReadFailed = true
+                return@launch
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (snapshot.tabs.any { WebProfiles.isDeleting(it.profileId) } ||
+                snapshot.groups.any { it.ownerProfileId?.let(WebProfiles::isDeleting) == true }
+            ) {
+                tabSessionReadFailed = true
+                return@launch
+            }
+            openInitialBrowserSession(launchIntent, snapshot)
+            tabSessionReady = true
+            while (pendingBrowserIntents.isNotEmpty()) handleBrowserIntent(pendingBrowserIntents.removeFirst())
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) resumeBrowser()
+            else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) tabManager.activeTab?.webView?.onBackground()
+        }
+    }
+
+    private fun openInitialBrowserSession(intent: android.content.Intent, snapshot: TabSessionSnapshot) {
         val isRefreshLinkMode = intent.getBooleanExtra(EXTRA_REFRESH_LINK_MODE, false)
         val shortcutId = intent.getStringExtra(EXTRA_SHORTCUT_ID)
         applyShortcutFrameless(shortcutId)
@@ -449,25 +537,25 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             val pageUrl = intent.getStringExtra(EXTRA_REFRESH_LINK_PAGE_URL) ?: ""
             setIntent(android.content.Intent())
             if (downloadId != -1) {
-                restoreTabs()
+                restoreTabs(snapshot)
                 refreshLinkSession = RefreshLinkSession(downloadId, filename, originalUrl, originalReferer, tabManager.activeIndex, pageUrl)
                 openRefreshLinkTab(refreshLinkStartUrl(pageUrl, originalReferer, originalUrl))
-            } else if (!restoreTabs()) {
+            } else if (!restoreTabs(snapshot)) {
                 openNewTab(isIncognito = false, url = getHomepageUrl(false))
             }
         } else if (shortcutId != null) {
             val fallbackUrl = getUrlFromIntent(intent)
             setIntent(android.content.Intent())
-            restoreTabs()
+            restoreTabs(snapshot)
             openOrResumeShortcutTab(shortcutId, fallbackUrl)
         } else {
             val intentUrl = getUrlFromIntent(intent)
             setIntent(android.content.Intent())
             if (!intentUrl.isNullOrEmpty()) {
-                restoreTabs()
+                restoreTabs(snapshot)
                 openNewTab(isIncognito = false, url = intentUrl)
             } else {
-                val restored = restoreTabs()
+                val restored = restoreTabs(snapshot)
                 if (shouldReopenInIncognito()) {
                     openNewTab(isIncognito = true, url = getHomepageUrl(true))
                 } else if (!restored) {
@@ -475,7 +563,6 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                 }
             }
         }
-        setupBackPressedDispatcher()
     }
 
     private fun refreshLinkStartUrl(pageUrl: String, referer: String, originalUrl: String): String =
@@ -485,6 +572,14 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (!tabSessionReady) {
+            pendingBrowserIntents.addLast(intent)
+            return
+        }
+        handleBrowserIntent(intent)
+    }
+
+    private fun handleBrowserIntent(intent: android.content.Intent) {
         val mediaTabId = intent.getStringExtra(com.jhaiian.clint.media.MediaPlaybackService.EXTRA_TAB_ID)
         if (mediaTabId != null) {
             setIntent(android.content.Intent())
@@ -525,8 +620,22 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         }
     }
 
+    override fun onUiLocaleChanged() {
+        createWebNotificationChannel()
+        com.jhaiian.clint.downloads.DownloadNotificationHelper.refreshUiLanguage(this)
+        com.jhaiian.clint.media.MediaPlaybackService.refreshUiLanguage()
+        com.jhaiian.clint.privacy.IncognitoNotification.sync(this, tabManager.tabs.any { it.isIncognito })
+        refreshVideoTrackLabels()
+        tabManager.tabs.forEach { it.webView.refreshInternalUiLanguage() }
+    }
+
     override fun onResume() {
         super.onResume()
+        if (::prefs.isInitialized) applySystemUiVisibility()
+        if (tabSessionReady) resumeBrowser()
+    }
+
+    private fun resumeBrowser() {
         if (isFinishing) return
         ClintDownloadManager.resumeTimeoutPaused(this)
         com.jhaiian.clint.extensions.ClintExtensions.reassertActiveSession()
@@ -535,6 +644,13 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         syncFramelessShortcuts()
         val storedProfile = com.jhaiian.clint.profiles.ActiveProfile.id(this)
         if (storedProfile != tabManager.activeProfileId) switchProfile(storedProfile)
+        val currentProfiles = com.jhaiian.clint.profiles.ProfileRepository.all(this).map { it.id }.toSet()
+        var groupsRemoved = false
+        for (deleted in knownTabGroupProfiles - currentProfiles) {
+            if (tabManager.forgetDeletedProfileOwnership(deleted)) groupsRemoved = true
+        }
+        knownTabGroupProfiles = currentProfiles
+        if (groupsRemoved) onTabGroupsChanged()
         closeInactiveTabs()
         com.jhaiian.clint.privacy.BrowsingDataCleaner.consumeCloseTabsRequest()?.let { since ->
             val activeTabId = tabManager.activeTab?.id
@@ -544,7 +660,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                         com.jhaiian.clint.privacy.BrowsingDataCleaner.isTabInRange(it.lastActiveAt, it.id == activeTabId, since)
                 }
                 .map { it.id }
-            if (ids.isNotEmpty()) closeTabsWithUndo(ids, resources.getQuantityString(R.plurals.tab_menu_closed_tabs, ids.size, ids.size))
+            if (ids.isNotEmpty()) closeTabsWithUndo(ids, ResourceText.QuantityText(R.plurals.tab_menu_closed_tabs, ids.size, ids.size))
         }
         updateTabCount()
         if (::swipeRefreshView.isInitialized) updateSwipeRefreshColors(uiState.isIncognito)
@@ -564,8 +680,9 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) applySystemUiVisibility()
-        else {
+        if (hasFocus) {
+            if (::prefs.isInitialized) applySystemUiVisibility()
+        } else {
             tabManager.activeTab?.webView?.invalidateWebPress()
             if (sideDrawer.ownedWindows.isEmpty()) resetSideDrawer()
         }
@@ -605,10 +722,9 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         super.onStop()
         if (isInPictureInPictureMode || uiState.video.inPip) scheduleVideoPipDismissCheck()
         recordBrowsingMode()
-        if (isFinishing && com.jhaiian.clint.privacy.PrivacyPrefs.closesTabsOnExit(prefs)) {
-            discardSavedTabsAsync()
-        } else {
-            saveTabs()
+        if (tabSessionReady) {
+            if (isFinishing && com.jhaiian.clint.privacy.PrivacyPrefs.closesTabsOnExit(prefs)) discardSavedTabsAsync()
+            else saveTabs()
         }
         tabManager.activeTab?.webView?.onBackground()
         if (refreshLinkSession != null) {
@@ -672,7 +788,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 tabManager.activeTab?.webView?.invalidateWebPress()
-                webPressDownInContent = canStartWebPressAt(ev.y)
+                webPressDownInContent = canStartWebPressAt(ev.x, ev.y)
                 swipeGuardInitX = ev.x
                 swipeGuardInitY = ev.y
                 swipeGuardBlocked = false
@@ -705,7 +821,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && ev.isSecondaryMouseButton()) {
-            webPressDownInContent = canStartWebPressAt(ev.y)
+            webPressDownInContent = canStartWebPressAt(ev.x, ev.y)
             val webView = tabManager.activeTab?.webView
             val press = webView?.webPress
             if (!webPressDownInContent || press?.downTime != ev.downTime) webView?.invalidateWebPress()
@@ -715,8 +831,9 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         return super.dispatchGenericMotionEvent(ev)
     }
 
-    private fun canStartWebPressAt(y: Float): Boolean =
-        !sideDrawer.active && (uiState.isFullscreen || uiState.isShortcutFrameless || isInsideDrawerWebHeight(y))
+    private fun canStartWebPressAt(x: Float, y: Float): Boolean =
+        !sideDrawer.active && drawerBounds.contains(Offset(x, y)) &&
+            (uiState.isFullscreen || uiState.isShortcutFrameless || isInsideDrawerWebHeight(y))
 
     internal fun resetSideDrawer() {
         tabManager.activeTab?.webView?.invalidateWebPress()
@@ -759,9 +876,13 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         val state = uiState
         val topVisible = state.topBarFullHeightPx -
             (state.topBarFullHeightPx - state.statusBarInsetPx).coerceAtLeast(0) * state.topBarFraction
-        val bottomVisible = state.bottomBarFullHeightPx * (1f - state.bottomBarFraction)
+        val bottomVisible = browserBottomObstruction(
+            (state.bottomBarFullHeightPx * (1f - state.bottomBarFraction)).roundToInt(),
+            state.imeInsetPx,
+            state.addressBarPosition == AddressBarPosition.BOTTOM
+        )
         return y >= drawerBounds.top + maxOf(drawerSafeTopPx.toFloat(), topVisible) &&
-            y < drawerBounds.bottom - maxOf(drawerSafeBottomPx.toFloat(), bottomVisible)
+            y < drawerBounds.bottom - maxOf(drawerSafeBottomPx, bottomVisible)
     }
 
     private fun canCloseSideDrawerAt(x: Float, y: Float): Boolean =
@@ -796,7 +917,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             onFirstOpen = { side, initialSource ->
                 if (drawerBlocked() || drawerSource() != initialSource || !hasWindowFocus() || hasDrawerIme()) {
                     resetSideDrawer()
-                } else if (side == DrawerSide.LEFT) {
+                } else if (side == DrawerSide.LEFT && uiState.useLegacyTabMenu) {
                     captureActiveTabThumbnail()
                 }
             }
@@ -865,12 +986,12 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     private fun showExitDialog() {
         uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-            title = getString(R.string.exit_dialog_title),
-            message = getString(R.string.exit_dialog_message),
+            title = ResourceText.StringText(R.string.exit_dialog_title),
+            message = ResourceText.StringText(R.string.exit_dialog_message),
             cancelable = false,
-            positiveLabel = getString(R.string.exit_dialog_confirm),
+            positiveLabel = ResourceText.StringText(R.string.exit_dialog_confirm),
             onPositive = { finish() },
-            negativeLabel = getString(R.string.action_cancel)
+            negativeLabel = ResourceText.StringText(R.string.action_cancel)
         )
     }
 
@@ -1279,11 +1400,11 @@ td,th{border:1px solid $secondaryColor;padding:6px 8px;}
                             val needsRationale = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
                             if (needsRationale) {
                                 uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-                                    title = getString(R.string.notification_permission_title),
-                                    message = getString(R.string.notification_permission_message),
-                                    positiveLabel = getString(R.string.action_allow),
+                                    title = ResourceText.StringText(R.string.notification_permission_title),
+                                    message = ResourceText.StringText(R.string.notification_permission_message),
+                                    positiveLabel = ResourceText.StringText(R.string.action_allow),
                                     onPositive = { webNotificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS) },
-                                    negativeLabel = getString(R.string.action_deny),
+                                    negativeLabel = ResourceText.StringText(R.string.action_deny),
                                     onNegative = {
                                         pendingBridgeNotifCallbackId = null
                                         pendingBridgeNotifOrigin = null

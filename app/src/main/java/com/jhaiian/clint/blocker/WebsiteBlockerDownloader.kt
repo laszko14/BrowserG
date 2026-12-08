@@ -1,5 +1,9 @@
 package com.jhaiian.clint.blocker
 
+import android.content.Context
+import android.util.Log
+import androidx.annotation.StringRes
+import com.jhaiian.clint.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -12,7 +16,10 @@ object WebsiteBlockerDownloader {
     sealed class Result {
         data class Success(val etag: String?, val lastModified: String?, val bytesWritten: Long) : Result()
         object NotModified : Result()
-        data class Failure(val message: String) : Result()
+        data class Failure(@StringRes val messageRes: Int, val httpCode: Int? = null) : Result() {
+            fun displayMessage(context: Context): String =
+                httpCode?.let { context.getString(messageRes, it) } ?: context.getString(messageRes)
+        }
     }
 
     suspend fun download(
@@ -29,7 +36,7 @@ object WebsiteBlockerDownloader {
 
             client.newCall(requestBuilder.build()).execute().use { response ->
                 if (response.code == 304) return@withContext Result.NotModified
-                if (!response.isSuccessful) return@withContext Result.Failure("HTTP ${response.code}")
+                if (!response.isSuccessful) return@withContext Result.Failure(R.string.website_blocker_download_http_failed, response.code)
 
                 val body = response.body
                 val contentLength = body.contentLength()
@@ -51,7 +58,7 @@ object WebsiteBlockerDownloader {
 
                 if (destination.exists()) destination.delete()
                 if (!tempFile.renameTo(destination)) {
-                    return@withContext Result.Failure("Failed to save file")
+                    return@withContext Result.Failure(R.string.website_blocker_download_write_failed)
                 }
 
                 Result.Success(
@@ -61,7 +68,8 @@ object WebsiteBlockerDownloader {
                 )
             }
         } catch (e: Exception) {
-            Result.Failure(e.message ?: "Download failed")
+            Log.w("WebsiteBlocker", "List download failed: ${e.javaClass.simpleName}")
+            Result.Failure(R.string.website_blocker_download_failed)
         }
     }
 }

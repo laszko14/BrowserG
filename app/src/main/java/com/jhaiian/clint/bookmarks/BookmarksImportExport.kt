@@ -2,21 +2,23 @@ package com.jhaiian.clint.bookmarks
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import com.jhaiian.clint.R
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 
 object BookmarksHtmlFormat {
 
-    fun export(folders: List<BookmarkFolder>, bookmarks: List<Bookmark>): String {
+    fun export(context: Context, folders: List<BookmarkFolder>, bookmarks: List<Bookmark>): String {
         val childFolders = folders.groupBy { it.parentId }
         val childBookmarks = bookmarks.groupBy { it.folderId }
         val sb = StringBuilder()
         sb.append("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n")
         sb.append("<!-- This is an automatically generated file.\n     It will be read and overwritten.\n     DO NOT EDIT! -->\n")
         sb.append("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n")
-        sb.append("<TITLE>Bookmarks</TITLE>\n")
-        sb.append("<H1>Bookmarks</H1>\n")
+        val heading = escapeHtml(context.getString(R.string.bookmarks_html_heading))
+        sb.append("<TITLE>").append(heading).append("</TITLE>\n")
+        sb.append("<H1>").append(heading).append("</H1>\n")
         sb.append("<DL><p>\n")
         appendEntries(sb, null, childFolders, childBookmarks, 1)
         sb.append("</DL><p>\n")
@@ -70,7 +72,7 @@ object BookmarksHtmlFormat {
             val bookmarkMatch = bookmarkRegex.find(line)
             when {
                 folderMatch != null -> {
-                    val name = unescapeHtml(folderMatch.groupValues[1]).trim().ifBlank { "Untitled" }
+                    val name = unescapeHtml(folderMatch.groupValues[1]).trim().ifBlank { context.getString(R.string.bookmarks_untitled_folder) }
                     pendingFolderId = BookmarkManager.createFolder(context, name, stack.last())
                     pendingIsFolder = true
                 }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_context_title">Customize link context menu</string>
+    <string name="link_context_summary">Arrange the actions shown on pages and in previews. Some actions depend on the link or the current tab.</string>
+    <string name="link_context_visible">Visible actions</string>
+    <string name="link_context_hidden">Hidden actions</string>
+    <string name="link_context_empty">No visible actions for this link.</string>
+    <string name="link_context_empty_editor">All actions are hidden.</string>
+    <string name="link_context_marker">Mark or unmark video</string>
+    <string name="link_context_hide">Hide: %1$s</string>
+    <string name="link_context_add">Add: %1$s</string>
+    <string name="link_context_move_up">Move up</string>
+    <string name="link_context_move_down">Move down</string>
+    <string name="link_context_reset_title">Reset link context menu?</string>
+    <string name="link_context_reset_message">This restores the default order and shows all actions when available.</string>
+</resources>

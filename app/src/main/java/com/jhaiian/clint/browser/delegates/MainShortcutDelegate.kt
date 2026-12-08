@@ -59,14 +59,16 @@ internal fun MainActivity.createHomeScreenShortcut(url: String, name: String, ic
 
 internal fun MainActivity.openOrResumeShortcutTab(shortcutId: String, fallbackUrl: String?) {
     val record = ShortcutStore.get(this, shortcutId)
-    val shortcutProfile = WebProfiles.resolve(this, record?.profileId)
+    val shortcutProfile = record?.profileId ?: WebProfiles.DEFAULT_ID
+    if (!WebProfiles.isAvailable(this, shortcutProfile)) {
+        applyShortcutFrameless(null)
+        if (tabManager.activeTab == null) openNewTab(isIncognito = false)
+        return
+    }
     val staleTabIds = tabManager.tabs
         .filter { tabManager.effectiveShortcutId(it) == shortcutId && !it.isIncognito && it.profileId != shortcutProfile }
         .map { it.id }
-    if (staleTabIds.isNotEmpty()) {
-        persistShortcutTabsSession(shortcutId, async = false)
-        releaseShortcutGroupTabs(staleTabIds)
-    }
+    if (staleTabIds.isNotEmpty()) releaseShortcutGroupTabs(staleTabIds)
     val urlChanged = ShortcutStore.consumeUrlChanged(shortcutId)
     val groupInMemory = tabManager.tabs.any { tabManager.effectiveShortcutId(it) == shortcutId }
     if (groupInMemory) {
@@ -85,7 +87,7 @@ internal fun MainActivity.openOrResumeShortcutTab(shortcutId: String, fallbackUr
         }
         return
     }
-    val persistedTabs = ShortcutTabSessionManager.load(this, shortcutId)
+    val persistedTabs = if (record != null && staleTabIds.isEmpty()) ShortcutTabSessionManager.load(this, shortcutId) else emptyList()
     if (persistedTabs.isNotEmpty()) {
         val activeId = persistedTabs.firstOrNull { it.isActive }?.tabId ?: persistedTabs.first().tabId
         persistedTabs.forEach { saved ->
@@ -98,7 +100,9 @@ internal fun MainActivity.openOrResumeShortcutTab(shortcutId: String, fallbackUr
     }
     val url = record?.url ?: fallbackUrl ?: getHomepageUrl(false)
     val previousTabId = tabManager.activeTab?.id
-    openNewTab(isIncognito = false, url = url, shortcutId = shortcutId, previousTabId = previousTabId, profileId = shortcutProfile)
+    openNewTab(isIncognito = false, url = url, shortcutId = shortcutId, previousTabId = previousTabId,
+        profileId = shortcutProfile, requireExactProfile = true)
+    if (tabManager.activeTab?.id == previousTabId) return
     val name = record?.name
     if (!name.isNullOrEmpty()) tabManager.activeTab?.title = name
     tabManager.activeTab?.let { ShortcutStore.updateTabId(this, shortcutId, it.id) }
@@ -122,9 +126,12 @@ internal fun MainActivity.exitShortcutFramelessToNormal() {
     }
 }
 
-internal fun MainActivity.persistShortcutTabsSession(shortcutId: String, async: Boolean = true) {
-    if (ShortcutStore.get(this, shortcutId) == null) return
-    val groupTabs = tabManager.tabs.filter { tabManager.effectiveShortcutId(it) == shortcutId }
+internal fun MainActivity.persistShortcutTabsSession(shortcutId: String) {
+    val shortcut = ShortcutStore.get(this, shortcutId) ?: return
+    if (!WebProfiles.isAvailable(this, shortcut.profileId)) return
+    val groupTabs = tabManager.tabs.filter {
+        tabManager.effectiveShortcutId(it) == shortcutId && !it.isIncognito && it.profileId == shortcut.profileId
+    }
     if (groupTabs.isEmpty()) return
     val previousActiveId = ShortcutTabSessionManager.load(this, shortcutId).firstOrNull { it.isActive }?.tabId
     val currentActiveId = tabManager.activeTab?.id
@@ -140,8 +147,15 @@ internal fun MainActivity.persistShortcutTabsSession(shortcutId: String, async: 
         ShortcutSavedTab(position = index, url = url, title = tab.title, isActive = tab.id == activeId, tabId = tab.id)
     }
     if (saved.isEmpty()) return
-    if (async) Thread { ShortcutTabSessionManager.save(this, shortcutId, saved) }.start()
-    else ShortcutTabSessionManager.save(this, shortcutId, saved)
+    val app = applicationContext
+    Thread {
+        synchronized(ShortcutTabSessionManager) {
+            val current = ShortcutStore.get(app, shortcutId)
+            if (current?.profileId == shortcut.profileId && WebProfiles.isAvailable(app, shortcut.profileId)) {
+                ShortcutTabSessionManager.save(app, shortcutId, saved)
+            }
+        }
+    }.start()
 }
 
 internal fun MainActivity.persistAllShortcutTabGroups() {

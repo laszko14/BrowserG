@@ -85,14 +85,14 @@ import com.jhaiian.clint.browser.delegates.copyCurrentPageLink
 import com.jhaiian.clint.browser.delegates.pasteAndGo
 import com.jhaiian.clint.browser.delegates.pasteIntoSearch
 import com.jhaiian.clint.browser.delegates.openTranslatePage
-import com.jhaiian.clint.browser.delegates.closeTabFromStrip
+import com.jhaiian.clint.browser.delegates.canCloseCurrentTabFromToolbar
+import com.jhaiian.clint.browser.delegates.closeCurrentTabFromToolbar
 import com.jhaiian.clint.browser.toolbar.ToolbarButton
 import com.jhaiian.clint.browser.toolbar.icon
 import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.extensions.ExtensionIconTile
 import com.jhaiian.clint.extensions.ExtensionInfo
 import com.jhaiian.clint.extensions.ExtensionStatus
-import com.jhaiian.clint.tabs.BrowserTab
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 @Composable
@@ -424,19 +424,12 @@ internal fun AddressBarRow(
                             }
                         }
                         ToolbarButton.CLOSE_TAB -> {
-                            val activeTab = activity.tabManager.activeTab
-                            if (activeTab == null || activeTab.id != activeTabId ||
-                                !activity.canCloseFromAddressBar(activeTab)
-                            ) return@forEach
+                            if (!activity.canCloseCurrentTabFromToolbar(activeTabId)) return@forEach
                             Box(
                                 modifier = Modifier
                                     .size(if (activity.uiState.toolbarLayout.compact) 36.dp else 40.dp)
                                     .clip(CircleShape)
-                                    .clickable {
-                                        activity.tabManager.activeTab
-                                            ?.takeIf { activity.canCloseFromAddressBar(it) }
-                                            ?.let { activity.closeTabFromStrip(it.id) }
-                                    },
+                                    .clickable { activity.closeCurrentTabFromToolbar(activeTabId) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -496,9 +489,6 @@ private fun AddressBarMediaCaptureButton(count: Int, onClick: () -> Unit) {
         }
     }
 }
-
-private fun MainActivity.canCloseFromAddressBar(tab: BrowserTab): Boolean =
-    !tab.isRefreshLinkTab && tabManager.effectiveShortcutId(tab) == null
 
 private fun visiblePinnedExtensions(isIncognito: Boolean): List<ExtensionInfo> {
     val pinnedIds = ClintExtensions.pinnedIds

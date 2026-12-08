@@ -72,10 +72,7 @@ internal class MainUiState {
     var bottomBarFullHeightPx by mutableIntStateOf(0)
     var statusBarInsetPx by mutableIntStateOf(0)
     var cachedStatusBarInsetPx by mutableIntStateOf(0)
-    var navBarInsetPx by mutableIntStateOf(0)
-    var systemNavInsetPx by mutableIntStateOf(0)
     var hideStatusBar by mutableStateOf(false)
-    var hideSystemNavigation by mutableStateOf(false)
 
     var contentPaddingTopPx by mutableIntStateOf(0)
     var contentPaddingBottomPx by mutableIntStateOf(0)
@@ -112,6 +109,9 @@ internal class MainUiState {
     var profileRevision by mutableIntStateOf(0)
     var tabGroupBar by mutableStateOf<com.jhaiian.clint.tabs.TabGroupBarState?>(null)
     var tabMenuFocusGroupId by mutableStateOf<String?>(null)
+    var tabMenuExpandedGroupId by mutableStateOf<String?>(null)
+    var tabMenuExpandedProfileId: String? = null
+    var useLegacyTabMenu by mutableStateOf(false)
     var tabsRevision by mutableIntStateOf(0)
     var tabStrip by mutableStateOf<com.jhaiian.clint.tabs.TabStripState?>(null)
     var tabStripNewGroupTabId by mutableStateOf<String?>(null)

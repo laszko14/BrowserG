@@ -67,7 +67,7 @@ import com.jhaiian.clint.ui.ClintRadioButton
 import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.scrollToSelection
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import kotlinx.coroutines.launch
 
 private sealed interface TranslationsSettingsDialog {
@@ -403,7 +403,7 @@ private fun TranslationModelRow(model: TranslationModel, busy: Boolean, onClick:
             Text(
                 stringResource(
                     if (model.isDownloaded) R.string.translation_model_downloaded else R.string.translation_model_not_downloaded,
-                    formatFileSize(model.size)
+                    formatUiFileSize(model.size)
                 ),
                 color = colors.secondaryText,
                 fontSize = 13.sp,

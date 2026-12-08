@@ -80,10 +80,10 @@ internal fun resolveStorageInfoText(context: Context, mode: String, customUri: U
         val freePercent = if (total > 0L) free * 100.0 / total else 0.0
         context.getString(
             R.string.download_dialog_storage_value,
-            formatStorageBytes(used),
-            formatStorageBytes(total),
-            formatStorageBytes(free),
-            String.format(Locale.US, "%.1f", freePercent)
+            formatStorageBytes(context, used),
+            formatStorageBytes(context, total),
+            formatStorageBytes(context, free),
+            String.format(com.jhaiian.clint.util.LocaleHelper.resolveEffectiveLocale(context), "%.1f", freePercent)
         )
     } catch (_: Throwable) {
         context.getString(R.string.download_dialog_storage_unavailable)
@@ -110,8 +110,8 @@ internal fun checkStorageAvailable(
         return if (emulatedFree < contentLength) {
             context.getString(
                 R.string.download_error_storage_direct,
-                formatStorageBytes(contentLength),
-                formatStorageBytes(emulatedFree)
+                formatStorageBytes(context, contentLength),
+                formatStorageBytes(context, emulatedFree)
             )
         } else null
     }
@@ -124,8 +124,8 @@ internal fun checkStorageAvailable(
             if (emulatedFree < contentLength) {
                 context.getString(
                     R.string.download_error_storage_direct,
-                    formatStorageBytes(contentLength),
-                    formatStorageBytes(emulatedFree)
+                    formatStorageBytes(context, contentLength),
+                    formatStorageBytes(context, emulatedFree)
                 )
             } else null
         } else {
@@ -133,8 +133,8 @@ internal fun checkStorageAvailable(
             if (emulatedFree < required) {
                 context.getString(
                     R.string.download_error_storage_emulated,
-                    formatStorageBytes(required),
-                    formatStorageBytes(emulatedFree)
+                    formatStorageBytes(context, required),
+                    formatStorageBytes(context, emulatedFree)
                 )
             } else null
         }
@@ -147,15 +147,15 @@ internal fun checkStorageAvailable(
         if (!canWriteDirectly && emulatedFree < contentLength) {
             return context.getString(
                 R.string.download_error_storage_temp,
-                formatStorageBytes(contentLength),
-                formatStorageBytes(emulatedFree)
+                formatStorageBytes(context, contentLength),
+                formatStorageBytes(context, emulatedFree)
             )
         }
         if (destFree < contentLength) {
             context.getString(
                 R.string.download_error_storage_dest,
-                formatStorageBytes(contentLength),
-                formatStorageBytes(destFree)
+                formatStorageBytes(context, contentLength),
+                formatStorageBytes(context, destFree)
             )
         } else null
     }
@@ -179,7 +179,7 @@ internal fun checkFat32FileSizeLimit(
     if (!isRemovableVolume(context, destPath)) return null
     val fsType = mountedFsType(destPath)?.lowercase(Locale.US) ?: return null
     if (fsType !in FAT32_FS_TYPES) return null
-    return context.getString(R.string.download_error_fat32_message, formatStorageBytes(contentLength))
+    return context.getString(R.string.download_error_fat32_message, formatStorageBytes(context, contentLength))
 }
 
 private fun isRemovableVolume(context: Context, path: String): Boolean {

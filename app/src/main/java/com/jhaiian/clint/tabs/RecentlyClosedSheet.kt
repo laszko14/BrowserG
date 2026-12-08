@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,13 +60,15 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RecentlyClosedSheet(activity: MainActivity, onDismiss: () -> Unit, onReopened: () -> Unit) {
+internal fun RecentlyClosedSheet(activity: MainActivity, onDismiss: () -> Unit, onReopened: () -> Unit, cacheOnly: Boolean = false) {
     val colors = LocalClintColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val flingBoundaryConnection = rememberSheetFlingConnection(sheetState)
     val hideStatusBar = remember { PreferenceManager.getDefaultSharedPreferences(activity).getBoolean("hide_status_bar", false) }
     val hideSystemNavigation = remember { PreferenceManager.getDefaultSharedPreferences(activity).getBoolean("hide_system_navigation", false) }
     var entries by remember { mutableStateOf<List<ClosedTab>?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
     val maxContentWidth = rememberMaxContentWidth(activity)
     val configuration = LocalConfiguration.current
     val isPortrait = configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -75,8 +78,9 @@ internal fun RecentlyClosedSheet(activity: MainActivity, onDismiss: () -> Unit, 
         (configuration.screenHeightDp.dp - 96.dp).coerceAtLeast(320.dp)
     }
 
-    LaunchedEffect(Unit) {
-        entries = withContext(Dispatchers.IO) { TabSessionManager.loadClosed(activity) }
+    LaunchedEffect(attempt) {
+        val result = withContext(Dispatchers.IO) { runCatching { TabSessionManager.loadClosed(activity) } }
+        result.onSuccess { entries = it }.onFailure { loadFailed = true }
     }
 
     ModalBottomSheet(
@@ -115,6 +119,13 @@ internal fun RecentlyClosedSheet(activity: MainActivity, onDismiss: () -> Unit, 
                         }
                     }
                 }
+                if (loadFailed) {
+                    Text(stringResource(R.string.tab_session_restore_failed),
+                        color = colors.secondaryText, modifier = Modifier.padding(horizontal = 16.dp))
+                    TextButton(onClick = { loadFailed = false; attempt++ }) {
+                        Text(stringResource(R.string.tab_session_restore_retry))
+                    }
+                }
                 if (list != null) {
                     if (list.isEmpty()) {
                         Text(
@@ -129,10 +140,14 @@ internal fun RecentlyClosedSheet(activity: MainActivity, onDismiss: () -> Unit, 
                             items(list, key = { it.id }) { entry ->
                                 RecentlyClosedRow(
                                     entry = entry,
+                                    cacheOnly = cacheOnly,
                                     onClick = {
-                                        onDismiss()
-                                        activity.reopenClosedTab(entry)
-                                        onReopened()
+                                        if (activity.reopenClosedTab(entry)) {
+                                            onDismiss()
+                                            onReopened()
+                                        } else {
+                                            entries = entries?.filterNot { it.id == entry.id }
+                                        }
                                     },
                                     onRemove = {
                                         entries = entries?.filterNot { it.id == entry.id }
@@ -149,9 +164,9 @@ internal fun RecentlyClosedSheet(activity: MainActivity, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun RecentlyClosedRow(entry: ClosedTab, onClick: () -> Unit, onRemove: () -> Unit) {
+private fun RecentlyClosedRow(entry: ClosedTab, cacheOnly: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
     val colors = LocalClintColors.current
-    val favicon = rememberClintFavicon(entry.url)
+    val favicon = if (cacheOnly) null else rememberClintFavicon(entry.url)
     val host = remember(entry.url) {
         runCatching { android.net.Uri.parse(entry.url).host }.getOrNull()
             ?.removePrefix("www.")
@@ -166,7 +181,9 @@ private fun RecentlyClosedRow(entry: ClosedTab, onClick: () -> Unit, onRemove: (
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (favicon != null) {
+        if (cacheOnly) {
+            FolderFavicon(remember(entry.id, entry.url) { TabPreview(entry.id.toString(), entry.title, entry.url, false) }, 20.dp)
+        } else if (favicon != null) {
             Image(favicon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(20.dp).clip(CircleShape))
         } else {
             Icon(Icons.Filled.Public, contentDescription = null, tint = colors.iconTint, modifier = Modifier.size(20.dp))

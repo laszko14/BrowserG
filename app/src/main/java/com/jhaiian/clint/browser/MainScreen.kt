@@ -28,12 +28,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.jhaiian.clint.browser.delegates.canCloseCurrentTabFromToolbar
+import com.jhaiian.clint.browser.delegates.closeCurrentTabFromToolbar
 import com.jhaiian.clint.browser.toolbar.BottomBarAction
 import com.jhaiian.clint.browser.toolbar.icon
 import com.jhaiian.clint.browser.toolbar.titleRes
@@ -44,11 +49,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -67,21 +75,23 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.platform.LocalConfiguration
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.safeDrawing
@@ -104,20 +114,19 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
     var videoBarBounds by remember { mutableStateOf<Rect?>(null) }
     var megaFabBounds by remember { mutableStateOf<Rect?>(null) }
     val hideStatusBar = state.hideStatusBar
-    val hideSystemNavigation = state.hideSystemNavigation
     val rawStatusBarPx = WindowInsets.statusBars.getTop(density)
-    val rawNavBarPx = WindowInsets.navigationBars.getBottom(density)
-    val rawImePx = WindowInsets.ime.getBottom(density)
+    val navigationBottom = WindowInsets.navigationBars.getBottom(density)
+    val imePx = remainingBottomInset(WindowInsets.ime.getBottom(density), navigationBottom)
     @OptIn(ExperimentalLayoutApi::class)
-    val imeTargetPx = WindowInsets.imeAnimationTarget.getBottom(density)
+    val imeTargetPx = remainingBottomInset(WindowInsets.imeAnimationTarget.getBottom(density), navigationBottom)
     val safeDrawerTop = WindowInsets.safeDrawing.getTop(density)
-    val safeDrawerBottom = WindowInsets.safeDrawing.getBottom(density)
+    val safeDrawerBottom = remainingBottomInset(WindowInsets.safeDrawing.getBottom(density), navigationBottom)
     val chromeTransition = !searchTransition.isIdle || searchTransition.currentState ||
         !tabSwitcherTransition.isIdle || tabSwitcherTransition.currentState
     SideEffect {
         activity.drawerSafeTopPx = safeDrawerTop
         activity.drawerSafeBottomPx = safeDrawerBottom
-        activity.drawerImeVisible = rawImePx > 0 || imeTargetPx > 0
+        activity.drawerImeVisible = imePx > 0 || imeTargetPx > 0
         activity.drawerChromeTransition = chromeTransition
         activity.drawerVideoBounds = videoBarBounds
         activity.drawerMegaBounds = megaFabBounds
@@ -130,19 +139,10 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         state.imeInsetPx = if (state.searchOverlayOpen) 0 else imeTargetPx
         activity.updateMainContentInsets()
     }
-    LaunchedEffect(rawNavBarPx) {
-        if (rawNavBarPx > 0) state.navBarInsetPx = rawNavBarPx
-    }
     val effectiveStatusBarPx = if (hideStatusBar) {
         0
     } else {
         rawStatusBarPx.takeIf { it > 0 } ?: state.cachedStatusBarInsetPx
-    }
-    val effectiveNavBarPx = if (hideSystemNavigation) 0 else state.navBarInsetPx
-    val systemNavPx = if (hideSystemNavigation || state.isFullscreen) 0 else rawNavBarPx
-    LaunchedEffect(systemNavPx) {
-        state.systemNavInsetPx = systemNavPx
-        activity.updateMainContentInsets()
     }
     LaunchedEffect(effectiveStatusBarPx) {
         state.statusBarInsetPx = effectiveStatusBarPx
@@ -187,15 +187,16 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             val topToolbar = state.topBarFullHeightPx -
                 ((state.topBarFullHeightPx - effectiveStatusBarPx).coerceAtLeast(0) * state.topBarFraction).roundToInt()
             val bottomToolbar = (state.bottomBarFullHeightPx * (1f - state.bottomBarFraction)).roundToInt()
-            val horizontalInsets = WindowInsets.safeDrawing
-            val direction = LocalLayoutDirection.current
             QuickPlayFab(
                 activity = activity,
                 tabId = tabId,
-                leftPx = horizontalInsets.getLeft(density, direction),
-                topPx = maxOf(topToolbar, effectiveStatusBarPx),
-                rightPx = horizontalInsets.getRight(density, direction),
-                bottomPx = maxOf(bottomToolbar, rawImePx, effectiveNavBarPx),
+                leftPx = 0,
+                topPx = maxOf(topToolbar, effectiveStatusBarPx, WindowInsets.displayCutout.getTop(density)),
+                rightPx = 0,
+                bottomPx = maxOf(
+                    browserBottomObstruction(bottomToolbar, imePx, state.addressBarPosition == AddressBarPosition.BOTTOM),
+                    remainingBottomInset(WindowInsets.displayCutout.getBottom(density), navigationBottom)
+                ),
                 videoBarBounds = videoBarBounds,
                 megaFabBounds = megaFabBounds,
                 onDrawerBoundsChanged = { activity.drawerQuickPlayBounds = it }
@@ -217,7 +218,7 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
 
         val openTabSwitcher: () -> Unit = {
             if (!activity.sideDrawer.active) {
-                activity.captureActiveTabThumbnail()
+                if (state.useLegacyTabMenu) activity.captureActiveTabThumbnail()
                 state.tabSwitcherOpen = true
             }
         }
@@ -248,7 +249,6 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             BottomNavBar(
                 activity = activity,
                 state = state,
-                navBarPaddingPx = effectiveNavBarPx,
                 onTabCountClick = openTabSwitcher,
                 showTabStrip = !tabStripAtTop,
                 showTabGroupBar = !tabGroupBarAtTop,
@@ -257,17 +257,17 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             )
         }
 
-        if (!state.isFullscreen && !state.isShortcutFrameless && state.addressBarPosition == AddressBarPosition.BOTTOM) {
-            BottomToolbar(
-                activity = activity,
-                state = state,
-                bottomPaddingPx = maxOf(rawImePx, effectiveNavBarPx),
-                onTabCountClick = openTabSwitcher,
-                onOpenTabGroup = openTabGroup,
-                showTabStrip = !tabStripAtTop,
-                showTabGroupBar = !tabGroupBarAtTop,
-                modifier = Modifier.align(Alignment.BottomStart)
-            )
+        if (chromeVisible && state.addressBarPosition == AddressBarPosition.BOTTOM) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().imePadding().clipToBounds()) {
+                BottomToolbar(
+                    activity = activity,
+                    state = state,
+                    onTabCountClick = openTabSwitcher,
+                    onOpenTabGroup = openTabGroup,
+                    showTabStrip = !tabStripAtTop,
+                    showTabGroupBar = !tabGroupBarAtTop
+                )
+            }
         }
 
         if (chromeVisible && state.addressBarPosition == AddressBarPosition.BOTTOM && (tabStripAtTop || tabGroupBarAtTop)) {
@@ -286,7 +286,6 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             BottomTabBarsAccessory(
                 activity = activity,
                 state = state,
-                navBarPaddingPx = effectiveNavBarPx,
                 showTabStrip = !tabStripAtTop,
                 showTabGroupBar = !tabGroupBarAtTop,
                 onOpenTabGroup = openTabGroup,
@@ -294,12 +293,21 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             )
         }
 
+        val hasBottomChrome = chromeVisible && (
+            state.addressBarPosition != AddressBarPosition.TOP || !tabStripAtTop || !tabGroupBarAtTop
+        )
+        LaunchedEffect(hasBottomChrome) {
+            if (!hasBottomChrome && state.bottomBarFullHeightPx != 0) {
+                state.bottomBarFullHeightPx = 0
+                activity.updateMainContentInsets()
+            }
+        }
+
         FindBar(activity, state, tabSwitcherOpen)
 
         MarkersTestLabUi(
             activity,
             Modifier.align(Alignment.TopEnd)
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .padding(top = with(density) { state.contentPaddingTopPx.toDp() } + 8.dp, end = 12.dp)
         )
 
@@ -351,7 +359,6 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
                 suggestions = state.suggestions,
                 statusBarPaddingPx = effectiveStatusBarPx,
                 display = remember { com.jhaiian.clint.browser.suggestions.readSuggestionDisplay(activity.prefs) },
-                navBarPaddingPx = effectiveNavBarPx,
                 onQueryChange = { activity.onSearchQueryChanged(it) },
                 onSubmit = { activity.onSearchSubmitted(it) },
                 onVoiceSearch = { activity.handleVoiceSearchTap() },
@@ -517,7 +524,6 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             com.jhaiian.clint.blocker.blockedpage.WebsiteBlockedOverlay(
                 request = req,
                 statusBarPaddingPx = effectiveStatusBarPx,
-                navBarPaddingPx = effectiveNavBarPx,
                 onReturnToPrevious = { activity.dismissWebsiteBlockedOverlay() }
             )
         }
@@ -566,9 +572,6 @@ private fun TopToolbar(
 ) {
     val colors = LocalClintColors.current
     val density = LocalDensity.current
-    val cutoutPadding = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-        Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-    } else Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -585,7 +588,6 @@ private fun TopToolbar(
                 }
             }
             .background(colors.surface)
-            .then(cutoutPadding)
             .padding(top = with(density) { statusBarPaddingPx.toDp() })
     ) {
         if (showTabStrip) TabStripSlot(activity, state, onOpenTabGroup)
@@ -665,20 +667,12 @@ private fun TopTabBarsAccessory(
 private fun BottomTabBarsAccessory(
     activity: MainActivity,
     state: MainUiState,
-    navBarPaddingPx: Int,
     showTabStrip: Boolean,
     showTabGroupBar: Boolean,
     onOpenTabGroup: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalClintColors.current
-    val density = LocalDensity.current
-    DisposableEffect(Unit) {
-        onDispose {
-            state.bottomBarFullHeightPx = 0
-            activity.updateMainContentInsets()
-        }
-    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -691,7 +685,6 @@ private fun BottomTabBarsAccessory(
                 }
             }
             .background(colors.surface)
-            .padding(bottom = with(density) { navBarPaddingPx.toDp() })
     ) {
         if (showTabGroupBar) TabGroupBarSlot(activity, state, onOpenTabGroup)
         if (showTabStrip) TabStripSlot(activity, state, onOpenTabGroup)
@@ -711,6 +704,7 @@ private fun TabStripSlot(activity: MainActivity, state: MainUiState, onOpenTabGr
         lastStrip.value?.let { shown ->
             com.jhaiian.clint.tabs.TabStrip(
                 state = shown,
+                shown = strip != null,
                 onSelectTab = { id -> activity.focusTabById(id) },
                 onCloseTab = { id -> activity.closeTabFromStrip(id) },
                 onCloseOtherTabs = { id -> activity.closeOtherTabsFromStrip(id) },
@@ -783,7 +777,6 @@ private fun PageLoadProgress(state: MainUiState) {
 private fun BottomToolbar(
     activity: MainActivity,
     state: MainUiState,
-    bottomPaddingPx: Int,
     onTabCountClick: () -> Unit,
     onOpenTabGroup: (String) -> Unit,
     showTabStrip: Boolean,
@@ -791,7 +784,6 @@ private fun BottomToolbar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalClintColors.current
-    val density = LocalDensity.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -804,7 +796,6 @@ private fun BottomToolbar(
                 }
             }
             .background(colors.surface)
-            .padding(bottom = with(density) { bottomPaddingPx.toDp() })
     ) {
         PageLoadProgress(state)
         if (showTabGroupBar) TabGroupBarSlot(activity, state, onOpenTabGroup)
@@ -829,7 +820,7 @@ private fun BottomToolbar(
             openTabsSwipeDirection = -1,
             isBottomBar = true
         )
-        if (state.toolbarLayout.showInBottomPosition) BottomNavButtons(activity, state, 0, onTabCountClick)
+        if (state.toolbarLayout.showInBottomPosition) BottomNavButtons(activity, state, onTabCountClick)
     }
 }
 
@@ -837,7 +828,6 @@ private fun BottomToolbar(
 private fun BottomNavBar(
     activity: MainActivity,
     state: MainUiState,
-    navBarPaddingPx: Int,
     onTabCountClick: () -> Unit,
     showTabStrip: Boolean,
     showTabGroupBar: Boolean,
@@ -860,64 +850,99 @@ private fun BottomNavBar(
     ) {
         if (showTabGroupBar) TabGroupBarSlot(activity, state, onOpenTabGroup)
         if (showTabStrip) TabStripSlot(activity, state, onOpenTabGroup)
-        BottomNavButtons(activity, state, navBarPaddingPx, onTabCountClick)
+        BottomNavButtons(activity, state, onTabCountClick)
     }
 }
 
+// Distribute the rounding remainder so a complete set of cells ends at the viewport edge.
+internal fun bottomBarCellWidths(actionCount: Int, viewportPx: Int, density: Float): List<Int> {
+    if (actionCount == 0 || viewportPx == 0) return emptyList()
+    val preferredSlots = ((viewportPx + 0.5f) / (48 * density)).toInt()
+    val compactSlots = ((viewportPx + 0.5f) / (44 * density)).toInt()
+    val slots = when {
+        preferredSlots >= 8 -> minOf(actionCount, preferredSlots)
+        compactSlots >= 8 -> minOf(actionCount, 8)
+        actionCount <= compactSlots -> actionCount
+        else -> preferredSlots.coerceAtLeast(1)
+    }
+    val rowWidth = maxOf(viewportPx, kotlin.math.ceil(44 * density).toInt())
+    val baseWidth = rowWidth / slots
+    val remainder = rowWidth % slots
+    return List(actionCount) { index -> baseWidth + if (index % slots < remainder) 1 else 0 }
+}
+
 @Composable
-private fun BottomNavButtons(activity: MainActivity, state: MainUiState, navBarPaddingPx: Int, onTabCountClick: () -> Unit) {
-    val density = LocalDensity.current
+private fun BottomNavButtons(activity: MainActivity, state: MainUiState, onTabCountClick: () -> Unit) {
     val colors = LocalClintColors.current
     val layout = state.toolbarLayout
+    val density = LocalDensity.current
+    val configuration = LocalViewConfiguration.current
+    val cellConfiguration = remember(configuration) {
+        object : ViewConfiguration by configuration {
+            override val minimumTouchTargetSize = DpSize.Zero
+        }
+    }
     val barHeight = (if (layout.compact) 44.dp else 52.dp) + (if (layout.showLabels) 12.dp else 0.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(barHeight)
-            .padding(bottom = with(density) { navBarPaddingPx.toDp() }),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly
-    ) {
-        layout.bottomActions.forEach { action ->
-            val label = stringResource(action.titleRes())
-            if (action == BottomBarAction.MENU) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    com.jhaiian.clint.browser.menu.MenuTriggerButton(activity)
-                }
-            } else {
-                val longPressTarget = layout.longPress[action]
-                NavButton(
-                    label = label,
-                    enabled = bottomActionEnabled(action, state),
-                    showLabel = layout.showLabels,
-                    onLongClick = longPressTarget?.let { target -> { performBottomAction(activity, state, target, onTabCountClick) } },
-                    onClick = { performBottomAction(activity, state, action, onTabCountClick) }
-                ) {
-                    if (action == BottomBarAction.TABS) {
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 26.dp, minHeight = 24.dp)
-                                .border(2.dp, colors.primary, RoundedCornerShape(5.dp))
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = state.tabCountText,
-                                color = colors.primary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+    val showLabels = layout.showLabels && with(density) { 24.dp + 12.sp.toDp() <= barHeight }
+
+    BoxWithConstraints(Modifier.fillMaxWidth().height(barHeight)) {
+        val widths = bottomBarCellWidths(layout.bottomActions.size, constraints.maxWidth, density.density)
+        if (widths.isEmpty()) return@BoxWithConstraints
+        val scroll = rememberScrollState()
+        CompositionLocalProvider(LocalViewConfiguration provides cellConfiguration) {
+            Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
+                layout.bottomActions.forEachIndexed { index, action ->
+                    key(action.id) {
+                        val label = stringResource(action.titleRes())
+                        val cell = Modifier.width(with(density) { widths[index].toDp() }).height(barHeight)
+                        val available = bottomActionEnabled(activity, action, state)
+                        val longPress = layout.longPress[action]?.let { target ->
+                            { performBottomAction(activity, state, target, onTabCountClick) }
                         }
-                    } else {
-                        Icon(
-                            imageVector = bottomActionIcon(action, state),
-                            contentDescription = label,
-                            tint = colors.iconTint
-                        )
+                        if (action == BottomBarAction.MENU) {
+                            com.jhaiian.clint.browser.menu.MenuTriggerButton(activity, modifier = cell) { openMenu ->
+                                NavButton(label, true, false, showLabels, null, openMenu) {
+                                    Icon(action.icon(), contentDescription = null, tint = colors.iconTint)
+                                }
+                            }
+                        } else {
+                            Box(cell) {
+                                NavButton(
+                                    label = label,
+                                    enabled = action != BottomBarAction.CLOSE_TAB || available,
+                                    dimmed = !available,
+                                    showLabel = showLabels,
+                                    onLongClick = longPress,
+                                    onClick = { performBottomAction(activity, state, action, onTabCountClick) },
+                                    detail = state.tabCountText.takeIf { action == BottomBarAction.TABS }
+                                ) {
+                                    if (action == BottomBarAction.TABS) {
+                                        Box(
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 26.dp, minHeight = 24.dp)
+                                                .border(2.dp, colors.primary, RoundedCornerShape(5.dp))
+                                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = state.tabCountText,
+                                                color = colors.primary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = bottomActionIcon(action, state),
+                                            contentDescription = null,
+                                            tint = colors.iconTint
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -925,11 +950,12 @@ private fun BottomNavButtons(activity: MainActivity, state: MainUiState, navBarP
     }
 }
 
-private fun bottomActionEnabled(action: BottomBarAction, state: MainUiState): Boolean = when (action) {
+private fun bottomActionEnabled(activity: MainActivity, action: BottomBarAction, state: MainUiState): Boolean = when (action) {
     BottomBarAction.BACK -> state.canGoBack
     BottomBarAction.FORWARD -> state.canGoForward
     BottomBarAction.BOOKMARK -> state.hasActiveUrl
     BottomBarAction.SHARE, BottomBarAction.FIND_IN_PAGE -> state.hasActiveUrl && !state.isHomePage
+    BottomBarAction.CLOSE_TAB -> activity.canCloseCurrentTabFromToolbar(state.activeTabId)
     else -> true
 }
 
@@ -952,27 +978,31 @@ private fun performBottomAction(activity: MainActivity, state: MainUiState, acti
         BottomBarAction.DOWNLOADS -> activity.onMenuDownloads()
         BottomBarAction.HISTORY -> activity.onMenuHistory()
         BottomBarAction.FIND_IN_PAGE -> activity.onMenuFindInPage()
+        BottomBarAction.BOOKMARKS -> activity.onMenuBookmarks()
+        BottomBarAction.CLOSE_TAB -> activity.closeCurrentTabFromToolbar(state.activeTabId)
         BottomBarAction.MENU -> Unit
     }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.NavButton(
+private fun NavButton(
     label: String,
     enabled: Boolean,
+    dimmed: Boolean,
     showLabel: Boolean,
     onLongClick: (() -> Unit)?,
     onClick: () -> Unit,
+    detail: String? = null,
     glyph: @Composable () -> Unit
 ) {
     val colors = LocalClintColors.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(
         modifier = Modifier
-            .weight(1f)
             .fillMaxSize()
             .combinedClickable(
+                enabled = enabled,
                 role = Role.Button,
                 onClickLabel = label,
                 onClick = onClick,
@@ -982,11 +1012,15 @@ private fun androidx.compose.foundation.layout.RowScope.NavButton(
                         action()
                     }
                 }
-            ),
+            )
+            .semantics {
+                contentDescription = label
+                if (detail != null) stateDescription = detail
+            },
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.alpha(if (enabled) 1.0f else 0.38f),
+            modifier = Modifier.clearAndSetSemantics {}.alpha(if (dimmed) 0.38f else 1.0f),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(contentAlignment = Alignment.Center) { glyph() }

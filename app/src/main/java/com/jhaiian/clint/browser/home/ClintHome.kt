@@ -216,8 +216,9 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
             else -> R.string.home_greeting_evening
         }
     }
-    val dateText = remember(refreshTick) {
-        val locale = java.util.Locale.getDefault()
+    val uiLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val dateText = remember(refreshTick, uiLocale) {
+        val locale = uiLocale
         val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
         java.text.SimpleDateFormat(pattern, locale).format(java.util.Date())
     }

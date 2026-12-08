@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -48,17 +49,17 @@ internal fun MainActivity.initiateDownload(
     }
     if (unmeteredOnly && !skipMeteredPrompt && isNetworkMetered()) {
         uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-            title = getString(R.string.download_metered_warning_title),
-            message = getString(R.string.download_metered_warning_message),
-            positiveLabel = getString(R.string.action_yes),
+            title = ResourceText.StringText(R.string.download_metered_warning_title),
+            message = ResourceText.StringText(R.string.download_metered_warning_message),
+            positiveLabel = ResourceText.StringText(R.string.action_yes),
             onPositive = {
                 proceedWithDownload(url, filename, userAgent, referer, cookies, retryEnabled, false, splitParts, multithreadingParts, speedLimitBytesPerSec, locationMode, customLocationUri, categorizeEnabled, scheduledStartAtMillis, onDismiss, onRename, onStarted, pageUrl, startPaused)
             },
-            negativeLabel = getString(R.string.action_no),
+            negativeLabel = ResourceText.StringText(R.string.action_no),
             onNegative = {
                 proceedWithDownload(url, filename, userAgent, referer, cookies, retryEnabled, true, splitParts, multithreadingParts, speedLimitBytesPerSec, locationMode, customLocationUri, categorizeEnabled, scheduledStartAtMillis, onDismiss, onRename, onStarted, pageUrl, startPaused)
             },
-            neutralLabel = getString(R.string.action_cancel)
+            neutralLabel = ResourceText.StringText(R.string.action_cancel)
         )
         return
     }
@@ -93,10 +94,10 @@ private fun MainActivity.proceedWithDownload(
     ) {
         prefs.edit().putBoolean(PREF_BATTERY_OPT_ASKED, true).apply()
         uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-            title = getString(R.string.battery_opt_rationale_title),
-            message = getString(R.string.battery_opt_rationale_message),
+            title = ResourceText.StringText(R.string.battery_opt_rationale_title),
+            message = ResourceText.StringText(R.string.battery_opt_rationale_message),
             cancelable = false,
-            positiveLabel = getString(R.string.action_allow),
+            positiveLabel = ResourceText.StringText(R.string.action_allow),
             onPositive = {
                 val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                     data = Uri.parse("package:$packageName")
@@ -104,7 +105,7 @@ private fun MainActivity.proceedWithDownload(
                 startActivity(intent)
                 doEnqueueDownload(url, filename, userAgent, referer, cookies, retryEnabled, unmeteredOnly, splitParts, multithreadingParts, speedLimitBytesPerSec, locationMode, customLocationUri, categorizeEnabled, scheduledStartAtMillis, onDismiss, onRename, onStarted, pageUrl, startPaused)
             },
-            negativeLabel = getString(R.string.action_not_now),
+            negativeLabel = ResourceText.StringText(R.string.action_not_now),
             onNegative = {
                 doEnqueueDownload(url, filename, userAgent, referer, cookies, retryEnabled, unmeteredOnly, splitParts, multithreadingParts, speedLimitBytesPerSec, locationMode, customLocationUri, categorizeEnabled, scheduledStartAtMillis, onDismiss, onRename, onStarted, pageUrl, startPaused)
             }
@@ -150,14 +151,14 @@ private fun MainActivity.doEnqueueDownload(
     pendingDownload = MainActivity.PendingDownload(url, filename, userAgent, referer, cookies, pageUrl, startPaused)
 
     uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-        title = getString(R.string.download_storage_permission_title),
-        message = getString(R.string.download_storage_permission_message),
-        positiveLabel = getString(R.string.action_allow),
+        title = ResourceText.StringText(R.string.download_storage_permission_title),
+        message = ResourceText.StringText(R.string.download_storage_permission_message),
+        positiveLabel = ResourceText.StringText(R.string.action_allow),
         onPositive = {
             onDismiss()
             storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         },
-        negativeLabel = getString(R.string.action_cancel),
+        negativeLabel = ResourceText.StringText(R.string.action_cancel),
         onNegative = {
             pendingDownload = null
             onDismiss()
@@ -189,13 +190,13 @@ private fun MainActivity.checkConflictAndEnqueue(
     val existing = ClintDownloadManager.findActiveDownloadForUrl(url)
     if (existing != null) {
         uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-            title = getString(R.string.download_already_active_title),
-            message = getString(R.string.download_already_active_message, existing.filename),
-            positiveLabel = getString(R.string.action_download_anyway),
+            title = ResourceText.StringText(R.string.download_already_active_title),
+            message = ResourceText.StringText(R.string.download_already_active_message, existing.filename),
+            positiveLabel = ResourceText.StringText(R.string.action_download_anyway),
             onPositive = {
                 checkFilenameConflictAndEnqueue(url, filename, userAgent, referer, cookies, retryEnabled, unmeteredOnly, splitParts, multithreadingParts, speedLimitBytesPerSec, locationMode, customLocationUri, categorizeEnabled, scheduledStartAtMillis, onDismiss, onRename, onStarted, pageUrl, startPaused)
             },
-            negativeLabel = getString(R.string.action_cancel)
+            negativeLabel = ResourceText.StringText(R.string.action_cancel)
         )
         return
     }
@@ -262,7 +263,7 @@ private fun MainActivity.checkFilenameConflictAndEnqueue(
             {
                 ClintDownloadManager.updateDownloadUrl(match.id, url, referer, cookies)
                 onDismiss()
-                showClintSnackbar(message = getString(R.string.media_capture_duplicate_link_updated))
+                showClintSnackbar(message = ResourceText.StringText(R.string.media_capture_duplicate_link_updated))
             }
         }
     ))

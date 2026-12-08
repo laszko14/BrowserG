@@ -60,15 +60,16 @@ class ProfilesActivity : ClintActivity() {
                         Toast.makeText(this@ProfilesActivity, R.string.profiles_data_cleared, Toast.LENGTH_SHORT).show()
                     },
                     onDelete = { profile ->
-                        val result = WebProfiles.deleteProfileData(profile.id)
-                        if (result == ProfileDeleteResult.DELETED) {
-                            ProfileRepository.remove(this@ProfilesActivity, profile.id)
-                            if (activeId.value == profile.id) {
+                        val result = WebProfiles.deleteProfileData(applicationContext, profile.id, keepDownloads = !profile.temporary)
+                        if (result != ProfileDeleteResult.IN_USE) {
+                            if (activeId.value == profile.id && ProfileRepository.get(this@ProfilesActivity, profile.id) == null) {
                                 ActiveProfile.reset(this@ProfilesActivity)
                                 activeId.value = WebProfiles.DEFAULT_ID
                             }
-                            ProfileWiper.eraseData(applicationContext, profile.id, keepDownloads = !profile.temporary)
                             reload()
+                        }
+                        if (result == ProfileDeleteResult.FAILED) {
+                            Toast.makeText(this@ProfilesActivity, R.string.tab_profile_delete_failed, Toast.LENGTH_SHORT).show()
                         }
                         result
                     }

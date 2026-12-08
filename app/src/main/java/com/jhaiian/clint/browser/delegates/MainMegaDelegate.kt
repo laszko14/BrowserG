@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import android.content.Intent
 import android.net.Uri
 import androidx.preference.PreferenceManager
@@ -122,7 +123,7 @@ private fun MainActivity.showMegaFileDialog(link: MegaLink.File, info: MegaFileI
 
 private fun MainActivity.startMegaFolderDownload(submission: MegaFolderSubmission, userAgent: String) {
     if (submission.entries.isEmpty()) {
-        if (submission.skipped > 0) showClintSnackbar(message = getString(R.string.mega_all_skipped))
+        if (submission.skipped > 0) showClintSnackbar(message = ResourceText.StringText(R.string.mega_all_skipped))
         return
     }
     val prefs = PreferenceManager.getDefaultSharedPreferences(this)
@@ -145,10 +146,10 @@ private fun MainActivity.startMegaFolderDownload(submission: MegaFolderSubmissio
     if (DownloadFileHelper.isCustomLocationAccessible(this, submission.locationMode, submission.customLocationUri)) {
         val count = submission.entries.size
         showClintSnackbar(
-            message = resources.getQuantityString(
+            message = ResourceText.QuantityText(
                 if (submission.startPaused) R.plurals.mega_folder_added_paused else R.plurals.mega_folder_started, count, count
             ),
-            actionLabel = getString(R.string.download_started_view_action),
+            actionLabel = ResourceText.StringText(R.string.download_started_view_action),
             onAction = { DownloadsActivity.open(this) }
         )
     }

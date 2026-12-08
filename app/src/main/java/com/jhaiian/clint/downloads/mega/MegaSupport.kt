@@ -1,5 +1,6 @@
 package com.jhaiian.clint.downloads.mega
 
+import com.jhaiian.clint.downloads.DownloadFailureLabel
 import android.content.Context
 import androidx.documentfile.provider.DocumentFile
 import com.jhaiian.clint.R
@@ -10,18 +11,24 @@ import java.io.IOException
 
 internal object MegaErrors {
 
-    fun message(context: Context, error: Throwable): String = when (error) {
-        is MegaException -> when (error.code) {
-            MegaException.ENOENT -> context.getString(R.string.mega_error_not_found)
-            MegaException.EACCESS, MegaException.EBLOCKED -> context.getString(R.string.mega_error_blocked)
-            MegaException.EOVERQUOTA -> context.getString(R.string.mega_error_quota)
-            MegaException.EKEY, MegaException.INVALID_KEY -> context.getString(R.string.mega_error_invalid_key)
-            MegaException.UNSUPPORTED -> context.getString(R.string.mega_error_unsupported)
-            MegaException.EAGAIN, MegaException.ERATELIMIT, MegaException.ETEMPUNAVAIL -> context.getString(R.string.mega_error_busy)
-            else -> context.getString(R.string.mega_error_generic, error.code)
+    fun message(context: Context, error: Throwable): String =
+        label(error)?.text(context) ?: error.message ?: context.getString(R.string.download_error_unknown)
+
+    fun label(error: Throwable): DownloadFailureLabel? = when (error) {
+        is MegaException -> {
+            val resource = when (error.code) {
+                MegaException.ENOENT -> R.string.mega_error_not_found
+                MegaException.EACCESS, MegaException.EBLOCKED -> R.string.mega_error_blocked
+                MegaException.EOVERQUOTA -> R.string.mega_error_quota
+                MegaException.EKEY, MegaException.INVALID_KEY -> R.string.mega_error_invalid_key
+                MegaException.UNSUPPORTED -> R.string.mega_error_unsupported
+                MegaException.EAGAIN, MegaException.ERATELIMIT, MegaException.ETEMPUNAVAIL -> R.string.mega_error_busy
+                else -> R.string.mega_error_generic
+            }
+            DownloadFailureLabel(resource, if (resource == R.string.mega_error_generic) listOf(error.code) else emptyList())
         }
-        is IOException -> context.getString(R.string.mega_error_network)
-        else -> error.message ?: context.getString(R.string.download_error_unknown)
+        is IOException -> DownloadFailureLabel(R.string.mega_error_network)
+        else -> null
     }
 }
 

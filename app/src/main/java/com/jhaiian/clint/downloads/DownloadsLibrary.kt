@@ -61,7 +61,7 @@ import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.AdaptiveWidthContainer
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -333,7 +333,7 @@ private fun LibrarySummaryRow(count: Int, bytes: Long, inset: Dp) {
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
-            pluralStringResource(R.plurals.downloads_library_summary, count, count, formatFileSize(bytes)),
+            pluralStringResource(R.plurals.downloads_library_summary, count, count, formatUiFileSize(bytes)),
             color = colors.secondaryText, fontSize = 12.sp
         )
     }
@@ -348,7 +348,7 @@ private fun LibrarySectionHeaderRow(bucket: LibraryBucket, count: Int, bytes: Lo
     ) {
         Text(bucketLabel(bucket), color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Text(
-            pluralStringResource(R.plurals.downloads_library_summary, count, count, formatFileSize(bytes)),
+            pluralStringResource(R.plurals.downloads_library_summary, count, count, formatUiFileSize(bytes)),
             color = colors.secondaryText, fontSize = 12.sp
         )
     }
@@ -447,7 +447,7 @@ internal fun FilterChipPill(label: String, count: Int?, icon: ImageVector?, sele
 internal fun libraryMetaParts(item: DownloadItem, thumbnail: DownloadThumbnail?, includeSize: Boolean = true): List<String> {
     val kind = downloadFileKind(item.filename)
     val details = mutableListOf<String>()
-    if (includeSize) details += formatFileSize(item.bytesDownloaded)
+    if (includeSize) details += formatUiFileSize(item.bytesDownloaded)
     if (thumbnail != null) {
         when (kind) {
             DownloadFileKind.VIDEO -> {

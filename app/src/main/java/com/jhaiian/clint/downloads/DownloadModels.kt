@@ -125,7 +125,8 @@ data class DownloadItem(
     val profileId: String = "default",
     @Transient val generation: Long = 0L,
     @Transient val restarts: Int = 0,
-    @Transient val activeConnections: Int = 0
+    @Transient val activeConnections: Int = 0,
+    @Transient val failureLabel: DownloadFailureLabel? = null
 ) {
     val progressPercent: Int
         get() = if (totalBytes > 0) ((bytesDownloaded * 100) / totalBytes).toInt() else -1

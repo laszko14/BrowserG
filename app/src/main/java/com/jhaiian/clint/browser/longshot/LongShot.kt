@@ -73,16 +73,16 @@ internal object LongShot {
         return "<div class=\"ls-game\" id=\"ls\" hidden>" +
             "<canvas id=\"ls-canvas\" tabindex=\"0\" aria-label=\"${s(R.string.long_shot_canvas_label)}\"></canvas>" +
             "<div class=\"ls-overlay\" id=\"ls-start\">" +
-            "<h2>${s(R.string.long_shot_title)}</h2>" +
-            "<p>${s(R.string.long_shot_intro)}</p>" +
-            "<p class=\"ls-keys\">${s(R.string.long_shot_keys)}</p>" +
+            "<h2 id=\"ls-title\">${s(R.string.long_shot_title)}</h2>" +
+            "<p id=\"ls-intro\">${s(R.string.long_shot_intro)}</p>" +
+            "<p class=\"ls-keys\" id=\"ls-keys\">${s(R.string.long_shot_keys)}</p>" +
             "<button class=\"btn primary\" id=\"ls-play\" type=\"button\">${s(R.string.long_shot_play)}</button>" +
             "</div>" +
             "<div class=\"ls-overlay\" id=\"ls-over\" hidden>" +
             "<h2 id=\"ls-over-title\">${s(R.string.long_shot_game_over)}</h2>" +
             "<div class=\"ls-stats\">" +
-            "<span><b id=\"ls-final\">0</b><small>${s(R.string.long_shot_score)}</small></span>" +
-            "<span><b id=\"ls-best\">0</b><small>${s(R.string.long_shot_best)}</small></span>" +
+            "<span><b id=\"ls-final\">0</b><small id=\"ls-score-label\">${s(R.string.long_shot_score)}</small></span>" +
+            "<span><b id=\"ls-best\">0</b><small id=\"ls-best-label\">${s(R.string.long_shot_best)}</small></span>" +
             "</div>" +
             "<button class=\"btn primary\" id=\"ls-again\" type=\"button\">${s(R.string.long_shot_play_again)}</button>" +
             "</div>" +
@@ -94,10 +94,17 @@ internal object LongShot {
             "</div>"
     }
 
-    fun script(context: Context, full: Boolean): String {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    private fun labels(context: Context): JSONObject {
         val res = context.resources
-        val strings = JSONObject()
+        return JSONObject()
+            .put("title", context.getString(R.string.long_shot_title))
+            .put("intro", context.getString(R.string.long_shot_intro))
+            .put("keys", context.getString(R.string.long_shot_keys))
+            .put("play", context.getString(R.string.long_shot_play))
+            .put("again", context.getString(R.string.long_shot_play_again))
+            .put("score", context.getString(R.string.long_shot_score))
+            .put("canvas", context.getString(R.string.long_shot_canvas_label))
+            .put("sound", context.getString(R.string.long_shot_sound))
             .put("best", context.getString(R.string.long_shot_best))
             .put("wind", context.getString(R.string.long_shot_wind))
             .put("noWind", context.getString(R.string.long_shot_no_wind))
@@ -111,11 +118,28 @@ internal object LongShot {
             .put("started", context.getString(R.string.long_shot_live_started))
             .put("liveHit", context.getString(R.string.long_shot_live_hit))
             .put("liveBullseye", context.getString(R.string.long_shot_live_bullseye))
-            .put("liveMissOne", res.getQuantityString(R.plurals.long_shot_live_miss, 1))
-            .put("liveMissMany", res.getQuantityString(R.plurals.long_shot_live_miss, 2))
+            .put("liveMiss", JSONObject()
+                .put("1", res.getQuantityString(R.plurals.long_shot_live_miss, 1, 1))
+                .put("2", res.getQuantityString(R.plurals.long_shot_live_miss, 2, 2)))
             .put("liveOver", context.getString(R.string.long_shot_live_over))
+    }
+
+    // A data document has no content script port. Its own hashchange handler receives
+    // presentation data via a same-document fragment on the exact app-issued URI.
+    fun languageFragment(context: Context): String {
+        val locale = context.resources.configuration.locales[0]
+        val dir = if (TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL) "rtl" else "ltr"
+        return "#ls-ui=" + Uri.encode(JSONObject()
+            .put("strings", labels(context))
+            .put("lang", locale.toLanguageTag())
+            .put("dir", dir)
+            .toString())
+    }
+
+    fun script(context: Context, full: Boolean): String {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val config = JSONObject()
-            .put("strings", strings)
+            .put("strings", labels(context))
             .put("best", prefs.getInt(PREF_BEST, 0))
             .put("sound", prefs.getBoolean(PREF_SOUND, true))
             .put("full", full)

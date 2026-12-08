@@ -6,7 +6,7 @@ import com.jhaiian.clint.blocker.engine.WebsiteBlockerPaths
 import com.jhaiian.clint.blocker.engine.WebsiteBlockerWebIntegration
 import com.jhaiian.clint.ui.status.formatElapsedSeconds
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,7 +59,7 @@ internal fun WebsiteBlockerActivity.startCompile() {
                         etag = result.etag, lastModified = result.lastModified
                     )
                 } else if (result is WebsiteBlockerDownloader.Result.Failure) {
-                    uiState.bannerText = result.message
+                    uiState.bannerText = result.displayMessage(this@startCompile)
                 }
             }
             uiState.downloadProgress = null
@@ -80,7 +80,7 @@ internal fun WebsiteBlockerActivity.startCompile() {
                 delay(500L)
                 val elapsedSec = (System.currentTimeMillis() - compileStartMs) / 1000L
                 uiState.compileProgress = uiState.compileProgress?.copy(
-                    elapsedText = getString(R.string.shared_compile_progress_elapsed, formatElapsedSeconds(elapsedSec))
+                    elapsedText = getString(R.string.shared_compile_progress_elapsed, formatElapsedSeconds(this@startCompile, elapsedSec))
                 )
             }
         }
@@ -112,20 +112,20 @@ internal fun WebsiteBlockerActivity.startCompile() {
                 WebsiteBlockerWebIntegration.onCompileComplete(this@startCompile)
                 reload()
 
-                val fmt = NumberFormat.getNumberInstance()
+                val fmt = NumberFormat.getNumberInstance(resources.configuration.locales[0])
                 uiState.compileResult = WebsiteBlockerCompileResultUi(
                     isSuccess = true,
                     title = getString(R.string.shared_compile_success_title),
                     rows = listOf(
                         WebsiteBlockerResultRow(getString(R.string.website_blocker_compile_result_label_domains), fmt.format(result.domainCount)),
-                        WebsiteBlockerResultRow(getString(R.string.shared_compile_result_label_size), formatFileSize(result.sizeBytes)),
-                        WebsiteBlockerResultRow(getString(R.string.shared_compile_result_label_duration), formatElapsedSeconds((System.currentTimeMillis() - compileStartMs) / 1000L))
+                        WebsiteBlockerResultRow(getString(R.string.shared_compile_result_label_size), formatUiFileSize(this@startCompile, result.sizeBytes)),
+                        WebsiteBlockerResultRow(getString(R.string.shared_compile_result_label_duration), formatElapsedSeconds(this@startCompile, (System.currentTimeMillis() - compileStartMs) / 1000L))
                     )
                 )
             } else {
                 reload()
                 val detail = buildString {
-                    append(getString(R.string.shared_compile_failure_details, result.error ?: getString(R.string.website_blocker_compile_failed)))
+                    append(getString(R.string.shared_compile_failure_details, getString(result.errorRes ?: R.string.website_blocker_compile_failed)))
                     append("\n")
                     append(getString(R.string.shared_compile_failure_previous_active))
                 }

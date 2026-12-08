@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_folders_view">Folder view</string>
+    <string name="tab_folders_legacy">Previous tab view</string>
+    <string name="tab_folders_normal">Normal</string>
+    <string name="tab_folders_private">Incognito</string>
+    <string name="tab_folders_mode_count">%1$s · %2$d</string>
+    <string name="tab_folders_heading">Tab groups</string>
+    <string name="tab_folders_heading_singular">Group</string>
+    <string name="tab_folders_manage">Manage groups</string>
+    <string name="tab_folders_loose">Ungrouped</string>
+    <string name="tab_folders_no_groups">No tab groups</string>
+    <string name="tab_folders_no_loose">No ungrouped tabs</string>
+    <string name="tab_folders_empty">No tabs in this group</string>
+    <string name="tab_folders_add">Add to group</string>
+    <string name="tab_folders_add_loose">New ungrouped tab</string>
+    <string name="tab_folders_done">Done</string>
+    <string name="tab_folders_earlier">Move folder earlier</string>
+    <string name="tab_folders_later">Move folder later</string>
+    <string name="tab_folders_up">Move up</string>
+    <string name="tab_folders_down">Move down</string>
+    <string name="tab_folders_move">Move tab</string>
+    <string name="tab_folders_move_selected">Move selected tabs</string>
+    <string name="tab_folders_open">Open %1$s</string>
+    <string name="tab_folders_options">Options for %1$s</string>
+    <string name="tab_folders_close">Close %1$s</string>
+    <string name="tab_folders_drag">Reorder or drag %1$s</string>
+    <string name="tab_folders_current">Current tab</string>
+    <string name="tab_folders_active_group">Active group</string>
+    <string name="tab_folders_expanded">Expanded</string>
+    <string name="tab_folders_collapsed">Collapsed</string>
+    <string name="tab_folders_group_options">Options for group %1$s</string>
+    <string name="tab_folders_rename">Rename group</string>
+    <string name="tab_folders_recolor">Change group color</string>
+    <string name="tab_folders_context_unavailable">The group browsing context is unavailable</string>
+    <string name="tab_folders_results">Search results</string>
+    <plurals name="tab_folders_group_count">
+        <item quantity="one">%d group</item>
+        <item quantity="other">%d groups</item>
+    </plurals>
+    <string name="tab_folders_select">Select %1$s</string>
+    <string name="tab_folders_deselect">Deselect %1$s</string>
+    <string name="tab_session_restore_failed">Could not read the saved tab session.</string>
+    <string name="tab_session_restore_retry">Retry</string>
+    <string name="tab_profile_delete_failed">Could not finish deleting the profile.</string>
+</resources>

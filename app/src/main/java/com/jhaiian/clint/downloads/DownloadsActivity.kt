@@ -244,9 +244,9 @@ open class DownloadsActivity : ClintActivity(), OverlayHostActivity, SnackbarHos
                         onDeleteSelectedClick = { items -> uiState.deleteConfirmItems = items },
                         onDeleteConfirmed = { items, deleteFromStorage -> executeDelete(items, deleteFromStorage) },
                         onMultiRedownload = { items -> multiRedownload(items); uiState.exitSelectionMode() },
-                        onMultiCopyLink = { items -> multiCopyToClipboard(items.joinToString("\n") { it.url }, getString(R.string.download_menu_link_copied)) },
-                        onMultiCopyFilename = { items -> multiCopyToClipboard(items.joinToString("\n") { it.filename }, getString(R.string.download_menu_filename_copied)) },
-                        onMultiCopyPath = { items -> multiCopyToClipboard(items.joinToString("\n") { pathFor(it) }, getString(R.string.download_menu_path_copied)) },
+                        onMultiCopyLink = { items -> multiCopyToClipboard(items.joinToString("\n") { it.url }, getString(R.string.download_menu_link_copied), R.string.download_dialog_link_clip_label) },
+                        onMultiCopyFilename = { items -> multiCopyToClipboard(items.joinToString("\n") { it.filename }, getString(R.string.download_menu_filename_copied), R.string.download_props_label_filename) },
+                        onMultiCopyPath = { items -> multiCopyToClipboard(items.joinToString("\n") { pathFor(it) }, getString(R.string.download_menu_path_copied), R.string.download_props_label_path) },
                         onSubmitManualDownload = { submission, onDismiss, onRename -> submitManualDownload(submission, onDismiss, onRename) }
                     )
                     }
@@ -402,9 +402,9 @@ open class DownloadsActivity : ClintActivity(), OverlayHostActivity, SnackbarHos
         )
     }
 
-    private fun multiCopyToClipboard(text: String, toastMessage: String) {
+    private fun multiCopyToClipboard(text: String, toastMessage: String, @androidx.annotation.StringRes label: Int) {
         val clipboard = getSystemService(android.content.ClipboardManager::class.java)
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", text))
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(label), text))
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(this, toastMessage, Toast.LENGTH_SHORT).show()
         }

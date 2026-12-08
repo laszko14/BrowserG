@@ -60,7 +60,7 @@ import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogHost
 import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -131,7 +131,7 @@ fun DownloadRequestDialog(
         mutableStateOf(
             fileSizeDisplayOverride
                 ?: if (fetchUrl != null) context.getString(R.string.download_dialog_file_size_fetching)
-                else if (contentLengthBytes > 0L) context.getString(R.string.download_dialog_file_size_value, formatFileSize(contentLengthBytes))
+                else if (contentLengthBytes > 0L) context.getString(R.string.download_dialog_file_size_value, formatUiFileSize(context, contentLengthBytes))
                 else context.getString(R.string.download_dialog_file_size_unknown)
         )
     }
@@ -147,7 +147,7 @@ fun DownloadRequestDialog(
             extension = if (refinedDot > 0) probe.filename.substring(refinedDot + 1) else ""
         }
         effectiveContentLength = result
-        fileSizeText = if (result > 0L) context.getString(R.string.download_dialog_file_size_value, formatFileSize(result))
+        fileSizeText = if (result > 0L) context.getString(R.string.download_dialog_file_size_value, formatUiFileSize(context, result))
             else context.getString(R.string.download_dialog_file_size_unknown)
     }
 

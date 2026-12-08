@@ -1,6 +1,7 @@
 package com.jhaiian.clint.blocker.engine
 
 import android.content.Context
+import com.jhaiian.clint.R
 import com.jhaiian.clint.blocker.WebsiteBlockerCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +21,7 @@ object WebsiteBlockerCompiler {
 
         val builderPtr = WebsiteBlockerNative.nativeCreateBuilder()
         if (builderPtr == 0L) {
-            return@withContext WebsiteBlockerCompileResult(false, 0, 0, "Failed to initialize compiler")
+            return@withContext WebsiteBlockerCompileResult(false, 0, 0, R.string.website_blocker_compile_init_failed)
         }
 
         try {
@@ -53,13 +54,13 @@ object WebsiteBlockerCompiler {
             val sizeBytes = resultJson.optLong("sizeBytes", 0L)
 
             if (!success || !tempFile.exists()) {
-                return@withContext WebsiteBlockerCompileResult(false, 0, 0, "Failed to write compiled database")
+                return@withContext WebsiteBlockerCompileResult(false, 0, 0, R.string.website_blocker_compile_write_failed)
             }
 
             val engineFile = WebsiteBlockerPaths.engineFile(context)
             if (engineFile.exists()) engineFile.delete()
             if (!tempFile.renameTo(engineFile)) {
-                return@withContext WebsiteBlockerCompileResult(false, 0, 0, "Failed to activate compiled database")
+                return@withContext WebsiteBlockerCompileResult(false, 0, 0, R.string.website_blocker_compile_activate_failed)
             }
 
             CompiledWebsiteBlockerManifest(

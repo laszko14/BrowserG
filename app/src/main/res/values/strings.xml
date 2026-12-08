@@ -2098,6 +2098,8 @@
     <string name="media_capture_youtube_get_ytdlnis">Get YTDLnis</string>
     <string name="media_capture_section_video">VIDEO</string>
     <string name="media_capture_play_best">Play best video</string>
+    <string name="media_capture_quick_open_list">Open detected media</string>
+    <string name="media_capture_quick_count">Detected media: %1$d</string>
     <string name="media_capture_play_unavailable">This video is no longer available</string>
     <string name="media_capture_mpv_missing">MPV Alpha is unavailable</string>
     <string name="media_capture_mpv_blocked">Could not open MPV Alpha</string>
@@ -3028,6 +3030,7 @@
     <string name="toolbar_customization_always_shown">Always shown</string>
     <string name="toolbar_customization_bottom_section">Bottom bar</string>
     <string name="toolbar_customization_add_action">Add action</string>
+    <string name="toolbar_customization_all_actions_added">All actions have been added</string>
     <string name="toolbar_customization_remove_action">Remove %1$s</string>
     <string name="toolbar_customization_reset_confirm_title">Reset toolbar?</string>
     <string name="toolbar_customization_reset_confirm_message">This restores the default button order and bottom bar actions.</string>

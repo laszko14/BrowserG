@@ -375,6 +375,19 @@ internal fun formatMediaDuration(durationMs: Long): String {
     return if (hours > 0L) "$hours:${minutes.toString().padStart(2, '0')}:$seconds" else "$minutes:$seconds"
 }
 
+@Composable
+internal fun formatUiElapsed(seconds: Long): String =
+    formatUiElapsed(androidx.compose.ui.platform.LocalResources.current, seconds)
+
+internal fun formatUiElapsed(context: android.content.Context, seconds: Long): String =
+    formatUiElapsed(context.resources, seconds)
+
+private fun formatUiElapsed(resources: android.content.res.Resources, seconds: Long): String = when {
+    seconds < 60 -> resources.getString(R.string.download_eta_seconds, seconds)
+    seconds < 3600 -> resources.getString(R.string.download_eta_minutes, seconds / 60, seconds % 60)
+    else -> resources.getString(R.string.download_eta_hours, seconds / 3600, (seconds % 3600) / 60)
+}
+
 internal fun formatElapsed(seconds: Long): String = when {
     seconds < 60 -> "${seconds}s"
     seconds < 3600 -> "${seconds / 60}m ${seconds % 60}s"

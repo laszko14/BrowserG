@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.profiles.ProfileRepository
 import com.jhaiian.clint.profiles.WebProfiles
@@ -40,8 +41,19 @@ internal fun MainActivity.openNewTabFromStrip() {
     openNewTab(isIncognito = tabManager.activeTab?.isIncognito == true)
 }
 
+internal fun MainActivity.canCloseCurrentTabFromToolbar(activeTabId: String?): Boolean {
+    val tab = tabManager.activeTab ?: return false
+    return tab.id == activeTabId && !tab.isRefreshLinkTab && tabManager.effectiveShortcutId(tab) == null
+}
+
+internal fun MainActivity.closeCurrentTabFromToolbar(activeTabId: String?) {
+    if (activeTabId != null && canCloseCurrentTabFromToolbar(activeTabId)) {
+        closeTabFromStrip(activeTabId)
+    }
+}
+
 internal fun MainActivity.closeTabFromStrip(tabId: String) {
-    closeTabsWithUndo(listOf(tabId), resources.getQuantityString(com.jhaiian.clint.R.plurals.tab_menu_closed_tabs, 1, 1))
+    closeTabsWithUndo(listOf(tabId), ResourceText.QuantityText(com.jhaiian.clint.R.plurals.tab_menu_closed_tabs, 1, 1))
 }
 
 internal fun MainActivity.closeOtherTabsFromStrip(tabId: String) {
@@ -49,7 +61,7 @@ internal fun MainActivity.closeOtherTabsFromStrip(tabId: String) {
     val others = tabManager.previews().filter { it.isIncognito == keep.isIncognito && it.id != tabId && !it.isPinned }.map { it.id }
     if (others.isEmpty()) return
     if (tabManager.activeTab?.id != tabId) focusTabById(tabId)
-    closeTabsWithUndo(others, resources.getQuantityString(com.jhaiian.clint.R.plurals.tab_menu_closed_tabs, others.size, others.size))
+    closeTabsWithUndo(others, ResourceText.QuantityText(com.jhaiian.clint.R.plurals.tab_menu_closed_tabs, others.size, others.size))
 }
 
 internal fun MainActivity.addTabToNewGroup(tabId: String, name: String, color: Int) {

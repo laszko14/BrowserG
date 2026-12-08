@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import com.jhaiian.clint.R
@@ -59,7 +60,7 @@ internal fun MainActivity.translatePage(view: ClintWebView, from: String, to: St
         val translated = view.translator.translate(from, to)
         val barShowsError = uiState.translateBarRequest?.webView === view && view.translator.state.value.error != null
         if (!translated && !isFinishing && !barShowsError) {
-            showClintSnackbar(getString(R.string.translation_failed))
+            showClintSnackbar(ResourceText.StringText(R.string.translation_failed))
         }
     }
 }
@@ -67,7 +68,7 @@ internal fun MainActivity.translatePage(view: ClintWebView, from: String, to: St
 internal fun MainActivity.restoreTranslatedPage(view: ClintWebView) {
     lifecycleScope.launch {
         if (!view.translator.restoreOriginal() && !isFinishing) {
-            showClintSnackbar(getString(R.string.translation_restore_failed))
+            showClintSnackbar(ResourceText.StringText(R.string.translation_restore_failed))
         }
     }
 }

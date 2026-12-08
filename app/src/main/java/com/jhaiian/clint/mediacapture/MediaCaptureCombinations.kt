@@ -40,15 +40,16 @@ fun optionEstimatedBytes(option: MediaCaptureOption): Long? {
     return video + audio
 }
 
-fun audioTrackName(audio: DetectedMedia): String? = trackLanguageName(audio.label, audio.language)
+fun audioTrackName(audio: DetectedMedia, displayLocale: Locale = Locale.getDefault()): String? =
+    trackLanguageName(audio.label, audio.language, displayLocale)
 
-fun trackLanguageName(rawLabel: String?, rawLanguage: String?): String? {
+fun trackLanguageName(rawLabel: String?, rawLanguage: String?, displayLocale: Locale = Locale.getDefault()): String? {
     val label = rawLabel?.takeIf { it.isNotBlank() }
     val tag = rawLanguage?.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }
     val locale = tag?.let { Locale.forLanguageTag(it.replace('_', '-')) }
-    val languageName = locale?.getDisplayName(Locale.getDefault())
+    val languageName = locale?.getDisplayName(displayLocale)
         ?.takeIf { name -> name.isNotBlank() && !name.equals(tag, ignoreCase = true) }
-        ?.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) }
+        ?.replaceFirstChar { c -> c.titlecase(displayLocale) }
     val englishName = locale?.getDisplayName(Locale.ENGLISH)?.takeIf { it.isNotBlank() }
     return when {
         languageName == null && label == null -> tag?.uppercase(Locale.ROOT)

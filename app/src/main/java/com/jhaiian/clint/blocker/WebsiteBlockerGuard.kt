@@ -105,7 +105,7 @@ private fun WebsiteBlockerDelayDialog(
             Text(request.message, color = colors.onSurface, fontSize = 14.sp)
             if (waiting) {
                 Text(
-                    stringResource(R.string.website_blocker_guard_wait, formatElapsedSeconds((remainingMs + 999L) / 1000L)),
+                    stringResource(R.string.website_blocker_guard_wait, formatElapsedSeconds(LocalContext.current, (remainingMs + 999L) / 1000L)),
                     color = colors.secondaryText, fontSize = 13.sp,
                     modifier = Modifier.padding(top = 16.dp)
                 )

@@ -7,7 +7,11 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,6 +48,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +70,10 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.listscreen.ListMenuItem
 import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 object TabStripPrefs {
     const val PREF_SHOW_TAB_STRIP = "show_tab_strip"
@@ -108,6 +119,20 @@ private fun buildTabStripItems(state: TabStripState): List<TabStripItem> {
     return items
 }
 
+private data class TabStripEntry(val key: String, val pinned: Boolean)
+
+internal fun tabStripLayoutMatches(info: LazyListLayoutInfo, keys: List<String>, structure: Any): Boolean =
+    info.totalItemsCount == keys.size && info.visibleItemsInfo.isNotEmpty() &&
+        info.visibleItemsInfo.all { it.contentType === structure && keys.getOrNull(it.index) == it.key }
+
+internal fun tabStripRevealOffset(start: Int, size: Int, viewportStart: Int, viewportEnd: Int): Int =
+    when {
+        size > viewportEnd - viewportStart -> start - viewportStart
+        start < viewportStart -> start - viewportStart
+        start + size > viewportEnd -> start + size - viewportEnd
+        else -> 0
+    }
+
 @Composable
 internal fun TabStrip(
     state: TabStripState,
@@ -121,20 +146,53 @@ internal fun TabStrip(
     onToggleGroup: (String) -> Unit,
     onOpenGroup: (String) -> Unit,
     onTogglePinTab: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shown: Boolean = true
 ) {
     val colors = LocalClintColors.current
     val items = buildTabStripItems(state)
     val listState = rememberLazyListState()
-    val activeIndex = items.indexOfFirst { it is TabStripItem.Tab && it.preview.id == state.activeTabId }
-    LaunchedEffect(state.activeTabId, items.size) {
-        if (activeIndex < 0) return@LaunchedEffect
-        val info = listState.layoutInfo
-        val visible = info.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-        val fullyVisible = visible != null &&
-            visible.offset >= info.viewportStartOffset &&
-            visible.offset + visible.size <= info.viewportEndOffset
-        if (!fullyVisible) listState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+    val entries = items.map { TabStripEntry(it.key, it is TabStripItem.Tab && it.preview.isPinned) }
+    val keys = remember(entries) { entries.map { it.key } }
+    // LazyRow returns this marker on each measured item, including same-size reorders.
+    val structure = remember(entries) { Any() }
+    val activeKey = state.activeTabId?.let { "strip-tab:$it" }
+    val request = remember(activeKey, structure, shown) { Any() }
+    val currentRequest by rememberUpdatedState(request)
+    val userDragging by listState.interactionSource.collectIsDraggedAsState()
+
+    LaunchedEffect(request) {
+        val activeIndex = keys.indexOf(activeKey)
+        if (!shown || activeIndex < 0 || userDragging) return@LaunchedEffect
+        suspend fun awaitLayout() = snapshotFlow { listState.layoutInfo }
+            .first { tabStripLayoutMatches(it, keys, structure) }
+
+        coroutineScope {
+            val reveal = launch(start = CoroutineStart.LAZY) {
+                var layout = awaitLayout()
+                if (currentRequest !== request || userDragging) return@launch
+                var target = layout.visibleItemsInfo.firstOrNull { it.key == activeKey }
+                if (target == null) {
+                    listState.scrollToItem(activeIndex)
+                    layout = awaitLayout()
+                    if (currentRequest !== request || userDragging) return@launch
+                    target = layout.visibleItemsInfo.firstOrNull { it.key == activeKey } ?: return@launch
+                }
+                val offset = tabStripRevealOffset(
+                    target.offset, target.size, layout.viewportStartOffset, layout.viewportEndOffset
+                )
+                if (offset != 0) listState.scrollBy(offset.toFloat())
+            }
+            val stopOnDrag = launch(start = CoroutineStart.UNDISPATCHED) {
+                listState.interactionSource.interactions.first { it is DragInteraction.Start }
+                reveal.cancel()
+            }
+            try {
+                reveal.join()
+            } finally {
+                stopOnDrag.cancel()
+            }
+        }
     }
     BoxWithConstraints(modifier.fillMaxWidth().height(40.dp)) {
         val tabCount = items.count { it is TabStripItem.Tab }.coerceAtLeast(1)
@@ -146,7 +204,7 @@ internal fun TabStrip(
                 contentPadding = PaddingValues(start = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+                itemsIndexed(items, key = { _, item -> item.key }, contentType = { _, _ -> structure }) { index, item ->
                     when (item) {
                         is TabStripItem.GroupChip -> TabStripGroupChip(
                             group = item.group,
@@ -196,6 +254,7 @@ private fun TabStripGroupChip(group: TabGroup, count: Int, onToggle: () -> Unit,
     val content = if (base.luminance() > 0.55f) Color(0xFF1B1B1F) else Color.White
     val name = tabGroupDisplayName(group)
     val toggleLabel = stringResource(if (group.collapsed) R.string.tab_group_expand else R.string.tab_group_collapse)
+    val description = stringResource(R.string.tab_group_accessibility, name, toggleLabel)
     Row(
         Modifier
             .widthIn(max = 150.dp)
@@ -204,7 +263,7 @@ private fun TabStripGroupChip(group: TabGroup, count: Int, onToggle: () -> Unit,
             .clip(RoundedCornerShape(13.dp))
             .background(base)
             .combinedClickable(onClick = onToggle, onLongClick = onOpen)
-            .semantics { contentDescription = "$name, $toggleLabel" }
+            .semantics { contentDescription = description }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -251,6 +310,7 @@ private fun TabStripTab(
     val favicon = rememberTabFavicon(preview)
     var menuExpanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
+    val outline = group?.let { Color(it.color) } ?: colors.primary
     val title = preview.title.ifBlank { stringResource(R.string.new_tab) }
     Box(Modifier.width(if (preview.isPinned) 48.dp else width).fillMaxHeight().padding(vertical = 3.dp)) {
         if (showDivider) {
@@ -262,6 +322,7 @@ private fun TabStripTab(
                 .padding(horizontal = 2.dp)
                 .clip(shape)
                 .background(if (active) colors.surfaceVariant else Color.Transparent)
+                .then(if (active) Modifier.border(1.dp, outline.copy(alpha = 0.55f), shape) else Modifier)
                 .combinedClickable(onClick = onSelect, onLongClick = { menuExpanded = true })
                 .semantics {
                     contentDescription = title

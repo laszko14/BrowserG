@@ -51,7 +51,7 @@ internal fun ParentalPasswordVerifyDialog(
     val wrongText = stringResource(R.string.parental_password_wrong)
 
     fun lockedText(remainingMs: Long): String =
-        context.getString(R.string.parental_password_locked, formatElapsedSeconds((remainingMs + 999L) / 1000L))
+        context.getString(R.string.parental_password_locked, formatElapsedSeconds(context, (remainingMs + 999L) / 1000L))
 
     LaunchedEffect(request) {
         val remaining = withContext(Dispatchers.IO) { ParentalPassword.remainingLockMs(context) }

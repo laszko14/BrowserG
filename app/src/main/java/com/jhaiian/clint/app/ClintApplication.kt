@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
@@ -15,6 +16,7 @@ import com.jhaiian.clint.util.LocaleHelper
 import com.jhaiian.clint.ui.theme.SystemDarkState
 import com.jhaiian.clint.util.loadMeasurementSystemPreference
 import java.lang.ref.WeakReference
+import java.util.Locale
 
 class ClintApplication : Application() {
 
@@ -23,7 +25,13 @@ class ClintApplication : Application() {
     val currentActivity: Activity? get() = _currentActivity?.get()
 
     override fun attachBaseContext(base: Context) {
+        Locale.setDefault(LocaleHelper.resolveLegacyLocale(base))
         super.attachBaseContext(LocaleHelper.wrapContext(base))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Locale.setDefault(LocaleHelper.resolveLegacyLocale(this))
     }
 
     override fun onCreate() {

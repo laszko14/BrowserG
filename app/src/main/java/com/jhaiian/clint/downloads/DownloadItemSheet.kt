@@ -195,8 +195,8 @@ internal fun DownloadItemSheet(
 
                 val provenance = listOfNotNull(
                     sourceHost(item),
-                    (item.completedAt.takeIf { it > 0L } ?: item.startedAt).takeIf { it > 0L }?.let { formatRelativeTimestamp(it) },
-                    if (isComplete && item.activeElapsedMs >= 1000L) stringResource(R.string.downloads_sheet_took, formatElapsed(item.activeElapsedMs / 1000L)) else null
+                    (item.completedAt.takeIf { it > 0L } ?: item.startedAt).takeIf { it > 0L }?.let { formatRelativeTimestamp(androidx.compose.ui.platform.LocalContext.current, it) },
+                    if (isComplete && item.activeElapsedMs >= 1000L) stringResource(R.string.downloads_sheet_took, formatUiElapsed(item.activeElapsedMs / 1000L)) else null
                 )
                 if (provenance.isNotEmpty()) {
                     Text(provenance.joinToString("  •  "), color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp)

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_context_title">Dostosuj menu kontekstowe</string>
+    <string name="link_context_summary">Ustaw kolejność czynności na stronach i w podglądzie. Niektóre pozycje zależą od linku lub bieżącej karty.</string>
+    <string name="link_context_visible">Widoczne czynności</string>
+    <string name="link_context_hidden">Ukryte czynności</string>
+    <string name="link_context_empty">Brak widocznych czynności dla tego linku.</string>
+    <string name="link_context_empty_editor">Wszystkie czynności są ukryte.</string>
+    <string name="link_context_marker">Oznacz film lub usuń znacznik</string>
+    <string name="link_context_hide">Ukryj: %1$s</string>
+    <string name="link_context_add">Dodaj: %1$s</string>
+    <string name="link_context_move_up">Przenieś wyżej</string>
+    <string name="link_context_move_down">Przenieś niżej</string>
+    <string name="link_context_reset_title">Przywrócić domyślne menu kontekstowe?</string>
+    <string name="link_context_reset_message">Przywróci to domyślną kolejność i pokaże wszystkie dostępne czynności.</string>
+</resources>

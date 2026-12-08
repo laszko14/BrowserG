@@ -4,8 +4,10 @@ import android.content.Context
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.browser.webview.ClintWebView
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
-enum class ProfileDeleteResult { DELETED, IN_USE }
+enum class ProfileDeleteResult { DELETED, IN_USE, FAILED }
 
 object WebProfiles {
 
@@ -13,6 +15,7 @@ object WebProfiles {
     const val PROFILE_HEADER = "X-Clint-Profile"
 
     private val tabProfiles = ConcurrentHashMap<String, String>()
+    private val deletingProfiles = ConcurrentHashMap.newKeySet<String>()
 
     fun isSupported(): Boolean = true
 
@@ -20,6 +23,11 @@ object WebProfiles {
         if (requestedId.isNullOrEmpty() || requestedId == DEFAULT_ID) return DEFAULT_ID
         return if (ProfileRepository.get(context, requestedId) != null) requestedId else DEFAULT_ID
     }
+
+    internal fun isDeleting(profileId: String): Boolean = profileId in deletingProfiles
+
+    internal fun isAvailable(context: Context, profileId: String): Boolean =
+        profileId == DEFAULT_ID || (profileId !in deletingProfiles && ProfileRepository.get(context, profileId) != null)
 
     fun bind(webView: ClintWebView, profileId: String) {}
 
@@ -60,9 +68,21 @@ object WebProfiles {
         runCatching { ClintGecko.clearContextData(profileId) }
     }
 
-    fun deleteProfileData(profileId: String): ProfileDeleteResult {
-        if (tabProfiles.containsValue(profileId)) return ProfileDeleteResult.IN_USE
-        runCatching { ClintGecko.clearContextData(profileId) }
-        return ProfileDeleteResult.DELETED
+    internal suspend fun deleteProfileData(context: Context, profileId: String, keepDownloads: Boolean): ProfileDeleteResult {
+        if (profileId == DEFAULT_ID) return ProfileDeleteResult.FAILED
+        if (tabProfiles.containsValue(profileId) || !deletingProfiles.add(profileId)) return ProfileDeleteResult.IN_USE
+        try {
+            // Reserve on the UI thread before yielding to the session writer.
+            return withContext(NonCancellable) {
+                try {
+                    ProfileWiper.eraseDeletedProfile(context, profileId, keepDownloads)
+                    ProfileDeleteResult.DELETED
+                } catch (_: Exception) {
+                    ProfileDeleteResult.FAILED
+                }
+            }
+        } finally {
+            deletingProfiles.remove(profileId)
+        }
     }
 }

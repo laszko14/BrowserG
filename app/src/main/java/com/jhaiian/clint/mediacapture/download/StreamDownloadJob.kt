@@ -1,5 +1,6 @@
 package com.jhaiian.clint.mediacapture.download
 
+import com.jhaiian.clint.downloads.DownloadFailureLabel
 import android.content.Context
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import com.jhaiian.clint.downloads.DownloadAutoTuner
@@ -272,7 +273,7 @@ object StreamDownloadJob {
                     ?: throw java.io.IOException(context.getString(R.string.download_error_playlist_unavailable))
                 val trackSpecs = listOfNotNull(track.initSegment) + track.segments
                 unsupportedEncryption(trackSpecs)?.let { method ->
-                    throw StreamUnsupportedException(context.getString(R.string.download_error_stream_encryption_unsupported, method))
+                    throw StreamUnsupportedException(context, method)
                 }
                 prefetchKeys(context, trackSpecs, current.streamPageUrl, current.userAgent, current.streamHeaders, ::isCancelled)
                 val totalSegments = track.segments.size + if (track.initSegment != null) 1 else 0
@@ -479,7 +480,7 @@ object StreamDownloadJob {
                 directAssembledFile?.let { runCatching { it.delete() } }
                 DownloadWorker.fail(
                     context, current.withClockStopped().copy(streamStage = StreamStage.NONE),
-                    context.getString(R.string.download_location_invalid_message), scheduleRetry = false
+                    R.string.download_location_invalid_message, scheduleRetry = false
                 )
                 return
             }
@@ -525,7 +526,8 @@ object StreamDownloadJob {
                         context.getString(R.string.download_error_mux_failed_detail, it)
                     } ?: context.getString(R.string.download_error_mux_failed)
                     DownloadWorker.fail(
-                        context, current.withClockStopped().copy(streamStage = StreamStage.NONE), message, scheduleRetry = false
+                        context, current.withClockStopped().copy(streamStage = StreamStage.NONE), message,
+                        scheduleRetry = false, label = DownloadFailureLabel(R.string.download_error_mux_failed)
                     )
                     return
                 }
@@ -539,7 +541,7 @@ object StreamDownloadJob {
                     }
                     DownloadWorker.fail(
                         context, current.withClockStopped().copy(streamStage = StreamStage.NONE),
-                        context.getString(messageRes), scheduleRetry = false
+                        messageRes, scheduleRetry = false
                     )
                     return
                 }
@@ -623,7 +625,7 @@ object StreamDownloadJob {
         } catch (e: StreamUnsupportedException) {
             DownloadLog.e(current.id, "ERROR") { "Stream cannot be saved: ${e.message}" }
             DownloadWorker.fail(
-                context, current.withClockStopped(), e.message ?: context.getString(R.string.download_error_unknown), scheduleRetry = false
+                context, current.withClockStopped(), R.string.download_error_stream_encryption_unsupported, e.method, scheduleRetry = false
             )
         } catch (e: Throwable) {
             DownloadLog.error(current.id, "ERROR", "Stream attempt failed: ${e.javaClass.simpleName}: ${e.message}", e)
@@ -708,7 +710,8 @@ object StreamDownloadJob {
         }
     }
 
-    private class StreamUnsupportedException(message: String) : Exception(message)
+    private class StreamUnsupportedException(context: Context, val method: String) :
+        Exception(context.getString(R.string.download_error_stream_encryption_unsupported, method))
 
     private const val KEY_FETCH_ATTEMPTS = 3
 
@@ -893,7 +896,7 @@ object StreamDownloadJob {
                         DownloadLog.w(logId, "LIVE") { "The stream switched to $unsupportedMethod encryption; finishing with what was recorded" }
                         break
                     }
-                    throw StreamUnsupportedException(context.getString(R.string.download_error_stream_encryption_unsupported, unsupportedMethod))
+                    throw StreamUnsupportedException(context, unsupportedMethod)
                 }
                 prefetchKeys(context, newSpecs, pageUrl, userAgent, extraHeaders, isCancelled)
                 val batchDir = File(workDir, "b%04d".format(batch++))
@@ -986,13 +989,13 @@ object StreamDownloadJob {
             }
             if (isCancelled()) throw StreamCancelledException()
             if (fetched == null) {
-                DownloadWorker.fail(context, current.withClockStopped(), context.getString(R.string.download_error_playlist_unavailable))
+                DownloadWorker.fail(context, current.withClockStopped(), R.string.download_error_playlist_unavailable)
                 return
             }
             publishProgress { it.withClockStopped() }
 
             if (!DownloadFileHelper.isCustomLocationAccessible(context, current.locationMode, current.customLocationUri)) {
-                DownloadWorker.fail(context, current.withClockStopped(), context.getString(R.string.download_location_invalid_message))
+                DownloadWorker.fail(context, current.withClockStopped(), R.string.download_location_invalid_message)
                 return
             }
             val directCustomDir = DownloadFileHelper.resolveDirectCustomDir(context, current)

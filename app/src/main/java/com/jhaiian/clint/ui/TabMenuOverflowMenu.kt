@@ -54,7 +54,8 @@ fun TabMenuOverflowMenu(
     buttonsAtBottom: Boolean = false,
     onToggleButtonsAtBottom: (() -> Unit)? = null,
     tabsAtBottom: Boolean = false,
-    onToggleTabsAtBottom: (() -> Unit)? = null
+    onToggleTabsAtBottom: (() -> Unit)? = null,
+    onShowFolders: (() -> Unit)? = null
 ) {
     val colors = LocalClintColors.current
     DropdownMenu(
@@ -64,6 +65,11 @@ fun TabMenuOverflowMenu(
         containerColor = colors.popupBackground,
         border = BorderStroke(1.dp, colors.popupStroke)
     ) {
+        if (onShowFolders != null) {
+            ListMenuItem(Icons.Filled.CreateNewFolder, stringResource(R.string.tab_folders_view), checked = false) {
+                onDismiss(); onShowFolders()
+            }
+        }
         ListMenuItem(Icons.Filled.Add, stringResource(R.string.new_tab), checked = false) {
             onDismiss(); onNewTab()
         }

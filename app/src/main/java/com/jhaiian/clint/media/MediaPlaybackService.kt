@@ -1,5 +1,7 @@
 package com.jhaiian.clint.media
 
+import java.util.Locale
+import com.jhaiian.clint.util.LocaleHelper
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -37,6 +39,8 @@ class MediaPlaybackService : Service() {
     private var renderedEntry: MediaEntry? = null
     private var renderedMetaVersion = -1
     private var renderedIncognito = false
+    private var renderedLocale: Locale? = null
+    private var channelLocale: Locale? = null
 
     @Volatile var stopping = false
         private set
@@ -64,16 +68,32 @@ class MediaPlaybackService : Service() {
         super.onCreate()
         instance = this
         notificationManager = getSystemService(NotificationManager::class.java)
+        ensureChannel(LocaleHelper.wrapContext(this))
+        mediaSession = MediaSession(this, "ClintGeckoMedia").apply {
+            setCallback(sessionCallback, handler)
+        }
+    }
+
+    private fun ensureChannel(strings: Context) {
+        val locale = strings.resources.configuration.locales[0]
+        if (channelLocale == locale) return
         notificationManager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.media_notification_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
-                description = getString(R.string.media_notification_channel_desc)
+            NotificationChannel(CHANNEL_ID, strings.getString(R.string.media_notification_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                description = strings.getString(R.string.media_notification_channel_desc)
                 setShowBadge(false)
                 setSound(null, null)
             }
         )
-        mediaSession = MediaSession(this, "ClintGeckoMedia").apply {
-            setCallback(sessionCallback, handler)
-        }
+        channelLocale = locale
+    }
+
+    private fun refreshLanguage() {
+        if (stopping || notificationManager.activeNotifications.none { it.id == NOTIFICATION_ID }) return
+        val entry = MediaPlaybackController.current() ?: return
+        val strings = LocaleHelper.wrapContext(this)
+        ensureChannel(strings)
+        updateMetadata(entry, strings)
+        notificationManager.notify(NOTIFICATION_ID, buildNotification(entry, strings))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,8 +132,10 @@ class MediaPlaybackService : Service() {
             shutdown()
             return
         }
-        updateSession(entry)
-        val notification = buildNotification(entry)
+        val strings = LocaleHelper.wrapContext(this)
+        ensureChannel(strings)
+        updateSession(entry, strings)
+        val notification = buildNotification(entry, strings)
         if (entry.playing) {
             handler.removeCallbacks(idleStop)
             promote(notification)
@@ -199,17 +221,19 @@ class MediaPlaybackService : Service() {
         return actions
     }
 
-    private fun updateSession(entry: MediaEntry) {
+    private fun updateMetadata(entry: MediaEntry, strings: Context) {
         val incognito = entry.view.isPrivate
-        if (renderedEntry !== entry || renderedMetaVersion != entry.metaVersion || renderedIncognito != incognito) {
+        val locale = strings.resources.configuration.locales[0]
+        if (renderedEntry !== entry || renderedMetaVersion != entry.metaVersion || renderedIncognito != incognito || renderedLocale != locale) {
+            renderedLocale = locale
             renderedEntry = entry
             renderedMetaVersion = entry.metaVersion
             renderedIncognito = incognito
             val metadata = MediaMetadata.Builder()
             if (incognito) {
-                metadata.putString(MediaMetadata.METADATA_KEY_TITLE, getString(R.string.media_notification_incognito_title))
+                metadata.putString(MediaMetadata.METADATA_KEY_TITLE, strings.getString(R.string.media_notification_incognito_title))
             } else {
-                metadata.putString(MediaMetadata.METADATA_KEY_TITLE, entry.displayTitle(this))
+                metadata.putString(MediaMetadata.METADATA_KEY_TITLE, entry.displayTitle(strings))
                 entry.displaySubtitle()?.let { metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, it) }
                 entry.album?.takeIf { it.isNotBlank() }?.let { metadata.putString(MediaMetadata.METADATA_KEY_ALBUM, it) }
                 entry.artwork?.let { metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
@@ -217,6 +241,10 @@ class MediaPlaybackService : Service() {
             if (entry.durationMs > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, entry.durationMs)
             mediaSession.setMetadata(metadata.build())
         }
+    }
+
+    private fun updateSession(entry: MediaEntry, strings: Context) {
+        updateMetadata(entry, strings)
         mediaSession.setSessionActivity(contentIntent(entry))
         val position = entry.estimatedPositionMs().takeIf { it >= 0 } ?: PlaybackState.PLAYBACK_POSITION_UNKNOWN
         val state = if (entry.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
@@ -242,14 +270,14 @@ class MediaPlaybackService : Service() {
         return PendingIntent.getService(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun action(iconRes: Int, label: Int, action: String, requestCode: Int): Notification.Action =
-        Notification.Action.Builder(Icon.createWithResource(this, iconRes), getString(label), actionIntent(action, requestCode)).build()
+    private fun action(strings: Context, iconRes: Int, label: Int, action: String, requestCode: Int): Notification.Action =
+        Notification.Action.Builder(Icon.createWithResource(this, iconRes), strings.getString(label), actionIntent(action, requestCode)).build()
 
-    private fun buildNotification(entry: MediaEntry): Notification {
+    private fun buildNotification(entry: MediaEntry, strings: Context): Notification {
         val incognito = entry.view.isPrivate
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_24)
-            .setContentTitle(if (incognito) getString(R.string.media_notification_incognito_title) else entry.displayTitle(this))
+            .setContentTitle(if (incognito) strings.getString(R.string.media_notification_incognito_title) else entry.displayTitle(strings))
             .setContentIntent(contentIntent(entry))
             .setDeleteIntent(actionIntent(ACTION_DISMISS, 5))
             .setVisibility(if (incognito) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
@@ -269,17 +297,17 @@ class MediaPlaybackService : Service() {
         val compact = ArrayList<Int>()
         var index = 0
         if (entry.features and org.mozilla.geckoview.MediaSession.Feature.PREVIOUS_TRACK != 0L) {
-            builder.addAction(action(android.R.drawable.ic_media_previous, R.string.media_action_previous, ACTION_PREVIOUS, 1))
+            builder.addAction(action(strings, android.R.drawable.ic_media_previous, R.string.media_action_previous, ACTION_PREVIOUS, 1))
             compact.add(index++)
         }
         if (entry.playing) {
-            builder.addAction(action(android.R.drawable.ic_media_pause, R.string.media_action_pause, ACTION_PAUSE, 2))
+            builder.addAction(action(strings, android.R.drawable.ic_media_pause, R.string.media_action_pause, ACTION_PAUSE, 2))
         } else {
-            builder.addAction(action(android.R.drawable.ic_media_play, R.string.media_action_play, ACTION_PLAY, 3))
+            builder.addAction(action(strings, android.R.drawable.ic_media_play, R.string.media_action_play, ACTION_PLAY, 3))
         }
         compact.add(index++)
         if (entry.features and org.mozilla.geckoview.MediaSession.Feature.NEXT_TRACK != 0L) {
-            builder.addAction(action(android.R.drawable.ic_media_next, R.string.media_action_next, ACTION_NEXT, 4))
+            builder.addAction(action(strings, android.R.drawable.ic_media_next, R.string.media_action_next, ACTION_NEXT, 4))
             compact.add(index)
         }
         builder.setStyle(
@@ -303,6 +331,10 @@ class MediaPlaybackService : Service() {
         private const val IDLE_TIMEOUT_MS = 10L * 60L * 1000L
 
         @Volatile private var instance: MediaPlaybackService? = null
+
+        internal fun refreshUiLanguage() {
+            instance?.refreshLanguage()
+        }
 
         internal fun sync(context: Context, hasMedia: Boolean, playing: Boolean) {
             val running = instance

@@ -26,9 +26,13 @@
     var audio = null, master = null, noiseBuf = null;
     var g;
     var decimal = null;
-    try {
-        decimal = new Intl.NumberFormat(C.lang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    } catch (e) {}
+    function updateNumberFormat() {
+        decimal = null;
+        try {
+            decimal = new Intl.NumberFormat(C.lang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        } catch (e) {}
+    }
+    updateNumberFormat();
 
     function fmt(s, a, b) {
         return String(s || '').replace('%1$d', a).replace('%2$d', b).replace('%d', a);
@@ -73,6 +77,38 @@
         soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
         soundBtn.title = soundOn ? S.mute : S.unmute;
     }
+
+    function applyLanguageFragment() {
+        if (!location.hash.startsWith('#ls-ui=')) return;
+        var update;
+        try { update = JSON.parse(decodeURIComponent(location.hash.slice(7))); } catch (e) { return; }
+        if (!update || !update.strings || typeof update.lang !== 'string') return;
+        C.lang = update.lang;
+        S = update.strings;
+        updateNumberFormat();
+        var languageRoot = C.full ? document.documentElement : root;
+        languageRoot.lang = C.lang;
+        languageRoot.dir = update.dir === 'rtl' ? 'rtl' : 'ltr';
+        var labels = {
+            'ls-title': S.title, 'ls-intro': S.intro, 'ls-keys': S.keys, 'ls-play': S.play,
+            'ls-again': S.again, 'ls-score-label': S.score, 'ls-best-label': S.best,
+            'ls-over-title': g && g.mode === 'over' && g.score > g.startBest ? S.newBest : S.gameOver
+        };
+        Object.keys(labels).forEach(function(id) {
+            var element = document.getElementById(id);
+            if (element) element.textContent = labels[id];
+        });
+        canvas.setAttribute('aria-label', S.canvas);
+        soundBtn.setAttribute('aria-label', S.sound);
+        updateSoundButton();
+        if (C.full) {
+            pageTitle = S.title;
+            if (!C.save || !document.title.startsWith(C.save + '?')) document.title = pageTitle;
+        }
+    }
+
+    window.addEventListener('hashchange', applyLanguageFragment);
+    applyLanguageFragment();
 
     function toggleSound() {
         soundOn = !soundOn;
@@ -394,7 +430,7 @@
             g.overAt = g.time + 0.9;
             say(fmt(S.liveOver, g.score));
         } else {
-            say(fmt(left === 1 ? S.liveMissOne : S.liveMissMany, left));
+            say(S.liveMiss[left]);
             newWind();
             g.lockedUntil = g.time + 0.35;
         }

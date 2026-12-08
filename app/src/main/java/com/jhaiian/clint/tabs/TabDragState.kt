@@ -101,6 +101,18 @@ internal class TabDragState(private val gridState: LazyGridState) {
             ?: if (item != null) refineItemKey(item, inGrid) else endDropKey(inGrid)
     }
 
+    fun dragFolderMenu(delta: Offset) {
+        if (!active) return
+        dragOffset += delta
+        val pointer = pointerStartInRoot + dragOffset - gridOriginInRoot
+        val layout = gridState.layoutInfo
+        hoverKey = if (pointer.y < layout.viewportStartOffset || pointer.y >= layout.viewportEndOffset) null
+        else layout.visibleItemsInfo.firstOrNull { item ->
+            pointer.x >= item.offset.x && pointer.x < item.offset.x + item.size.width &&
+                pointer.y >= item.offset.y && pointer.y < item.offset.y + item.size.height
+        }?.key
+    }
+
     private fun refineGroupDragKey(item: LazyGridItemInfo, inGrid: Offset): Any? {
         val key = item.key as? String ?: return item.key
         val xFraction = (inGrid.x - item.offset.x) / item.size.width.coerceAtLeast(1)

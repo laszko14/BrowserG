@@ -238,7 +238,35 @@
     reg = await browser.contentScripts.register({
       matches: ["<all_urls>"],
       js: [{ code: code }],
-      css: [{ code: "[data-clint-video-marked-v1]:not(:focus) { outline: 3px solid #20be62 !important; outline-offset: -3px !important; }" }],
+      css: [{ code: `
+        [data-clint-video-marked-v1]:not(:focus) {
+          outline: 3px solid #20be62 !important;
+          outline-offset: -3px !important;
+        }
+        div[data-clint-video-marked-v1][data-clint-video-marker-frame-host-v1]:not(:focus):has(>
+            span[data-clint-video-marker-frame-v1][aria-hidden="true"][inert]:empty) {
+          outline: none !important;
+        }
+        div[data-clint-video-marked-v1][data-clint-video-marker-frame-host-v1] >
+            span[data-clint-video-marker-frame-v1][aria-hidden="true"][inert]:empty {
+          all: initial !important;
+          display: block !important;
+          position: absolute !important;
+          inset: 0 !important;
+          border: 3px solid #20be62 !important;
+          box-sizing: border-box !important;
+          pointer-events: none !important;
+          z-index: 21 !important;
+        }
+        div[data-clint-video-marked-v1][data-clint-video-marker-frame-host-v1]:focus >
+            span[data-clint-video-marker-frame-v1][aria-hidden="true"][inert]:empty {
+          display: none !important;
+        }
+        div[data-clint-video-marker-frame-host-v1] > span[data-clint-video-marker-frame-v1]::before,
+        div[data-clint-video-marker-frame-host-v1] > span[data-clint-video-marker-frame-v1]::after {
+          content: none !important;
+        }
+      ` }],
       cssOrigin: "user",
       runAt: "document_start",
       allFrames: true,

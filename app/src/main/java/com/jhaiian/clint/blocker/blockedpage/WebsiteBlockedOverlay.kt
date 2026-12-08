@@ -38,7 +38,6 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 fun WebsiteBlockedOverlay(
     request: WebsiteBlockedRequest,
     statusBarPaddingPx: Int,
-    navBarPaddingPx: Int,
     onReturnToPrevious: () -> Unit
 ) {
     val colors = LocalClintColors.current
@@ -52,8 +51,7 @@ fun WebsiteBlockedOverlay(
             Modifier
                 .fillMaxSize()
                 .padding(
-                    top = with(density) { statusBarPaddingPx.toDp() },
-                    bottom = with(density) { navBarPaddingPx.toDp() }
+                    top = with(density) { statusBarPaddingPx.toDp() }
                 )
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

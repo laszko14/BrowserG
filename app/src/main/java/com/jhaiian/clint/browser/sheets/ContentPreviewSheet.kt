@@ -54,7 +54,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.R
+import com.jhaiian.clint.browser.BrowserSheetNavigationProtection
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.browserLinkSheetInsets
 import com.jhaiian.clint.browser.webview.ClintWebViewClient
 import com.jhaiian.clint.browser.webview.loadJsAsset
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase
@@ -128,9 +130,11 @@ internal fun ContentPreviewSheet(request: ContentPreviewRequest, activity: MainA
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = Color.Transparent,
+        contentWindowInsets = { browserLinkSheetInsets() },
         dragHandle = {}
     ) {
         ClintDialogStatusBarEffect(hideStatusBar, hideSystemNavigation)
+        BrowserSheetNavigationProtection(activity.browserNavigationColor)
         Column(Modifier.fillMaxSize()) {
             Surface(color = colors.popupBackground) {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

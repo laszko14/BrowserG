@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -94,7 +93,7 @@ class CustomTabActivity : ClintActivity() {
         webView = view
         view.loadUrl(startUrl)
 
-        setContent {
+        setLocalizedContent {
             ClintComposeTheme(theme = theme) {
                 val colors = LocalClintColors.current
                 BackHandler { if (view.canGoBack()) view.goBack() else finish() }
@@ -140,7 +139,7 @@ class CustomTabActivity : ClintActivity() {
 
     private fun copyCurrent() {
         val clipboard = getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("", currentUrl()))
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.page_link_clip_label), currentUrl()))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(this, R.string.download_menu_link_copied, Toast.LENGTH_SHORT).show()
         }
@@ -152,6 +151,10 @@ class CustomTabActivity : ClintActivity() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { startActivity(open) }
         finish()
+    }
+
+    override fun onUiLocaleChanged() {
+        webView?.refreshInternalUiLanguage()
     }
 
     override fun onResume() {

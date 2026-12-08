@@ -110,8 +110,9 @@ private val LocalPlayerIconColor = compositionLocalOf { Color.White }
 
 private enum class VideoPanel { SPEED, FIT, QUALITY, AUDIO, SUBTITLES }
 
+@Composable
 private fun formatRate(rate: Float): String =
-    NumberFormat.getInstance().apply { maximumFractionDigits = 2 }.format(rate)
+    NumberFormat.getInstance(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).apply { maximumFractionDigits = 2 }.format(rate)
 
 @Composable
 internal fun VideoFloatingBar(activity: MainActivity, state: MainUiState, onBoundsChanged: (Rect?) -> Unit) {

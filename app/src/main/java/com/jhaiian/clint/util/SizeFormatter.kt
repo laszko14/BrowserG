@@ -1,6 +1,8 @@
 package com.jhaiian.clint.util
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalResources
 import androidx.preference.PreferenceManager
 import java.util.Locale
 
@@ -41,14 +43,25 @@ fun formatFileSize(bytes: Long): String {
     }
 }
 
-fun formatStorageBytes(bytes: Long): String {
+@Composable
+fun formatUiFileSize(bytes: Long): String =
+    formatUiBytes(bytes, LocalResources.current.configuration.locales[0], fractionDigits = 1)
+
+fun formatUiFileSize(context: Context, bytes: Long): String =
+    formatUiBytes(bytes, LocaleHelper.resolveEffectiveLocale(context), fractionDigits = 1)
+
+fun formatStorageBytes(context: Context, bytes: Long): String =
+    formatUiBytes(bytes, LocaleHelper.resolveEffectiveLocale(context), fractionDigits = 2)
+
+private fun formatUiBytes(bytes: Long, locale: Locale, fractionDigits: Int): String {
     val kb = if (decimalUnitsEnabled) 1000.0 else 1024.0
     val mb = kb * kb
     val gb = mb * kb
+    val kiloByteLabel = if (locale.language == LocaleHelper.LANGUAGE_POLISH) "kB" else "KB"
     return when {
-        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
-        bytes >= mb -> String.format(Locale.US, "%.2f MB", bytes / mb)
-        bytes >= kb -> String.format(Locale.US, "%.2f KB", bytes / kb)
-        else -> "$bytes B"
+        bytes >= gb -> String.format(locale, "%,.${fractionDigits}f GB", bytes / gb)
+        bytes >= mb -> String.format(locale, "%,.${fractionDigits}f MB", bytes / mb)
+        bytes >= kb -> String.format(locale, "%,.${fractionDigits}f %s", bytes / kb, kiloByteLabel)
+        else -> String.format(locale, "%,d B", bytes)
     }
 }

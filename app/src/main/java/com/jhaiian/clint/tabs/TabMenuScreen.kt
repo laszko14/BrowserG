@@ -1,5 +1,6 @@
 package com.jhaiian.clint.tabs
 
+import com.jhaiian.clint.ui.ResourceText
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -88,6 +89,7 @@ import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.DrawerOwnedWindow
 import com.jhaiian.clint.browser.SideDrawerController
 import com.jhaiian.clint.browser.delegates.closeTabsWithUndo
+import com.jhaiian.clint.browser.delegates.closeTabGroup
 import com.jhaiian.clint.browser.delegates.createTabGroupWithNewTab
 import com.jhaiian.clint.browser.delegates.onTabGroupsChanged
 import com.jhaiian.clint.browser.delegates.openNewTabInGroup
@@ -163,17 +165,32 @@ private fun buildRenderList(
     forceExpanded: Boolean = false,
     reversed: Boolean = false
 ): List<TabMenuItem> {
-    val hasBothSections = tabs.any { !it.isIncognito } && tabs.any { it.isIncognito }
+    val hasBothSections = (tabs.any { !it.isIncognito } || groups.any { !it.isIncognito }) &&
+        (tabs.any { it.isIncognito } || groups.any { it.isIncognito })
     val groupsById = groups.associateBy { it.id }
     val result = mutableListOf<TabMenuItem>()
     for (incognitoSection in if (reversed) listOf(true, false) else listOf(false, true)) {
         val sectionTabs = tabs.filter { it.isIncognito == incognitoSection }.let { if (reversed) it.asReversed() else it }
-        if (sectionTabs.isEmpty()) continue
+        val occupiedGroupIds = sectionTabs.mapNotNull { it.groupId }.toSet()
+        val emptyGroups = if (forceExpanded) emptyList() else groups.filter { group ->
+            group.isIncognito == incognitoSection && group.id !in occupiedGroupIds
+        }
+        if (sectionTabs.isEmpty() && emptyGroups.isEmpty()) continue
         if (hasBothSections) result.add(TabMenuItem.SectionHeader(incognitoSection))
         val emitted = mutableSetOf<String>()
         val membersByGroup = sectionTabs.groupBy { it.groupId }
         val looseRun = mutableListOf<TabMenuItem>()
         var runIndex = 0
+        val sectionGroups = groups.filter { it.isIncognito == incognitoSection }.let { if (reversed) it.asReversed() else it }
+        val groupPositions = sectionGroups.mapIndexed { index, group -> group.id to index }.toMap()
+        val pendingEmpty = ArrayDeque(emptyGroups.sortedBy { groupPositions[it.id] })
+        val occupiedGroups = sectionGroups.filter { it.id in occupiedGroupIds }.iterator()
+        fun emitEmptyBefore(position: Int) {
+            while (pendingEmpty.isNotEmpty() && groupPositions.getValue(pendingEmpty.first().id) < position) {
+                val empty = pendingEmpty.removeFirst()
+                result.add(TabMenuItem.GroupHeader(empty, emptyList()))
+            }
+        }
         fun flushLooseRun() {
             if (looseRun.isEmpty()) return
             val run = runIndex++
@@ -194,27 +211,32 @@ private fun buildRenderList(
                 looseRun.add(TabMenuItem.Tab(preview, null))
             } else if (emitted.add(group.id)) {
                 flushLooseRun()
-                val members = membersByGroup[group.id].orEmpty()
-                val collapsed = forceCollapsed || (group.collapsed && !forceExpanded)
-                result.add(TabMenuItem.GroupHeader(if (collapsed != group.collapsed) group.copy(collapsed = collapsed) else group, members))
+                val shownGroup = if (forceCollapsed) group else occupiedGroups.next()
+                emitEmptyBefore(groupPositions.getValue(shownGroup.id))
+                val members = membersByGroup[shownGroup.id].orEmpty()
+                val collapsed = forceCollapsed || (shownGroup.collapsed && !forceExpanded)
+                result.add(TabMenuItem.GroupHeader(
+                    if (collapsed != shownGroup.collapsed) shownGroup.copy(collapsed = collapsed) else shownGroup,
+                    members
+                ))
                 if (!collapsed) {
                     result.addAll(
-                        padPartialRow(members.map { TabMenuItem.Tab(it, group) }, columns, partialRowFirst = reversed) { slot ->
-                            TabMenuItem.GroupFiller(group, slot)
+                        padPartialRow(members.map { TabMenuItem.Tab(it, shownGroup) }, columns, partialRowFirst = reversed) { slot ->
+                            TabMenuItem.GroupFiller(shownGroup, slot)
                         }
                     )
-                    result.add(TabMenuItem.GroupFooter(group))
+                    result.add(TabMenuItem.GroupFooter(shownGroup))
                 }
             }
         }
         flushLooseRun()
+        emitEmptyBefore(Int.MAX_VALUE)
     }
     return result
 }
 
-private fun visibleGroups(tabs: List<TabPreview>, groups: List<TabGroup>): List<TabGroup> {
-    val used = tabs.mapNotNull { it.groupId }.toSet()
-    return groups.filter { it.id in used }.sortedBy { if (it.isIncognito) 1 else 0 }
+private fun visibleGroups(groups: List<TabGroup>): List<TabGroup> {
+    return groups.sortedBy { if (it.isIncognito) 1 else 0 }
 }
 
 private fun TabPreview.matchesQuery(query: String): Boolean =
@@ -233,11 +255,21 @@ private fun duplicateTabIds(tabs: List<TabPreview>, activeTabId: String?): List<
         }
 
 private fun canMergeTabs(dragged: TabPreview, target: TabPreview): Boolean =
-    dragged.id != target.id && dragged.isIncognito == target.isIncognito &&
+    dragged.id != target.id && !dragged.isPinned && !target.isPinned &&
+        dragged.isIncognito == target.isIncognito && dragged.profileId == target.profileId &&
         (target.groupId == null || target.groupId != dragged.groupId)
 
 @Composable
 internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController? = null, onDismiss: () -> Unit) {
+    if (activity.uiState.useLegacyTabMenu) {
+        LegacyTabMenuScreen(activity, drawer, onDismiss)
+    } else {
+        FolderTabTheme { FolderTabMenuScreen(activity, drawer, onDismiss) }
+    }
+}
+
+@Composable
+private fun LegacyTabMenuScreen(activity: MainActivity, drawer: SideDrawerController?, onDismiss: () -> Unit) {
     val colors = LocalClintColors.current
     val density = LocalDensity.current
     val tabManager = activity.tabManager
@@ -300,12 +332,12 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
         onDismiss()
     }
 
-    fun closeTabs(ids: List<String>, message: String? = null) {
+    fun closeTabs(ids: List<String>, message: ResourceText? = null) {
         if (ids.isEmpty()) return
         val closingAll = ids.toSet().containsAll(tabs.map { it.id })
         activity.closeTabsWithUndo(
             ids,
-            message ?: activity.resources.getQuantityString(R.plurals.tab_menu_closed_tabs, ids.size, ids.size)
+            message ?: ResourceText.QuantityText(R.plurals.tab_menu_closed_tabs, ids.size, ids.size)
         )
         if (closingAll) { onDismiss(); return }
         syncFromManager()
@@ -353,44 +385,39 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
         }
     }
 
-    fun undoArrangement(
-        previousOrder: List<String>,
-        previousAssignments: Map<String, String?>,
-        previousGroups: List<TabGroup>
-    ) {
-        commitGroups {
-            previousGroups.forEach { restoreGroup(it) }
-            val currentIds = this.tabs.map { it.id }
-            val currentSet = currentIds.toSet()
-            val previousSet = previousOrder.toSet()
-            applyArrangement(previousOrder.filter { it in currentSet } + currentIds.filter { it !in previousSet }, previousAssignments)
+    fun undoArrangement(previous: TabManager.Arrangement, expected: TabManager.Arrangement, profileRevision: Int) {
+        if (activity.uiState.useLegacyTabMenu && profileRevision == activity.uiState.profileRevision &&
+            tabManager.undoArrangement(previous, expected)
+        ) {
+            activity.onTabGroupsChanged()
+            syncFromManager()
         }
     }
 
     fun sortTabsWithUndo(mode: TabSortMode) {
-        val previousOrder = tabManager.tabs.map { it.id }
-        val previousAssignments = tabManager.tabs.associate { it.id to it.groupId }
-        val previousGroups = tabManager.groups.toList()
+        val previous = tabManager.arrangement()
         commitGroups { sortTabs(mode) }
+        val expected = tabManager.arrangement()
+        val profileRevision = activity.uiState.profileRevision
         activity.showClintSnackbar(
             message = activity.getString(R.string.tab_menu_tabs_sorted),
             actionLabel = activity.getString(R.string.action_undo),
             timeoutMs = UNDO_SNACKBAR_TIMEOUT_MS
-        ) { undoArrangement(previousOrder, previousAssignments, previousGroups) }
+        ) { undoArrangement(previous, expected, profileRevision) }
     }
 
     fun groupBySiteWithUndo() {
-        val previousOrder = tabManager.tabs.map { it.id }
-        val previousAssignments = tabManager.tabs.associate { it.id to it.groupId }
-        val previousGroups = tabManager.groups.toList()
+        val previous = tabManager.arrangement()
         var created = 0
         commitGroups { created = groupBySite() }
+        val expected = tabManager.arrangement()
+        val profileRevision = activity.uiState.profileRevision
         if (created > 0) {
             activity.showClintSnackbar(
                 message = activity.resources.getQuantityString(R.plurals.tab_menu_grouped_by_site, created, created),
                 actionLabel = activity.getString(R.string.action_undo),
                 timeoutMs = UNDO_SNACKBAR_TIMEOUT_MS
-            ) { undoArrangement(previousOrder, previousAssignments, previousGroups) }
+            ) { undoArrangement(previous, expected, profileRevision) }
         } else {
             activity.showClintSnackbar(message = activity.getString(R.string.tab_menu_nothing_to_group))
         }
@@ -484,7 +511,7 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
     if (showMovePicker) {
         val selected = uiState.selectedIds.toList()
         val selectedModes = tabs.filter { it.id in selected }.map { it.isIncognito }.toSet()
-        val candidates = visibleGroups(tabs, groups).filter { it.isIncognito in selectedModes }
+        val candidates = visibleGroups(groups).filter { it.isIncognito in selectedModes }
         TabGroupPickerDialog(
             groups = candidates,
             counts = tabs.groupingBy { it.groupId ?: "" }.eachCount(),
@@ -542,7 +569,7 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
             dragState.columns = columns
             dragState.mergeEnabled = groupsEnabled
         }
-        val shownGroups = visibleGroups(tabs, groups)
+        val shownGroups = visibleGroups(groups)
         val groupCounts = tabs.groupingBy { it.groupId ?: "" }.eachCount()
         val activeGroupId = tabs.firstOrNull { it.id == activeTabId }?.groupId
 
@@ -610,53 +637,51 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
 
         fun commitDrag() {
             val draggedId = dragState.draggingId
-            val dropKey = dragState.hoverKey
+            val key = orderedHoverKey()
             dragState.end()
-            if (draggedId == null) return
-            val dragged = tabs.find { it.id == draggedId }
-            val mergeTarget = mergeTargetTabId(dropKey)?.let { id -> tabs.find { it.id == id } }
-                ?.takeIf { groupsEnabled && dragged != null && canMergeTabs(dragged, it) }
-            val dropGroupId = dropTargetGroupId(dropKey) ?: mergeTarget?.groupId
-            val previousOrder = tabManager.tabs.map { it.id }
-            val previousAssignments = tabManager.tabs.associate { it.id to it.groupId }
-            val previousGroups = tabManager.groups.toList()
-            val orderedIds = tabs.map { it.id }
-            val assignments = tabs.associate { it.id to it.groupId }
-            var createdGroupId: String? = null
-            commitGroups {
-                applyArrangement(orderedIds, assignments)
-                if (dropGroupId != null) {
-                    addToGroup(listOf(draggedId), dropGroupId)
-                } else if (mergeTarget != null && dragged != null) {
-                    createdGroupId = createGroup(
-                        suggestGroupName(listOf(mergeTarget.url, dragged.url).filter { it.isNotEmpty() }),
+            if (draggedId == null || key == null) { syncFromManager(); return }
+            val source = tabManager.previews().firstOrNull { it.id == draggedId }
+            if (source == null || source.isPinned) { syncFromManager(); return }
+
+            val groupTarget = dropTargetGroupId(key)
+            val mergeTarget = mergeTargetTabId(key)?.let { id -> tabManager.previews().firstOrNull { it.id == id } }
+                ?.takeIf { groupsEnabled && canMergeTabs(source, it) }
+            val targetId = key.substringAfter(':')
+            val anchor = tabManager.previews().firstOrNull { it.id == targetId }
+            val changed = when {
+                groupTarget != null -> tabManager.moveCard(draggedId, groupTarget)
+                mergeTarget?.groupId != null -> tabManager.moveCard(draggedId, mergeTarget.groupId)
+                mergeTarget != null -> {
+                    val previous = tabManager.arrangement()
+                    val group = tabManager.createGroup(
+                        suggestGroupName(listOf(mergeTarget.url, source.url).filter { it.isNotEmpty() }),
                         TabGroupColor.next(groups.map { it.color }),
                         listOf(mergeTarget.id, draggedId)
-                    )?.id
+                    )
+                    if (group != null) {
+                        val expected = tabManager.arrangement()
+                        val profileRevision = activity.uiState.profileRevision
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        scrollToGroupId = group.id
+                        activity.showClintTwoActionSnackbar(
+                            message = activity.getString(R.string.tab_group_created_message),
+                            actionLabel = activity.getString(R.string.action_undo),
+                            onAction = { undoArrangement(previous, expected, profileRevision) },
+                            secondaryActionLabel = activity.getString(R.string.action_edit),
+                            onSecondaryAction = { tabManager.group(group.id)?.let { editorRequest = TabGroupEditorRequest.Edit(it) } }
+                        )
+                    }
+                    group != null
                 }
+                (key.startsWith("tabBefore:") || key.startsWith("tabAfter:")) && anchor != null ->
+                    tabManager.moveCard(draggedId, anchor.groupId, anchor.id, after = key.startsWith("tabAfter:"))
+                key == END_DROP_KEY -> tabManager.moveCard(draggedId, null)
+                key.startsWith("before:") || key.startsWith("after:") ->
+                    tabManager.moveCardOutsideGroup(draggedId, targetId, after = key.startsWith("after:"))
+                else -> false
             }
-            val newGroupId = createdGroupId
-            if (newGroupId != null) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                scrollToGroupId = newGroupId
-                activity.showClintTwoActionSnackbar(
-                    message = activity.getString(R.string.tab_group_created_message),
-                    actionLabel = activity.getString(R.string.action_undo),
-                    onAction = {
-                        commitGroups {
-                            previousGroups.forEach { restoreGroup(it) }
-                            val currentIds = this.tabs.map { it.id }
-                            val currentSet = currentIds.toSet()
-                            val previousSet = previousOrder.toSet()
-                            applyArrangement(previousOrder.filter { it in currentSet } + currentIds.filter { it !in previousSet }, previousAssignments)
-                        }
-                    },
-                    secondaryActionLabel = activity.getString(R.string.action_edit),
-                    onSecondaryAction = { tabManager.group(newGroupId)?.let { editorRequest = TabGroupEditorRequest.Edit(it) } }
-                )
-            } else if (dropGroupId != null && tabManager.group(dropGroupId)?.collapsed == true) {
-                scrollToGroupId = dropGroupId
-            }
+            if (changed) activity.onTabGroupsChanged()
+            syncFromManager()
         }
 
         fun onGroupDragMoved() {
@@ -692,13 +717,28 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
         }
 
         fun commitGroupDrag() {
-            val groupId = dragState.draggingGroupId
+            val id = dragState.draggingGroupId
+            val target = orderedHoverKey()
             dragState.end()
-            if (groupId == null) return
-            val orderedIds = tabs.map { it.id }
-            val assignments = tabs.associate { it.id to it.groupId }
-            commitGroups { applyArrangement(orderedIds, assignments) }
-            scrollToGroupId = groupId
+            if (id == null || target == null || tabManager.group(id) == null) { syncFromManager(); return }
+            val anchorId = target.substringAfter(':')
+            val changed = when {
+                target.startsWith("before:") || target.startsWith("after:") ->
+                    tabManager.moveGroup(id, anchorId, after = target.startsWith("after:"))
+                target == END_DROP_KEY -> {
+                    val group = tabManager.group(id)
+                    val last = tabManager.groups.lastOrNull { it.isIncognito == group?.isIncognito }
+                    last != null && tabManager.moveGroup(id, last.id, after = true)
+                }
+                target.startsWith("tabBefore:") || target.startsWith("tabAfter:") ->
+                    tabManager.moveGroupBesideCard(id, anchorId, after = target.startsWith("tabAfter:"))
+                else -> false
+            }
+            if (changed) {
+                activity.onTabGroupsChanged()
+                scrollToGroupId = id
+            }
+            syncFromManager()
         }
 
         LaunchedEffect(dragState.draggingGroupId) {
@@ -798,7 +838,7 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
                 },
                 onCloseDuplicates = if (hasDuplicates) ({
                     val ids = duplicateTabIds(tabs, activeTabId)
-                    closeTabs(ids, activity.resources.getQuantityString(R.plurals.tab_menu_closed_duplicates, ids.size, ids.size))
+                    closeTabs(ids, ResourceText.QuantityText(R.plurals.tab_menu_closed_duplicates, ids.size, ids.size))
                 }) else null,
                 onSortTabs = if (tabs.size >= 2) ({ showSortDialog = true }) else null,
                 onGroupBySite = if (groupsEnabled) ({ groupBySiteWithUndo() }) else null,
@@ -808,6 +848,7 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
                 onInvertSelection = { uiState.invertSelection(tabs.map { it.id }) },
                 onDeleteSelected = { closeTabs(uiState.selectedIds.toList()); uiState.exitSelectionMode() },
                 onNewTab = { activity.onNewTab(); onDismiss() },
+                onShowFolders = { activity.uiState.useLegacyTabMenu = false },
                 onNewIncognitoTab = { activity.onNewIncognitoTab(); onDismiss() },
                 onNewTabGroup = { editorRequest = TabGroupEditorRequest.CreateWithNewTab(false) },
                 onToggleGroupBar = {
@@ -905,7 +946,7 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
                     .weight(1f)
                     .onGloballyPositioned { dragState.gridOriginInRoot = it.positionInRoot() }
             ) {
-                if (tabs.isEmpty()) {
+                if (tabs.isEmpty() && renderList.isEmpty()) {
                     Text(stringResource(R.string.no_tabs), color = colors.secondaryText, modifier = Modifier.align(Alignment.Center))
                 } else if (renderList.isEmpty()) {
                     Text(
@@ -955,15 +996,18 @@ internal fun TabMenuScreen(activity: MainActivity, drawer: SideDrawerController?
                                             onToggleSelection = {
                                                 uiState.setSelected(groupTabIds, !groupTabIds.all { uiState.selectedIds.contains(it) })
                                             },
-                                            onNewTab = { activity.openNewTabInGroup(group.id); onDismiss() },
+                                            onNewTab = { if (activity.openNewTabInGroup(group.id)) onDismiss() },
                                             onEdit = { editorRequest = TabGroupEditorRequest.Edit(group) },
                                             onSelectTabs = { uiState.setSelected(groupTabIds, true) },
                                             onUngroup = { commitGroups { ungroup(group.id) } },
                                             onCloseGroup = {
-                                                closeTabs(
-                                                    groupTabIds,
-                                                    activity.getString(R.string.tab_group_closed_message, group.name.ifBlank { activity.getString(R.string.tab_group_untitled) })
-                                                )
+                                                val closingAll = groupTabIds.isNotEmpty() && groupTabIds.size == tabs.size
+                                                activity.closeTabGroup(group.id, ResourceText.StringText(
+                                                    R.string.tab_group_closed_message,
+                                                    group.name.takeIf { it.isNotBlank() }
+                                                        ?: ResourceText.StringText(R.string.tab_group_untitled)
+                                                ))
+                                                if (closingAll) onDismiss() else syncFromManager()
                                             },
                                             modifier = Modifier
                                                 .padding(top = 6.dp, bottom = if (group.collapsed) 6.dp else 0.dp)
@@ -1261,6 +1305,7 @@ private fun TabMenuTopBar(
     onInvertSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onNewTab: () -> Unit,
+    onShowFolders: () -> Unit,
     onNewIncognitoTab: () -> Unit,
     onNewTabGroup: () -> Unit,
     onToggleGroupBar: () -> Unit,
@@ -1345,6 +1390,7 @@ private fun TabMenuTopBar(
                             onNewIncognitoTab = onNewIncognitoTab,
                             onCloseAllTabs = onCloseAllTabs,
                             onSelectTabs = onToggleSelectionMode,
+                            onShowFolders = onShowFolders,
                             showProfileTab = com.jhaiian.clint.profiles.WebProfiles.isSupported(),
                             onNewProfileTab = onNewProfileTab,
                             onNewTabGroup = if (groupsEnabled) onNewTabGroup else null,

@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -108,8 +109,8 @@ internal fun MainActivity.showDownloadDialogForBlob(
                     showDownloadAddedSnackbar(submission.filename)
                 } else {
                     showClintSnackbar(
-                        message = getString(R.string.toast_downloading, submission.filename),
-                        actionLabel = getString(R.string.download_started_view_action),
+                        message = ResourceText.StringText(R.string.toast_downloading, submission.filename),
+                        actionLabel = ResourceText.StringText(R.string.download_started_view_action),
                         onAction = { DownloadsActivity.open(this) }
                     )
                 }
@@ -122,8 +123,8 @@ internal fun MainActivity.showDownloadDialogForBlob(
 
 internal fun MainActivity.showDownloadAddedSnackbar(filename: String) {
     showClintSnackbar(
-        message = getString(R.string.download_added_paused, filename),
-        actionLabel = getString(R.string.download_started_view_action),
+        message = ResourceText.StringText(R.string.download_added_paused, filename),
+        actionLabel = ResourceText.StringText(R.string.download_started_view_action),
         onAction = { DownloadsActivity.open(this) }
     )
 }
@@ -131,8 +132,8 @@ internal fun MainActivity.showDownloadAddedSnackbar(filename: String) {
 internal fun MainActivity.showDownloadStartedSnackbar(filename: String, locationMode: String, customLocationUri: String?) {
     if (com.jhaiian.clint.downloads.DownloadFileHelper.isCustomLocationAccessible(this, locationMode, customLocationUri)) {
         showClintSnackbar(
-            message = getString(R.string.toast_downloading, filename),
-            actionLabel = getString(R.string.download_started_view_action),
+            message = ResourceText.StringText(R.string.toast_downloading, filename),
+            actionLabel = ResourceText.StringText(R.string.download_started_view_action),
             onAction = { DownloadsActivity.open(this) }
         )
     }

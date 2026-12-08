@@ -1,5 +1,7 @@
 package com.jhaiian.clint.ui.listscreen
 
+import com.jhaiian.clint.ui.ResourceText
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,36 +25,58 @@ data class ConfirmDialogConfig(
     val onNegative: () -> Unit = {},
     val neutralLabel: String? = null,
     val onNeutral: () -> Unit = {},
-    val cancelable: Boolean = true
-)
+    val cancelable: Boolean = true,
+    val titleText: ResourceText? = null,
+    val messageText: ResourceText? = null,
+    val positiveText: ResourceText? = null,
+    val negativeText: ResourceText? = null,
+    val neutralText: ResourceText? = null
+) {
+    constructor(
+        title: ResourceText,
+        message: ResourceText,
+        positiveLabel: ResourceText,
+        onPositive: () -> Unit = {},
+        negativeLabel: ResourceText? = null,
+        onNegative: () -> Unit = {},
+        cancelable: Boolean = true,
+        neutralLabel: ResourceText? = null
+    ) : this(
+        title = "", message = "", positiveLabel = "", onPositive = onPositive,
+        onNegative = onNegative, cancelable = cancelable, titleText = title,
+        messageText = message, positiveText = positiveLabel, negativeText = negativeLabel,
+        neutralText = neutralLabel
+    )
+}
 
 @Composable
 fun ConfirmDialogHost(config: ConfirmDialogConfig?, hideStatusBar: Boolean, hideSystemNavigation: Boolean, onDismiss: () -> Unit) {
     if (config == null) return
     val colors = LocalClintColors.current
+    val resources = LocalResources.current
     ClintDialog(
-        title = config.title,
+        title = config.titleText?.resolve(resources) ?: config.title,
         hideStatusBar = hideStatusBar, hideSystemNavigation = hideSystemNavigation,
         onDismiss = onDismiss,
         cancelable = config.cancelable,
         footer = {
             Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                config.neutralLabel?.let { label ->
+                (config.neutralText?.resolve(resources) ?: config.neutralLabel)?.let { label ->
                     TextButton(onClick = { onDismiss(); config.onNeutral() }) {
                         Text(label, color = colors.primary, fontWeight = FontWeight.Medium)
                     }
                 }
-                config.negativeLabel?.let { label ->
+                (config.negativeText?.resolve(resources) ?: config.negativeLabel)?.let { label ->
                     TextButton(onClick = { onDismiss(); config.onNegative() }) {
                         Text(label, color = colors.primary, fontWeight = FontWeight.Medium)
                     }
                 }
                 TextButton(onClick = { onDismiss(); config.onPositive() }) {
-                    Text(config.positiveLabel, color = colors.primary, fontWeight = FontWeight.Medium)
+                    Text(config.positiveText?.resolve(resources) ?: config.positiveLabel, color = colors.primary, fontWeight = FontWeight.Medium)
                 }
             }
         }
     ) {
-        Text(config.message, color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(config.messageText?.resolve(resources) ?: config.message, color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     }
 }

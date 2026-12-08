@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,7 +93,7 @@ fun ProfilesScreen(
     onCreate: (String, Int, Boolean) -> Unit,
     onUpdate: (String, String, Int, Boolean) -> Unit,
     onClearData: (BrowserProfile) -> Unit,
-    onDelete: (BrowserProfile) -> ProfileDeleteResult,
+    onDelete: suspend (BrowserProfile) -> ProfileDeleteResult,
     activeId: String,
     onSwitch: (String) -> Unit
 ) {
@@ -101,6 +103,7 @@ fun ProfilesScreen(
     var clearing by remember { mutableStateOf<BrowserProfile?>(null) }
     var deleting by remember { mutableStateOf<BrowserProfile?>(null) }
     var inUse by remember { mutableStateOf<BrowserProfile?>(null) }
+    val scope = rememberCoroutineScope()
 
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -267,7 +270,7 @@ fun ProfilesScreen(
             onDismiss = { deleting = null },
             onConfirm = {
                 deleting = null
-                if (onDelete(target) == ProfileDeleteResult.IN_USE) inUse = target
+                scope.launch { if (onDelete(target) == ProfileDeleteResult.IN_USE) inUse = target }
             }
         )
     }

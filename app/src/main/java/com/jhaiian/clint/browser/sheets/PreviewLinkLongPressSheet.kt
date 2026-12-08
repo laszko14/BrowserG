@@ -1,11 +1,7 @@
 package com.jhaiian.clint.browser.sheets
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Tab
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,14 +17,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
+import com.jhaiian.clint.browser.BrowserSheetNavigationProtection
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.browserLinkSheetInsets
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
 data class PreviewLinkLongPressRequest(val url: String, val linkText: String)
@@ -48,9 +45,24 @@ internal fun PreviewLinkLongPressSheet(request: PreviewLinkLongPressRequest, act
 
     val hasLinkText = request.linkText.isNotEmpty() && request.linkText != request.url
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = colors.popupBackground) {
+    val incognito = activity.isIncognitoActive()
+    val actions = remember(request, incognito) {
+        LinkContextStore.read(activity.prefs).actions(
+            isPreview = true,
+            incognito = incognito,
+            hasLinkText = hasLinkText
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.popupBackground,
+        contentWindowInsets = { browserLinkSheetInsets() }
+    ) {
         com.jhaiian.clint.ui.ClintDialogStatusBarEffect(hideStatusBar, hideSystemNavigation)
-        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        BrowserSheetNavigationProtection(activity.browserNavigationColor)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -64,37 +76,26 @@ internal fun PreviewLinkLongPressSheet(request: PreviewLinkLongPressRequest, act
                 }
             }
 
-            ActionSheetDivider()
-            ActionSheetRow(androidx.compose.material.icons.Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.link_open_in_new_tab)) {
-                dismissAnd { activity.onPreviewLinkOpenInNewTab(request.url) }
-            }
-            ActionSheetDivider()
-            if (activity.isIncognitoActive()) {
-                ActionSheetRow(androidx.compose.material.icons.Icons.Filled.Visibility, stringResource(R.string.link_open_in_normal_tab)) {
-                    dismissAnd { activity.onPreviewLinkOpenInNormalTab(request.url) }
-                }
-            } else {
-                ActionSheetRow(androidx.compose.material.icons.Icons.Filled.VisibilityOff, stringResource(R.string.link_open_incognito)) {
-                    dismissAnd { activity.onPreviewLinkOpenIncognito(request.url) }
-                }
-            }
-            ActionSheetDivider()
-            ActionSheetRow(androidx.compose.material.icons.Icons.Filled.Tab, stringResource(R.string.preview_link_open_in_current_tab)) {
-                dismissAnd { activity.onPreviewLinkOpenInCurrentTab(request.url) }
-            }
-            ActionSheetDivider()
-            ActionSheetRow(androidx.compose.material.icons.Icons.Filled.ContentCopy, stringResource(R.string.link_copy_address)) {
-                dismissAnd { activity.onPreviewLinkCopyAddress(request.url) }
-            }
-            if (hasLinkText) {
+            if (actions.isEmpty()) {
                 ActionSheetDivider()
-                ActionSheetRow(androidx.compose.material.icons.Icons.Filled.ContentCopy, stringResource(R.string.link_copy_text)) {
-                    dismissAnd { activity.onPreviewLinkCopyText(request.url, request.linkText) }
-                }
+                EmptyLinkContextActions()
             }
-            ActionSheetDivider()
-            ActionSheetRow(androidx.compose.material.icons.Icons.Filled.Share, stringResource(R.string.link_share)) {
-                dismissAnd { activity.onPreviewLinkShare(request.url) }
+            actions.forEach { action ->
+                ActionSheetDivider()
+                ActionSheetRow(action.icon(), stringResource(action.titleRes())) {
+                    dismissAnd {
+                        when (action) {
+                            LinkContextAction.OPEN_NEW_TAB -> activity.onPreviewLinkOpenInNewTab(request.url)
+                            LinkContextAction.OPEN_NORMAL_TAB -> activity.onPreviewLinkOpenInNormalTab(request.url)
+                            LinkContextAction.OPEN_INCOGNITO -> activity.onPreviewLinkOpenIncognito(request.url)
+                            LinkContextAction.OPEN_CURRENT_PREVIEW_TAB -> activity.onPreviewLinkOpenInCurrentTab(request.url)
+                            LinkContextAction.COPY_LINK_ADDRESS -> activity.onPreviewLinkCopyAddress(request.url)
+                            LinkContextAction.COPY_LINK_TEXT -> activity.onPreviewLinkCopyText(request.url, request.linkText)
+                            LinkContextAction.SHARE_LINK -> activity.onPreviewLinkShare(request.url)
+                            else -> Unit
+                        }
+                    }
+                }
             }
         }
     }

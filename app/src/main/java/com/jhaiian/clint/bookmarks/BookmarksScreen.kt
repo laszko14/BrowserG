@@ -856,7 +856,7 @@ private fun BookmarkRow(
             )
             if (item.lastVisit > 0L) {
                 Text(
-                    formatRelativeTimestamp(item.lastVisit),
+                    formatRelativeTimestamp(androidx.compose.ui.platform.LocalContext.current, item.lastVisit),
                     color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp)
                 )

@@ -2,24 +2,46 @@
 function createVideoMarkers() {
   const KIND = "videoMarkers";
   const ATTRIBUTE = "data-clint-video-marked-v1";
+  const FRAME = "data-clint-video-marker-frame-v1";
+  const FRAME_HOST = "data-clint-video-marker-frame-host-v1";
+  const frameAttributes = [FRAME, "aria-hidden", "inert", "tabindex", "style"];
   const LIMIT = 8192;
   const FIXTURE_TARGET = "https://browserg-marker.invalid/video/fixture-1";
   const mediaSelector = "img,video";
   const visualSelector = "img,video[poster]";
   const tileSelector = 'article,li,[role="article"],[data-video-id],[itemscope]';
+  const sponsorClasses = ["thumb_sponsor", "item-adv-2", "index-adv", "rtsc-sponsored-card",
+    "fulltaboo-sponsored-card", "wpst-xitem", "wpst-xlink", "sponsored-card", "sponsored", "advertisement"];
+  const sponsorClass = new RegExp("(?:^|\\s)(?:" + sponsorClasses.join("|") + ")(?:\\s|$)");
+  const identityClasses = new Set([...sponsorClasses, "list-videos", "item", "img", "thumb", "ico-fav-0", "ico-fav-1",
+    "loop-video", "thumb-block", "video-preview-item", "post-thumbnail", "post-thumbnail-container", "video-main-thumb"]);
+  const numericId = /^[0-9]{1,20}$/;
+  const postClass = /^post-([0-9]+)$/;
+  const slug = "[A-Za-z0-9][A-Za-z0-9_-]*";
+  const coverPath = new RegExp("^/video/(" + slug + ")-([0-9]{1,20})/?$");
+  const favPath = new RegExp("^/video/(" + slug + ")/?$");
+  const postPath = new RegExp("^/(" + slug + ")/$");
+  const nonMaterialSlugs = new Set(("latest random trending featured home index categories category search tag tags " +
+    "playlist playlists channel channels live redirect placeholder about watch video videos film films movie movies " +
+    "clip clips episode episodes feed rss login register account privacy contact page archive archives sitemap wp-admin wp-json").split(" "));
+  const youtubeHost = /(?:^|\.)(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\.?$/i;
   const encoder = new TextEncoder();
   const cache = new Map();
   const rendered = new Set();
+  const frames = new Map();
+  const frameChanges = new WeakMap();
   const deferred = new Set();
   const roots = [];
   const queued = [];
   const splitBatches = [];
   let bindings = new WeakMap();
+  let visualWitnesses = new WeakMap();
+  let pictureWitnesses = new WeakMap();
   let retriedNodes = new WeakSet();
   let deferredNodes = new WeakSet();
   let deferredOverflow = false, recoverRender = false;
   let observer, timer, walker, walkingRoot, flight, connection, scope, hit, fixture, fixtureLink, dirtyTimer, waitingForBody;
-  let route, base, hidden = false, dirty = false;
+  let route, base, routeOrigin, youtubeDocument, hidden = false, dirty = false;
   let ready = false, lastProbeRevision = 0;
   let sequence = 0;
   let revision = 0;
@@ -80,9 +102,27 @@ function createVideoMarkers() {
     return absolute(node.getAttribute("href"));
   }
 
+  function frameOwner(node) {
+    const host = frameChanges.get(node)?.host.deref();
+    return host && frames.get(host) === node ? host : null;
+  }
+
+  function isMountedFrame(node) {
+    if (node.localName !== "span") return false;
+    const host = frameOwner(node);
+    return host && node.parentElement === host && !node.hasChildNodes() &&
+      node.attributes.length === 3 && node.hasAttribute(FRAME) &&
+      node.getAttribute("aria-hidden") === "true" && node.hasAttribute("inert");
+  }
+
+  function elementWalker(root) {
+    return document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT,
+      node => isMountedFrame(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+  }
+
   // Limit traversal even on malformed cards with thousands of siblings.
   function tileEvidence(tile) {
-    const tree = document.createTreeWalker(tile, NodeFilter.SHOW_ELEMENT);
+    const tree = elementWalker(tile);
     const targets = new Set();
     const objectUrls = new Set();
     let visuals = 0;
@@ -108,6 +148,128 @@ function createVideoMarkers() {
     return null;
   }
 
+  const hasClass = (node, name) => !!node?.classList?.contains(name);
+  const sponsoredRel = value => /(?:^|\s)sponsored(?:\s|$)/i.test(value || "");
+  const sponsored = node => sponsorClass.test(node.getAttribute("class") || "") ||
+    (node.localName === "a" && sponsoredRel(node.getAttribute("rel")));
+
+  function cardOwner(node) {
+    let listItem = null;
+    for (let item = node, depth = 0; item && depth < 16; item = item.parentElement, depth++) {
+      if (item.localName === "article" && hasClass(item, "loop-video") && hasClass(item, "thumb-block") &&
+          hasClass(item, "video-preview-item")) return item;
+      if (!listItem && item.localName === "div" && hasClass(item, "item")) listItem = item;
+      else if (listItem && hasClass(item, "list-videos")) return listItem;
+    }
+    return null;
+  }
+
+  function sponsoredBranch(node) {
+    for (let item = node, depth = 0; item && depth < 16; item = item.parentElement, depth++) {
+      if (sponsored(item)) return true;
+    }
+    return false;
+  }
+
+  // Only the direct thumbnail branch may carry evidence. A list card may have
+  // extra links beside it. A post card has only one link.
+  function cardEvidence(card, link, visual, listCard) {
+    const tree = elementWalker(card);
+    const controls = [null, null];
+    let visuals = 0, containers = 0, primary = 0;
+    for (let i = 0; i < 48; i++) {
+      const item = tree.nextNode();
+      if (!item) return visuals === 1 && primary === 1 && (listCard || containers === 1) ? controls : null;
+      const inLink = link.contains(item);
+      if (item !== link && item.matches("a[href]") && (inLink || !listCard)) return null;
+      const wrapper = item.parentElement;
+      const anchor = wrapper?.parentElement;
+      if (listCard && item.localName === "img" && hasClass(item, "thumb") && hasClass(wrapper, "img") &&
+          anchor?.parentElement === card && anchor.matches("a[href]") &&
+          !sponsored(item) && !sponsored(wrapper) && !sponsored(anchor)) primary++;
+      if (!inLink) continue;
+      if (item.matches(visualSelector)) visuals++;
+      if (!listCard && hasClass(item, "post-thumbnail")) primary++;
+      if (!listCard && hasClass(item, "post-thumbnail-container")) containers++;
+      if (!listCard || item.localName !== "span" || !visual.contains(item) || !item.hasAttribute("data-fav-video-id")) continue;
+      const off = hasClass(item, "ico-fav-0"), on = hasClass(item, "ico-fav-1");
+      if (!off && !on) continue;
+      const index = off ? 0 : 1;
+      const id = item.getAttribute("data-fav-video-id");
+      if (off && on || controls[index] !== null || !numericId.test(id) || sponsoredBranch(item)) return null;
+      controls[index] = id;
+    }
+    return null;
+  }
+
+  function concreteSlug(value) {
+    return !!value && /[a-z]/i.test(value) && !/[-_]{2}|[-_]$/.test(value) && !nonMaterialSlugs.has(value.toLowerCase());
+  }
+
+  function unprovenCard(tile, target, conflict) {
+    const evidence = tileEvidence(tile);
+    return evidence?.visuals === 1 && evidence.targets.size === 1 &&
+      (!target || evidence.targets.has(target)) ? null : conflict;
+  }
+
+  function structuralEvidence(node, link, target) {
+    if (fixture || youtubeDocument) return null;
+    const tile = cardOwner(node);
+    const conflict = { reason: "CONFLICT_OR_LARGE_TILE" };
+    if (sponsoredBranch(node)) return conflict;
+    if (!tile) return null;
+    let url;
+    try { url = new URL(target); } catch (_) { /* Legacy handles the absent or invalid target. */ }
+    if (youtubeHost.test(url?.hostname || "")) return null;
+    const listCard = tile.localName === "div";
+    let id, related, coverMatch;
+    if (listCard) {
+      const cover = node.getAttribute("id") || "";
+      id = cover.startsWith("cover_") ? cover.slice(6) : null;
+      coverMatch = coverPath.exec(url?.pathname || "");
+      if (id !== null && (!numericId.test(id) || (coverMatch && coverMatch[2] !== id))) return conflict;
+    } else {
+      id = tile.getAttribute("data-post-id");
+      if ((tile.getAttribute("class") || "").length > 2048) return conflict;
+      const ids = [...tile.classList].map(name => postClass.exec(name)?.[1]).filter(Boolean);
+      if ((id !== null && !numericId.test(id)) || ids.length > 1 || (id && ids.length && ids[0] !== id)) return conflict;
+      related = ids[0];
+    }
+    if (link?.parentElement !== tile || node.localName !== "img") return unprovenCard(tile, target, conflict);
+    let renderNode;
+    if (listCard) {
+      renderNode = node.parentElement;
+      if (!hasClass(node, "thumb") || !hasClass(renderNode, "img") || renderNode.parentElement !== link) {
+        return unprovenCard(tile, target, conflict);
+      }
+    } else {
+      const picture = node.parentElement;
+      const inPicture = picture.localName === "picture" && hasClass(picture, "video-main-thumb");
+      const primary = inPicture ? picture : node;
+      const container = primary.parentElement;
+      renderNode = container?.parentElement;
+      if ((!inPicture && !hasClass(node, "video-main-thumb")) || !hasClass(container, "post-thumbnail-container") ||
+          !hasClass(renderNode, "post-thumbnail") || !link.contains(renderNode)) return unprovenCard(tile, target, conflict);
+    }
+    const controls = cardEvidence(tile, link, renderNode, listCard);
+    if (!controls || rootAnchorConflict(link, target)) return conflict;
+    const safeRoute = url && url.origin === routeOrigin && /^https?:$/.test(url.protocol) &&
+      !url.username && !url.password && !/[?#]/.test(url.href);
+    let record;
+    if (listCard) {
+      const [off, on] = controls;
+      if (off && on && off !== on) return conflict;
+      if (id && coverMatch && safeRoute && concreteSlug(coverMatch[1])) record = { target, proof: "COVER_PATH_ID", videoId: id };
+      else if (off && on && safeRoute && concreteSlug(favPath.exec(url.pathname)?.[1])) {
+        record = { target, proof: "FAV_CONTROL_ID", videoId: off, relatedId: on };
+      }
+    } else if (id && related && safeRoute && concreteSlug(postPath.exec(url.pathname)?.[1])) {
+      record = { target, proof: "POST_CARD_ID", videoId: id, relatedId: related };
+    }
+    if (!record) return null;
+    return { record, signature: JSON.stringify(record), link, tile, renderNode, structural: true, synthetic: false };
+  }
+
   function extract(node) {
     if (!node.isConnected || node.ownerDocument !== document || node.getRootNode() !== document ||
         !node.matches(mediaSelector) || !insideFixture(node)) return { reason: "NO_VISUAL" };
@@ -122,19 +284,24 @@ function createVideoMarkers() {
       /^https?:\/\/schema\.org\/VideoObject\/?$/.test(itemType);
     let target = link ? linkTarget(link) : "";
     if (link && !target) return { reason: "NO_TARGET" };
+    const pattern = structuralEvidence(node, actualLink, target);
+    if (pattern && (pattern.reason || !videoObject)) return pattern;
     if (link) {
       const evidence = tileEvidence(link);
-      if (!evidence || evidence.visuals !== 1) return { reason: "NO_UNIQUE_VISUAL" };
+      if (!evidence || evidence.visuals !== 1) return pattern || { reason: "NO_UNIQUE_VISUAL" };
     }
     let objectUrl = false;
     if (tile) {
       const evidence = tileEvidence(tile);
-      if (!evidence || (target && evidence.targets.size && !evidence.targets.has(target))) return { reason: "CONFLICT_OR_LARGE_TILE" };
+      if (!evidence || (target && evidence.targets.size && !evidence.targets.has(target))) {
+        return pattern || { reason: "CONFLICT_OR_LARGE_TILE" };
+      }
       if (!link && evidence.visuals !== 1) return { reason: "NO_UNIQUE_VISUAL" };
       if (!target && evidence.targets.size === 1) target = evidence.targets.values().next().value;
       objectUrl = videoObject && evidence.visuals === 1 && evidence.objectUrls.has(target);
     }
     if (!target) return { reason: "NO_TARGET" };
+    if (pattern && !objectUrl) return pattern;
     const videoId = objectUrl ? (tile.getAttribute("data-video-id") || "").slice(0, 129) : "";
     const resourceEvidence = node.localName === "img" ? {
       current: node.currentSrc || "",
@@ -144,7 +311,7 @@ function createVideoMarkers() {
     } : { current: absolute(node.getAttribute("poster")), source: "", lazy: "", hasSrcset: false };
     const record = { target, proof: objectUrl ? "VIDEO_OBJECT_URL" : node.localName === "video" ? "VIDEO_POSTER" : "EXACT_ONLY", videoId };
     if (actualLink && rootAnchorConflict(actualLink, target)) return { reason: "CONFLICT_OR_LARGE_TILE" };
-    return { record, resourceEvidence, signature: JSON.stringify(record), link: actualLink, tile, synthetic };
+    return { record, resourceEvidence, signature: JSON.stringify(record), link: actualLink, tile, renderNode: node, synthetic };
   }
 
   function rootAnchorConflict(link, target) {
@@ -154,8 +321,51 @@ function createVideoMarkers() {
     return !!parentLink && absolute(parentLink.getAttribute("href")) !== target;
   }
 
+  function canMountFrame(host) {
+    if (host.localName !== "div") return false;
+    try {
+      return /^(relative|absolute|fixed|sticky)$/.test(getComputedStyle(host).position) &&
+        host.getClientRects().length === 1 && host.clientWidth > 0 && host.clientHeight > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function mountFrame(host) {
+    const frame = document.createElement("span");
+    frame.setAttribute(FRAME, "");
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("inert", "");
+    frameChanges.set(frame, { host: new WeakRef(host), added: true, removed: false });
+    frames.set(host, frame);
+    host.append(frame);
+    host.setAttribute(FRAME_HOST, "");
+  }
+
+  function removeFrame(host) {
+    const frame = frames.get(host);
+    if (!frame) return;
+    frames.delete(host);
+    host.removeAttribute(FRAME_HOST);
+    if (frame.hasChildNodes()) {
+      // The page can move its own content into the span. Release that content intact.
+      frame.removeAttribute(FRAME);
+      if (frame.getAttribute("aria-hidden") === "true") frame.removeAttribute("aria-hidden");
+      frame.removeAttribute("inert");
+    } else if (frame.parentNode) {
+      if (frame.parentNode === host) frameChanges.get(frame).removed = true;
+      frame.remove();
+    }
+  }
+
+  function renderIsCurrent(host) {
+    const frame = frames.get(host);
+    return rendered.has(host) && (!frame || isMountedFrame(frame));
+  }
+
   function removeMark(node) {
     if (rendered.delete(node)) {
+      removeFrame(node);
       node.removeAttribute(ATTRIBUTE);
       if (deferred.size || deferredOverflow) recoverRender = true;
     }
@@ -191,39 +401,71 @@ function createVideoMarkers() {
   }
 
   function clearMarks() {
-    for (const node of rendered) node.removeAttribute(ATTRIBUTE);
+    for (const node of rendered) {
+      removeFrame(node);
+      node.removeAttribute(ATTRIBUTE);
+    }
     rendered.clear();
   }
 
+  function sameOccurrence(left, right) {
+    return !!right && left.signature === right.signature && left.link === right.link &&
+      left.tile === right.tile && left.renderNode === right.renderNode;
+  }
+
+  function visualBinding(visual) {
+    const node = visualWitnesses.get(visual)?.deref();
+    return node && bindings.get(node);
+  }
+
+  function forget(entry) {
+    if (bindings.get(entry.node) !== entry) return;
+    if (visualBinding(entry.renderNode) === entry) {
+      removeMark(entry.renderNode);
+      visualWitnesses.delete(entry.renderNode);
+    }
+    if (pictureWitnesses.get(entry.picture)?.deref() === entry.node) pictureWitnesses.delete(entry.picture);
+    bindings.delete(entry.node);
+  }
+
   function apply(entry, state) {
-    const { node, signature, binding } = entry;
+    const { node, renderNode } = entry;
+    if (!scope || hidden || route !== location.href || base !== document.baseURI ||
+        visualBinding(renderNode) !== entry || entry.revision !== revision) {
+      note("loss_binding");
+      return;
+    }
     let current;
     try { current = extract(node); } catch (_) { note("element_error"); }
-    if (!scope || hidden || route !== location.href || base !== document.baseURI ||
-        bindings.get(node) !== binding || binding.revision !== revision || current?.signature !== signature ||
-        current.link !== binding.link || current.tile !== binding.tile) {
+    if (!sameOccurrence(entry, current)) {
       note("loss_binding");
+      forget(entry);
+      enqueue(current?.tile || entry.tile || node);
       return;
     }
     note("binding_revalidated");
     if (state === "MARKED") {
-      if (!rendered.has(node) && rendered.size >= 512) {
+      if (renderIsCurrent(renderNode)) return;
+      if (!rendered.has(renderNode) && rendered.size >= 512) {
         note("visual_limit");
         note("loss_render");
         deferRender(node);
         return;
       }
-      node.setAttribute(ATTRIBUTE, "");
-      rendered.add(node);
+      const decorate = entry.structural && canMountFrame(renderNode);
+      removeFrame(renderNode);
+      renderNode.setAttribute(ATTRIBUTE, "");
+      rendered.add(renderNode);
+      if (decorate) mountFrame(renderNode);
       note("render_applied");
     } else {
-      removeMark(node);
+      removeMark(renderNode);
       note("binding_unmarked");
     }
   }
 
   function enqueue(root) {
-    if (!root?.isConnected || root.nodeType !== Node.ELEMENT_NODE || !insideFixture(root)) return;
+    if (!root?.isConnected || root.nodeType !== Node.ELEMENT_NODE || !insideFixture(root) || isMountedFrame(root)) return;
     if (roots.some(pending => pending.contains(root))) return;
     for (let i = roots.length - 1; i >= 0; i--) {
       if (root.contains(roots[i])) roots.splice(i, 1);
@@ -255,18 +497,75 @@ function createVideoMarkers() {
 
   function mutationRoot(node) {
     if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
-    return ancestor(node, tileSelector, 5) || ancestor(node, "a[href],picture", 16) ||
+    return (!fixture && !youtubeDocument && cardOwner(node)) ||
+      ancestor(node, tileSelector, 5) || ancestor(node, "a[href],picture", 16) ||
       (node.localName === "source" ? node.parentElement : node);
+  }
+
+  function identityClassKey(value, keys) {
+    if (keys.has(value)) return keys.get(value);
+    const key = [...new Set((value || "").split(/\s+/).filter(name => identityClasses.has(name) || postClass.test(name)))]
+      .sort().join(" ");
+    if (keys.size < 64) keys.set(value, key);
+    return key;
+  }
+
+  function ownFrameMutation(mutation) {
+    // Match a pending write to this host. A move, replacement or mixed record stays visible.
+    if (mutation.type !== "childList") return false;
+    const { addedNodes, removedNodes, target } = mutation;
+    const key = addedNodes.length === 1 && !removedNodes.length ? "added" :
+      removedNodes.length === 1 && !addedNodes.length ? "removed" : null;
+    if (!key) return false;
+    const frame = key === "added" ? addedNodes[0] : removedNodes[0];
+    const change = frameChanges.get(frame);
+    if (change?.host.deref() !== target || !change[key]) return false;
+    change[key] = false;
+    return true;
+  }
+
+  function cosmeticMutation(mutation, classKeys, sponsoredSources, hostGeometry) {
+    if (mutation.type !== "attributes") return false;
+    const { attributeName, target, oldValue } = mutation;
+    if (frameOwner(target)) return false;
+    if ((attributeName === "style" || attributeName === "class") && rendered.has(target) &&
+        visualBinding(target)?.structural) {
+      if (!hostGeometry.has(target)) hostGeometry.set(target, canMountFrame(target));
+      if (frames.has(target) !== hostGeometry.get(target)) return false;
+    }
+    if (frameAttributes.includes(attributeName)) return true;
+    if (attributeName === "class") {
+      const current = target.getAttribute("class");
+      return (current?.length || 0) <= 2048 && (oldValue?.length || 0) <= 2048 &&
+        identityClassKey(current, classKeys) === identityClassKey(oldValue, classKeys);
+    }
+    if (attributeName === "rel") return sponsoredRel(oldValue) === sponsoredRel(target.getAttribute("rel"));
+    if (attributeName === "id") return !oldValue?.startsWith("cover_") && !target.getAttribute("id")?.startsWith("cover_");
+    if (!["src", "srcset", "data-src"].includes(attributeName)) return false;
+    const picture = target.localName === "source" ? target.parentElement : null;
+    const witness = picture ? pictureWitnesses.get(picture)?.deref() : target;
+    if (bindings.get(witness)?.structural) return true;
+    const pressed = hit?.structural && hit.node.deref();
+    if (pressed && (pressed === target || picture && pressed.parentElement === picture)) return true;
+    if (fixture || youtubeDocument) return false;
+    if (!sponsoredSources.has(target)) sponsoredSources.set(target, sponsoredBranch(target));
+    return sponsoredSources.get(target);
   }
 
   function onMutations(records) {
     if (checkContext()) return;
-    let overflow = records.length > 64;
+    // Classification has its own cap. Cosmetic bursts must not consume the
+    // 64-root recovery budget or clear a stable structural occurrence.
+    let overflow = records.length > 8192;
     const changed = new Set();
-    for (let i = 0; i < Math.min(records.length, 64); i++) {
+    const classKeys = new Map(), sponsoredSources = new WeakMap(), hostGeometry = new WeakMap();
+    let relevant = 0;
+    for (let i = 0; i < records.length && !overflow; i++) {
       const mutation = records[i];
-      const root = mutationRoot(mutation.target);
-      const localChange = root && root.matches(tileSelector + ",a,picture,video");
+      if (ownFrameMutation(mutation) || cosmeticMutation(mutation, classKeys, sponsoredSources, hostGeometry)) continue;
+      if (++relevant > 64) { overflow = true; break; }
+      const root = mutationRoot(frameOwner(mutation.target) || mutation.target);
+      const localChange = root && (hasClass(root, "item") || root.matches(tileSelector + ",a,picture,video"));
       if (mutation.type === "attributes" || root !== mutation.target || localChange) {
         if (root) changed.add(root);
       }
@@ -276,8 +575,8 @@ function createVideoMarkers() {
         for (let j = 0; j < Math.min(added.length, 64) && changed.size < 64; j++) {
           if (added[j].nodeType === Node.ELEMENT_NODE) changed.add(added[j]);
         }
-        overflow ||= changed.size >= 64;
       }
+      overflow ||= changed.size >= 64;
     }
     if (overflow) {
       clearMarks();
@@ -285,18 +584,33 @@ function createVideoMarkers() {
       dirty = true;
       note("mutation_overflow");
       recoverLater();
-    } else {
+    } else if (relevant) {
       const changedRoots = [...changed];
       const affected = node => !node.isConnected || changedRoots.some(root => root.contains(node));
-      for (const node of rendered) if (affected(node)) removeMark(node);
-      for (const entry of queued) if (affected(entry.node)) bindings.delete(entry.node);
+      for (const node of rendered) {
+        const entry = visualBinding(node);
+        if (affected(node) || entry && affected(entry.node)) {
+          if (entry) forget(entry);
+          else removeMark(node);
+        }
+      }
+      const discard = entry => {
+        if (!affected(entry.node) && !affected(entry.renderNode)) return false;
+        forget(entry);
+        return true;
+      };
+      for (let i = queued.length - 1; i >= 0; i--) {
+        if (discard(queued[i])) queued.splice(i, 1);
+      }
       for (const batch of [flight, ...splitBatches]) {
         for (const entry of batch?.entries.values() || []) {
-          for (const occurrence of entry.occurrences) if (affected(occurrence.node)) bindings.delete(occurrence.node);
+          entry.occurrences = entry.occurrences.filter(occurrence => !discard(occurrence));
         }
       }
       const pressed = hit?.node.deref();
-      if (pressed && affected(pressed)) hit = undefined;
+      const pressedVisual = hit?.renderNode.deref();
+      if (hit && (!pressed || !pressedVisual || affected(pressed) || affected(pressedVisual))) hit = undefined;
+      if (walker?.root && !walker.root.isConnected) walker = walkingRoot = undefined;
       for (const root of changed) enqueue(root);
     }
     schedule();
@@ -322,7 +636,7 @@ function createVideoMarkers() {
         walkingRoot = roots.shift();
         if (!walkingRoot) break;
         if (!walkingRoot.isConnected) continue;
-        walker = document.createTreeWalker(walkingRoot, NodeFilter.SHOW_ELEMENT);
+        walker = elementWalker(walkingRoot);
       }
       const node = walkingRoot || walker.nextNode();
       walkingRoot = undefined;
@@ -332,15 +646,27 @@ function createVideoMarkers() {
         if (!node.matches(mediaSelector)) continue;
         note("discovered");
         const result = extract(node);
+        const previous = bindings.get(node);
         if (!result.record) {
+          if (previous) forget(previous);
           note(result.reason);
           note("loss_extraction");
           continue;
         }
         note("extracted");
-        const binding = { revision, link: result.link, tile: result.tile };
-        bindings.set(node, binding);
-        const entry = { node, binding, signature: result.signature, record: result.record };
+        if (previous && sameOccurrence(previous, result) &&
+            (previous.pending || renderIsCurrent(result.renderNode))) continue;
+        if (previous) forget(previous);
+        const owner = visualBinding(result.renderNode);
+        if (owner) forget(owner);
+        const entry = { ...result, node, revision, pending: false };
+        bindings.set(node, entry);
+        const ref = new WeakRef(node);
+        visualWitnesses.set(entry.renderNode, ref);
+        if (entry.structural && node.parentElement?.localName === "picture") {
+          entry.picture = node.parentElement;
+          pictureWitnesses.set(entry.picture, ref);
+        }
         if (cache.has(entry.signature)) {
           const state = cache.get(entry.signature);
           cache.delete(entry.signature);
@@ -348,7 +674,10 @@ function createVideoMarkers() {
           note("cache_hit");
           note("identified");
           apply(entry, state);
-        } else queued.push(entry);
+        } else {
+          entry.pending = true;
+          queued.push(entry);
+        }
       } catch (_) {
         note("element_error");
         removeMark(node);
@@ -396,6 +725,7 @@ function createVideoMarkers() {
           if (entries.size) break;
           note("envelope_limit");
           note("loss_transport");
+          entry.pending = false;
           queued.shift();
           continue;
         }
@@ -420,6 +750,7 @@ function createVideoMarkers() {
       flight = undefined;
       note(batch.accepted ? "reply_timeout" : "ack_timeout");
       for (const { occurrences } of batch.entries.values()) {
+        for (const entry of occurrences) entry.pending = false;
         note("unknown", occurrences.length);
         note("loss_transport", occurrences.length);
       }
@@ -443,7 +774,10 @@ function createVideoMarkers() {
       note("oversize_split");
     } else {
       note("lookup_nack");
-      for (const { occurrences } of batch.entries.values()) note("loss_transport", occurrences.length);
+      for (const { occurrences } of batch.entries.values()) {
+        for (const entry of occurrences) entry.pending = false;
+        note("loss_transport", occurrences.length);
+      }
     }
     pump();
     schedule();
@@ -473,11 +807,13 @@ function createVideoMarkers() {
     }
     const missing = new Map();
     for (const [signature, entry] of batch.entries) {
+      if (!entry.occurrences.length) continue;
       const result = records.get(entry.record.id);
       if (!result && batch.attempts === 1) {
         missing.set(signature, entry);
         continue;
       }
+      for (const occurrence of entry.occurrences) occurrence.pending = false;
       const value = known || result?.state === "REJECTED" ? result?.state || "UNKNOWN" : "UNKNOWN";
       if (value === "MARKED" || value === "UNMARKED") {
         note("identified", entry.occurrences.length);
@@ -507,6 +843,8 @@ function createVideoMarkers() {
   function resetWork() {
     revision++;
     bindings = new WeakMap();
+    visualWitnesses = new WeakMap();
+    pictureWitnesses = new WeakMap();
     retriedNodes = new WeakSet();
     deferredNodes = new WeakSet();
     deferred.clear();
@@ -581,8 +919,9 @@ function createVideoMarkers() {
     if (message.fixture === true) fixture = makeFixture();
     observer = new MutationObserver(onMutations);
     observer.observe(document, {
-      subtree: true, childList: true, attributes: true,
-      attributeFilter: ["href", "src", "srcset", "poster", "data-src", "data-video-id", "itemscope", "itemtype", "itemprop", "role"]
+      subtree: true, childList: true, attributes: true, attributeOldValue: !fixture && !youtubeDocument,
+      attributeFilter: ["href", "src", "srcset", "poster", "data-src", "data-video-id", "itemscope", "itemtype", "itemprop", "role",
+        ...(!fixture && !youtubeDocument ? ["class", "id", "data-post-id", "data-fav-video-id", "rel", ...frameAttributes] : [])]
     });
     confirmReady();
   }
@@ -611,6 +950,12 @@ function createVideoMarkers() {
     if (pending?.length) onMutations(pending);
   }
 
+  function structuralHit(target, result) {
+    return target && result.renderNode.contains(target) && ancestor(target, "a[href]", 16) === result.link &&
+      !ancestor(target, 'button,input,select,textarea,[role="button"],[data-fav-video-id]', 16) &&
+      !sponsoredBranch(target);
+  }
+
   function captureHit(event, target) {
     if (!observer || !ready || !scope || checkContext() || !event.isTrusted) return "";
     flushMutations();
@@ -622,10 +967,12 @@ function createVideoMarkers() {
     if (!node || !stack.includes(node)) return "";
     let result;
     try { result = extract(node); } catch (_) { return ""; }
-    if (!result.record) return "";
+    if (!result.record || result.structural && !structuralHit(target, result)) return "";
     hit = { node: new WeakRef(node), id: token(), signature: result.signature, revision,
       link: result.link && new WeakRef(result.link), tile: result.tile && new WeakRef(result.tile),
-      resource: result.resourceEvidence.current || result.resourceEvidence.source, at: performance.now() };
+      renderNode: new WeakRef(result.renderNode), structural: result.structural,
+      target: result.structural ? new WeakRef(target) : null,
+      resource: result.resourceEvidence?.current || result.resourceEvidence?.source, at: performance.now() };
     return hit.id;
   }
 
@@ -637,10 +984,11 @@ function createVideoMarkers() {
       if (!node) return;
       const result = extract(node);
       if (result.signature !== hit.signature ||
+          result.renderNode !== hit.renderNode.deref() ||
           (result.link ? result.link !== hit.link?.deref() : !!hit.link) ||
           (result.tile ? result.tile !== hit.tile?.deref() : !!hit.tile)) return;
-      const image = result.resourceEvidence.current || result.resourceEvidence.source;
-      if (hit.resource !== image) return;
+      const image = result.resourceEvidence?.current || result.resourceEvidence?.source || "";
+      if (result.structural ? !structuralHit(hit.target?.deref(), result) : hit.resource !== image) return;
       send({ op: "HIT_RESULT", requestId: message.requestId, hitId: hit.id, record: result.record,
         image: !result.link && image.length <= 2048 ? image : "",
         hasAnchor: !!result.link, fixture: result.synthetic });
@@ -685,6 +1033,9 @@ function createVideoMarkers() {
       stopDiagnostics();
       ready = false;
       route = location.href;
+      const documentUrl = new URL(route);
+      routeOrigin = documentUrl.origin;
+      youtubeDocument = youtubeHost.test(documentUrl.hostname);
       base = document.baseURI;
       lastProbeRevision = message.contextRevision;
       scope = { challenge: message.challenge, contextRevision: message.contextRevision, docEpoch: message.docEpoch };

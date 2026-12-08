@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.ui.ResourceText
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.lifecycleScope
@@ -92,7 +93,7 @@ internal fun MainActivity.resetSiteInfoPermissions(host: String) {
             SiteInfoPermissionTypes.forEach { SitePermissionManager.deleteEntry(this@resetSiteInfoPermissions, host, it) }
         }
         uiState.siteInfoRequest?.takeIf { it.host == host }?.let { uiState.siteInfoRequest = it.copy(permissions = emptyList()) }
-        showClintSnackbar(getString(R.string.site_info_permissions_reset, host.removePrefix("www.")))
+        showClintSnackbar(ResourceText.StringText(R.string.site_info_permissions_reset, host.removePrefix("www.")))
     }
 }
 

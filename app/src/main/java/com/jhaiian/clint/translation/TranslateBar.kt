@@ -1,5 +1,6 @@
 package com.jhaiian.clint.translation
 
+import com.jhaiian.clint.util.LocaleHelper
 import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
@@ -70,7 +71,7 @@ import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.ui.listscreen.ListMenuItem
 import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -152,7 +153,7 @@ private fun TranslateBarContent(
 
     var loading by remember(request) { mutableStateOf(true) }
     var engineSupported by remember(request) { mutableStateOf(true) }
-    var support by remember(request) { mutableStateOf<TranslationLanguageSupport?>(null) }
+    var originalSupport by remember(request) { mutableStateOf<TranslationLanguageSupport?>(null) }
     var fromCode by remember(request) { mutableStateOf<String?>(null) }
     var toCode by remember(request) { mutableStateOf<String?>(null) }
     var userPicked by remember(request) { mutableStateOf(false) }
@@ -166,22 +167,31 @@ private fun TranslateBarContent(
     var dragging by remember(request) { mutableStateOf(false) }
     var dragOffset by remember(request) { mutableFloatStateOf(0f) }
     val dismissThresholdPx = with(density) { 48.dp.toPx() }
+    val support = remember(originalSupport, locale) {
+        originalSupport?.let { available ->
+            val collator = java.text.Collator.getInstance(locale)
+            fun relabel(languages: List<TranslationLanguage>) = languages
+                .map { item -> item.copy(name = ClintTranslations.displayName(item.code, locale, item.name)) }
+                .sortedWith { first, second -> collator.compare(first.name, second.name) }
+            TranslationLanguageSupport(relabel(available.fromLanguages), relabel(available.toLanguages))
+        }
+    }
 
     LaunchedEffect(request) {
         engineSupported = ClintTranslations.isEngineSupported()
         if (engineSupported) {
-            support = ClintTranslations.supportedLanguages(locale)
+            originalSupport = ClintTranslations.supportedLanguages(LocaleHelper.resolveLegacyLocale(context))
             if (request.allowSiteSetting) neverSite = request.webView.translator.isNeverTranslateSite()
         }
         loading = false
     }
 
-    LaunchedEffect(support, pageState.docLanguage, pageState.requestedFrom, pageState.requestedTo) {
-        val loaded = support ?: return@LaunchedEffect
+    LaunchedEffect(originalSupport, pageState.docLanguage, pageState.requestedFrom, pageState.requestedTo) {
+        val loaded = originalSupport ?: return@LaunchedEffect
         if (userPicked) return@LaunchedEffect
         val from = ClintTranslations.findCompatible(pageState.requestedFrom ?: pageState.docLanguage, loaded.fromLanguages)?.code
         fromCode = from
-        toCode = listOf(pageState.requestedTo, ClintTranslations.defaultTarget(context, pageState), locale.toLanguageTag())
+        toCode = listOf(pageState.requestedTo, ClintTranslations.defaultTarget(context, pageState), LocaleHelper.resolveLegacyLocale(context).toLanguageTag())
             .firstNotNullOfOrNull { candidate ->
                 ClintTranslations.findCompatible(candidate, loaded.toLanguages)?.takeIf { !ClintTranslations.sameLanguage(it.code, from) }
             }?.code
@@ -244,7 +254,7 @@ private fun TranslateBarContent(
         !engineSupported -> stringResource(R.string.translation_engine_unsupported)
         loadedSupport == null -> stringResource(R.string.translation_languages_unavailable)
         hasError -> stringResource(R.string.translation_error_hint)
-        !pageState.isRequested && size != null && size > 0L -> stringResource(R.string.translation_download_short, formatFileSize(size))
+        !pageState.isRequested && size != null && size > 0L -> stringResource(R.string.translation_download_short, formatUiFileSize(size))
         else -> null
     }
 

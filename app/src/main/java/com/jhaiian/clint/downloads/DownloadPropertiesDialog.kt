@@ -36,15 +36,14 @@ import com.jhaiian.clint.settings.common.dialogSectionBackground
 import com.jhaiian.clint.settings.common.SettingsSection
 import com.jhaiian.clint.ui.ClintDialog
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
+import com.jhaiian.clint.util.formatUiDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 @Composable
 fun DownloadPropertiesDialog(
@@ -61,22 +60,22 @@ fun DownloadPropertiesDialog(
 
     val dash = stringResource(R.string.download_props_dash)
     val resolvedPath = remember(item.id, item.filename, item.contentUri, item.locationMode, item.customLocationUri, item.file) { resolvePropertiesPath(context, item, dash) }
-    val totalBytesStr = if (item.totalBytes > 0) stringResource(R.string.download_props_size_format, formatFileSize(item.totalBytes), item.totalBytes) else dash
-    val downloadedStr = if (item.bytesDownloaded > 0) stringResource(R.string.download_props_size_format, formatFileSize(item.bytesDownloaded), item.bytesDownloaded) else dash
+    val totalBytesStr = if (item.totalBytes > 0) stringResource(R.string.download_props_size_format, formatUiFileSize(item.totalBytes), item.totalBytes) else dash
+    val downloadedStr = if (item.bytesDownloaded > 0) stringResource(R.string.download_props_size_format, formatUiFileSize(item.bytesDownloaded), item.bytesDownloaded) else dash
     val activeElapsedSec = remember(item, tick) {
         val inProgress = if (item.activeStartedAt > 0L) System.currentTimeMillis() - item.activeStartedAt else 0L
         (item.activeElapsedMs + inProgress) / 1000L
     }
-    val activeTimeStr = if (activeElapsedSec > 0) formatElapsed(activeElapsedSec) else dash
+    val activeTimeStr = if (activeElapsedSec > 0) formatUiElapsed(activeElapsedSec) else dash
     val avgSpeedBytes = remember(item, tick) { item.averageSpeedBytesPerSec() }
-    val avgSpeedStr = if (activeElapsedSec > 0 && item.bytesDownloaded > 0) stringResource(R.string.download_speed_only, formatFileSize(avgSpeedBytes)) else dash
+    val avgSpeedStr = if (activeElapsedSec > 0 && item.bytesDownloaded > 0) stringResource(R.string.download_speed_only, formatUiFileSize(avgSpeedBytes)) else dash
     val showSegments = item.isStream && (item.streamSegDone > 0 || item.streamSegTotal > 0)
     val segmentsStr = stringResource(
         R.string.download_props_segments_format, item.streamSegDone,
         if (item.streamSegTotal > 0) item.streamSegTotal.toString() else dash
     )
-    val avgSegmentStr = if (item.streamSegDone > 0 && item.streamSegBytes > 0L) formatFileSize(item.streamSegBytes / item.streamSegDone) else dash
-    val dateAddedStr = if (item.startedAt > 0L) formatPropTimestamp(item.startedAt) else dash
+    val avgSegmentStr = if (item.streamSegDone > 0 && item.streamSegBytes > 0L) formatUiFileSize(item.streamSegBytes / item.streamSegDone) else dash
+    val dateAddedStr = if (item.startedAt > 0L) formatUiDateTime(context, item.startedAt) else dash
     val completedAtResolved = remember(item.id, item.completedAt, item.status) {
         when {
             item.completedAt > 0L -> item.completedAt
@@ -84,7 +83,7 @@ fun DownloadPropertiesDialog(
             else -> 0L
         }
     }
-    val dateCompletedStr = if (completedAtResolved > 0L) formatPropTimestamp(completedAtResolved) else dash
+    val dateCompletedStr = if (completedAtResolved > 0L) formatUiDateTime(context, completedAtResolved) else dash
     val yes = stringResource(R.string.download_props_yes)
     val no = stringResource(R.string.download_props_no)
     val canComputeHash = remember(item.file, item.status, tick) { item.file != null && item.file.exists() }
@@ -92,7 +91,7 @@ fun DownloadPropertiesDialog(
 
     fun copy(value: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("", value))
+        cm.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.download_props_title), value))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(context, context.getString(R.string.download_props_copied), Toast.LENGTH_SHORT).show()
         }
@@ -138,6 +137,9 @@ fun DownloadPropertiesDialog(
             PropSection(stringResource(R.string.download_props_section_file))
             SettingsSection(colors.dialogSectionBackground) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    item.errorMessage?.takeIf { it.isNotBlank() }?.let { detail ->
+                        PropRow(stringResource(R.string.download_error_details), detail) { copy(detail) }
+                    }
                     PropRow(stringResource(R.string.download_props_label_filename), item.filename) { copy(item.filename) }
                     PropRow(stringResource(R.string.download_props_label_path), resolvedPath) { copy(resolvedPath) }
                     PropRow(stringResource(R.string.download_props_label_size), totalBytesStr) { copy(totalBytesStr) }
@@ -269,11 +271,6 @@ private fun computeFileHash(file: File, algorithm: String): String {
         while (fis.read(buffer).also { read = it } != -1) digest.update(buffer, 0, read)
     }
     return digest.digest().joinToString("") { "%02x".format(it) }
-}
-
-private fun formatPropTimestamp(millis: Long): String {
-    val sdf = SimpleDateFormat("MMM d, yyyy  h:mm a", Locale.getDefault())
-    return sdf.format(java.util.Date(millis))
 }
 
 private fun resolvePropertiesPath(context: Context, item: DownloadItem, dash: String): String = when {

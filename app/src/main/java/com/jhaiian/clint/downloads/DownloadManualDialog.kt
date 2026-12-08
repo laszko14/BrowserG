@@ -68,7 +68,7 @@ import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogHost
 import com.jhaiian.clint.ui.listscreen.PopupShape
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -347,7 +347,7 @@ fun DownloadManualDialog(
                 filename = urlName
                 extension = plan.containerExtension
                 fileSizeText = if (plan.estimatedTotalBytes > 0L)
-                    context.getString(R.string.download_dialog_file_size_estimated, formatFileSize(plan.estimatedTotalBytes))
+                    context.getString(R.string.download_dialog_file_size_estimated, formatUiFileSize(context, plan.estimatedTotalBytes))
                 else context.getString(R.string.download_dialog_file_size_unknown)
                 return@launch
             }
@@ -387,7 +387,7 @@ fun DownloadManualDialog(
             val dot = resolvedName.lastIndexOf('.')
             filename = if (dot > 0) resolvedName.substring(0, dot) else resolvedName
             extension = if (dot > 0) resolvedName.substring(dot + 1) else ""
-            fileSizeText = if (contentLength > 0L) context.getString(R.string.download_dialog_file_size_value, formatFileSize(contentLength))
+            fileSizeText = if (contentLength > 0L) context.getString(R.string.download_dialog_file_size_value, formatUiFileSize(context, contentLength))
                 else context.getString(R.string.download_dialog_file_size_unknown)
         }
     }

@@ -2,8 +2,10 @@ package com.jhaiian.clint.tabs
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import com.jhaiian.clint.profiles.ProfileRepository
+import com.jhaiian.clint.profiles.WebProfiles
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 data class SavedTab(
     val position: Int,
@@ -28,11 +30,31 @@ data class ClosedTab(
     val closedAt: Long
 )
 
+internal data class TabSessionSnapshot(
+    val tabs: List<SavedTab>,
+    val groups: List<TabGroup>,
+    val migratedLegacyTabs: Boolean = false
+) {
+    fun withAvailableProfiles(profiles: Set<String>): TabSessionSnapshot {
+        val retainedTabs = tabs.filter { it.profileId in profiles }
+        val formerlyOccupied = tabs.mapNotNull { it.groupId }.toSet()
+        val occupied = retainedTabs.mapNotNull { it.groupId }.toSet()
+        val retainedGroups = groups.filterNot { it.isIncognito }.mapNotNull { group ->
+            val owner = group.ownerProfileId
+            when {
+                owner != null && owner !in profiles ->
+                    if (group.id in occupied) group.copy(ownerProfileId = null) else null
+                owner == null && group.id in formerlyOccupied && group.id !in occupied -> null
+                else -> group
+            }
+        }
+        return copy(tabs = retainedTabs, groups = retainedGroups)
+    }
+}
+
 object TabSessionManager {
 
     const val MAX_CLOSED_TABS = 25
-
-    private const val PENDING_WRITE_TIMEOUT_MS = 2000L
 
     @Volatile private var db: TabDatabase? = null
 
@@ -61,10 +83,11 @@ object TabSessionManager {
         val appContext = context.applicationContext
         writer.execute {
             runCatching {
+                val profiles = storedProfileIds(appContext)
                 val writable = db(appContext).writableDatabase
                 writable.beginTransaction()
                 try {
-                    entries.forEach { entry ->
+                    entries.filter { it.profileId in profiles }.forEach { entry ->
                         val values = ContentValues().apply {
                             put(TabDatabase.COL_URL, entry.url)
                             put(TabDatabase.COL_TITLE, entry.title)
@@ -119,8 +142,12 @@ object TabSessionManager {
         writer.execute { runCatching { clearClosed(appContext) } }
     }
 
-    fun loadClosed(context: Context): List<ClosedTab> {
-        awaitPendingWrites()
+    fun loadClosed(context: Context): List<ClosedTab> = writer.submit<List<ClosedTab>> {
+        val profiles = storedProfileIds(context)
+        readClosed(context).filter { it.profileId in profiles }
+    }.get()
+
+    private fun readClosed(context: Context): List<ClosedTab> {
         val cursor = db(context).readableDatabase.query(
             TabDatabase.CLOSED_TABLE,
             arrayOf(
@@ -166,17 +193,65 @@ object TabSessionManager {
         )
     }
 
-    fun awaitPendingWrites() {
-        runCatching { writer.submit(Runnable {}).get(PENDING_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+    // These synchronous entry points run off the main thread.
+    internal fun loadSnapshot(context: Context, legacyTabs: List<SavedTab>): TabSessionSnapshot =
+        writer.submit<TabSessionSnapshot> {
+            val database = db(context).writableDatabase
+            database.beginTransactionNonExclusive()
+            val raw = try {
+                TabSessionSnapshot(loadTabs(database), loadGroups(context, database)).also {
+                    database.setTransactionSuccessful()
+                }
+            } finally {
+                database.endTransaction()
+            }
+            if (raw.tabs.isEmpty() && legacyTabs.isNotEmpty()) {
+                save(context, legacyTabs, raw.groups).copy(migratedLegacyTabs = true)
+            } else {
+                raw.withAvailableProfiles(storedProfileIds(context))
+            }
+        }.get()
+
+    internal fun clearSavedSession(context: Context) {
+        writer.submit { clear(context) }.get()
     }
 
-    fun save(context: Context, tabs: List<SavedTab>, groups: List<TabGroup> = emptyList()) {
+    private fun storedProfileIds(context: Context): Set<String> =
+        ProfileRepository.all(context).mapTo(mutableSetOf(WebProfiles.DEFAULT_ID)) { it.id }
+
+    private const val GROUP_OWNER_PREFIX = "tab_group_profile."
+
+    private fun groupPrefs(context: Context) =
+        context.getSharedPreferences("tab_group_metadata", Context.MODE_PRIVATE)
+
+    private fun ownerOf(context: Context, id: String): String? =
+        runCatching { groupPrefs(context).getString(GROUP_OWNER_PREFIX + id, null) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+
+    private fun save(context: Context, tabs: List<SavedTab>, groups: List<TabGroup>): TabSessionSnapshot {
+        val snapshot = TabSessionSnapshot(tabs, groups).withAvailableProfiles(storedProfileIds(context))
+        val persistent = snapshot.groups.distinctBy { it.id }
+        // Ownership is durable before a new group can appear in the database.
+        val owners = groupPrefs(context).edit()
+        var ownersChanged = false
+        persistent.forEach { group ->
+            val owner = group.ownerProfileId
+            if (owner != null) {
+                owners.putString(GROUP_OWNER_PREFIX + group.id, owner)
+                ownersChanged = true
+            } else if (ownerOf(context, group.id) != null) {
+                owners.remove(GROUP_OWNER_PREFIX + group.id)
+                ownersChanged = true
+            }
+        }
+        if (ownersChanged) check(owners.commit()) { "Could not save tab group profiles" }
+
         val writable = db(context).writableDatabase
         writable.beginTransaction()
         try {
             writable.delete(TabDatabase.TABLE, null, null)
             writable.delete(TabDatabase.GROUPS_TABLE, null, null)
-            groups.forEachIndexed { index, group ->
+            persistent.forEachIndexed { index, group ->
                 val values = ContentValues().apply {
                     put(TabDatabase.COL_GROUP_ID, group.id)
                     put(TabDatabase.COL_GROUP_POSITION, index)
@@ -184,9 +259,9 @@ object TabSessionManager {
                     put(TabDatabase.COL_GROUP_COLOR, group.color)
                     put(TabDatabase.COL_GROUP_COLLAPSED, if (group.collapsed) 1 else 0)
                 }
-                writable.insert(TabDatabase.GROUPS_TABLE, null, values)
+                writable.insertOrThrow(TabDatabase.GROUPS_TABLE, null, values)
             }
-            tabs.forEach { tab ->
+            snapshot.tabs.forEach { tab ->
                 val values = ContentValues().apply {
                     put(TabDatabase.COL_POSITION, tab.position)
                     put(TabDatabase.COL_URL, tab.url)
@@ -199,16 +274,17 @@ object TabSessionManager {
                     put(TabDatabase.COL_GROUP_ID, tab.groupId)
                     put(TabDatabase.COL_PINNED, if (tab.isPinned) 1 else 0)
                 }
-                writable.insert(TabDatabase.TABLE, null, values)
+                writable.insertOrThrow(TabDatabase.TABLE, null, values)
             }
             writable.setTransactionSuccessful()
         } finally {
             writable.endTransaction()
         }
+        return snapshot
     }
 
-    fun load(context: Context): List<SavedTab> {
-        val cursor = db(context).readableDatabase.query(
+    private fun loadTabs(database: SQLiteDatabase): List<SavedTab> {
+        val cursor = database.query(
             TabDatabase.TABLE,
             arrayOf(
                 TabDatabase.COL_POSITION,
@@ -247,8 +323,8 @@ object TabSessionManager {
         return list
     }
 
-    fun loadGroups(context: Context): List<TabGroup> {
-        val cursor = db(context).readableDatabase.query(
+    private fun loadGroups(context: Context, database: SQLiteDatabase): List<TabGroup> {
+        val cursor = database.query(
             TabDatabase.GROUPS_TABLE,
             arrayOf(
                 TabDatabase.COL_GROUP_ID,
@@ -257,7 +333,7 @@ object TabSessionManager {
                 TabDatabase.COL_GROUP_COLLAPSED
             ),
             null, null, null, null,
-            "${TabDatabase.COL_GROUP_POSITION} ASC"
+            "${TabDatabase.COL_GROUP_POSITION} ASC, ${TabDatabase.COL_GROUP_ID} ASC"
         )
         val list = mutableListOf<TabGroup>()
         cursor.use {
@@ -267,7 +343,8 @@ object TabSessionManager {
                         id = it.getString(0),
                         name = it.getString(1) ?: "",
                         color = it.getInt(2),
-                        collapsed = it.getInt(3) == 1
+                        collapsed = it.getInt(3) == 1,
+                        ownerProfileId = ownerOf(context, it.getString(0))
                     )
                 )
             }
@@ -275,25 +352,63 @@ object TabSessionManager {
         return list
     }
 
-    fun isEmpty(context: Context): Boolean {
-        val cursor = db(context).readableDatabase.query(
-            TabDatabase.TABLE,
-            arrayOf(TabDatabase.COL_ID),
-            null, null, null, null, null,
-            "1"
-        )
-        return cursor.use { !it.moveToFirst() }
+    fun removeProfile(context: Context, profileId: String, deleteDefinition: Boolean = false) {
+        require(profileId != WebProfiles.DEFAULT_ID)
+        writer.submit {
+            // Queue the durable definition removal with session writes. Later queued saves
+            // recheck the profile repository when they execute.
+            if (deleteDefinition) ProfileRepository.remove(context, profileId)
+            val writable = db(context).writableDatabase
+            val removed = mutableSetOf<String>()
+            writable.beginTransaction()
+            try {
+                val memberProfiles = loadTabs(writable).filter { it.groupId != null }
+                    .groupBy({ it.groupId }, { it.profileId })
+                val groups = loadGroups(context, writable).filter { group ->
+                    group.ownerProfileId == profileId ||
+                        (group.ownerProfileId == null && memberProfiles[group.id]?.distinct() == listOf(profileId))
+                }
+                if (deleteDefinition) removed.addAll(groups.map { it.id })
+                writable.delete(TabDatabase.TABLE, "${TabDatabase.COL_PROFILE_ID} = ?", arrayOf(profileId))
+                writable.delete(TabDatabase.CLOSED_TABLE, "${TabDatabase.COL_PROFILE_ID} = ?", arrayOf(profileId))
+                groups.forEach { group ->
+                    val count = writable.delete(
+                        TabDatabase.GROUPS_TABLE,
+                        "${TabDatabase.COL_GROUP_ID} = ? AND NOT EXISTS " +
+                            "(SELECT 1 FROM ${TabDatabase.TABLE} WHERE ${TabDatabase.COL_GROUP_ID} = ?)",
+                        arrayOf(group.id, group.id)
+                    )
+                    if (count > 0) removed.add(group.id)
+                }
+                writable.setTransactionSuccessful()
+            } finally {
+                writable.endTransaction()
+            }
+            val preferences = groupPrefs(context)
+            val editor = preferences.edit()
+            removed.forEach { editor.remove(GROUP_OWNER_PREFIX + it) }
+            if (deleteDefinition) {
+                preferences.all.forEach { (key, value) ->
+                    if (key.startsWith(GROUP_OWNER_PREFIX) && value == profileId) editor.remove(key)
+                }
+            }
+            editor.commit()
+        }.get()
     }
 
-    fun removeProfile(context: Context, profileId: String) {
+    private fun clear(context: Context) {
         val writable = db(context).writableDatabase
-        writable.delete(TabDatabase.TABLE, "${TabDatabase.COL_PROFILE_ID} = ?", arrayOf(profileId))
-        writable.delete(TabDatabase.CLOSED_TABLE, "${TabDatabase.COL_PROFILE_ID} = ?", arrayOf(profileId))
-    }
-
-    fun clear(context: Context) {
-        val writable = db(context).writableDatabase
-        writable.delete(TabDatabase.TABLE, null, null)
-        writable.delete(TabDatabase.GROUPS_TABLE, null, null)
+        writable.beginTransaction()
+        try {
+            writable.delete(TabDatabase.TABLE, null, null)
+            writable.delete(TabDatabase.GROUPS_TABLE, null, null)
+            writable.setTransactionSuccessful()
+        } finally {
+            writable.endTransaction()
+        }
+        val preferences = groupPrefs(context)
+        val editor = preferences.edit()
+        preferences.all.keys.filter { it.startsWith(GROUP_OWNER_PREFIX) }.forEach { editor.remove(it) }
+        editor.commit()
     }
 }

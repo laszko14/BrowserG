@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_name_polish" translatable="false">Polski</string>
+    <string name="language_save_failed">Could not save the language preference.</string>
+    <string name="relative_timestamp_yesterday">Yesterday, %1$s</string>
+    <string name="bookmarks_html_heading">Bookmarks</string>
+    <string name="bookmarks_untitled_folder">Untitled</string>
+    <string name="markers_test_clip_label">Markers TestLab report (JSON)</string>
+    <string name="markers_stop_manual">Stopped manually</string>
+    <string name="markers_stop_deadline">Time limit reached</string>
+    <string name="markers_stop_tab">The tab became inactive</string>
+    <string name="markers_stop_session">The tab session ended</string>
+    <string name="markers_stop_owner">The screen was closed</string>
+    <string name="markers_stop_background">The app went into the background</string>
+    <string name="markers_stop_profile">The active profile changed</string>
+    <string name="markers_stop_scope">The scope of the observed document could not be verified</string>
+    <string name="markers_stop_unrelated_tab">Switched to a tab unrelated to this test</string>
+    <string name="markers_stop_handover">The transition to another tab could not be confirmed</string>
+    <string name="markers_stop_mpv">Playback was handed over to MPV</string>
+    <string name="markers_stop_unknown">Unknown reason</string>
+    <string name="crash_report_clip_label">Crash report</string>
+    <string name="bug_report_template_clip_label">Bug report template</string>
+    <string name="media_format_unknown">Unknown format</string>
+    <string name="media_format_video">Video</string>
+    <string name="website_blocker_download_http_failed">Could not download the list (HTTP %1$d).</string>
+    <string name="website_blocker_download_write_failed">Could not save the list.</string>
+    <string name="website_blocker_download_failed">Could not download the list.</string>
+    <string name="website_blocker_compile_init_failed">Could not start preparing the list database.</string>
+    <string name="website_blocker_compile_write_failed">Could not write the compiled database.</string>
+    <string name="website_blocker_compile_activate_failed">Could not activate the compiled database.</string>
+    <string name="download_error_http">The server returned HTTP %1$d.</string>
+    <string name="download_error_retry_generic">The last download attempt failed.</string>
+    <string name="download_error_details">Technical details</string>
+    <string name="notification_progress_percent">%1$d%%</string>
+    <string name="tab_group_accessibility">%1$s, %2$s</string>
+    <string name="page_link_clip_label">Page URL</string>
+</resources>

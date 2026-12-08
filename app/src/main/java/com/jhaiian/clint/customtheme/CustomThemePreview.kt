@@ -1093,7 +1093,7 @@ private fun ContrastRow(p: CustomPalette, pair: ContrastPair) {
         )
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                String.format(Locale.getDefault(), "%.1f:1", ratio),
+                String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], "%.1f:1", ratio),
                 color = colors.onSurface,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold

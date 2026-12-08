@@ -71,7 +71,7 @@ import com.jhaiian.clint.ui.listscreen.ListSortKey
 import com.jhaiian.clint.ui.listscreen.SortMenu
 import com.jhaiian.clint.ui.listscreen.ListSortOrder
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 import java.util.Date
 
 fun categoryTitleRes(id: String): Int = when (id) {
@@ -461,7 +461,7 @@ private fun WebsiteBlockerCategoryRow(
         category.isDownloaded -> stringResource(
             R.string.website_blocker_status_downloaded_with_domains,
             category.domainCount.toString(),
-            formatFileSize(category.fileSizeBytes),
+            formatUiFileSize(category.fileSizeBytes),
             DateFormat.getMediumDateFormat(context).format(Date(category.downloadedAt))
         )
         else -> stringResource(R.string.filter_list_status_not_downloaded)

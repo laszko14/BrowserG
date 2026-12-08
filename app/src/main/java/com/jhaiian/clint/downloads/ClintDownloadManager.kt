@@ -934,7 +934,7 @@ object ClintDownloadManager {
         applicationScope.launch {
             val kept = withContext(Dispatchers.IO) { DownloadBlobStore.keepPaused(context, blob, item.id) }
             if (kept == null) {
-                DownloadWorker.fail(context, item, context.getString(R.string.download_error_unknown), scheduleRetry = false)
+                DownloadWorker.fail(context, item, R.string.download_error_unknown, scheduleRetry = false)
                 return@launch
             }
             if (isRemoved(item.id)) {
@@ -952,7 +952,7 @@ object ClintDownloadManager {
         val blob = item.file?.takeIf { DownloadBlobStore.isPausedBlob(context, it) && it.exists() }
         if (blob == null) {
             applicationScope.launch {
-                DownloadWorker.fail(context, item, context.getString(R.string.download_error_blob_expired), scheduleRetry = false)
+                DownloadWorker.fail(context, item, R.string.download_error_blob_expired, scheduleRetry = false)
             }
             return
         }
@@ -1424,7 +1424,7 @@ object ClintDownloadManager {
         DownloadLog.i(id, "USER") { "Manual retry requested" }
         val item = downloadsFlow.value.find { it.id == id } ?: return
         if (item.status != DownloadStatus.FAILED) return
-        val reset = item.copy(retryAttempt = 0, retryDelaySec = 0, errorMessage = null, speedBytesPerSec = 0L)
+        val reset = item.copy(retryAttempt = 0, retryDelaySec = 0, errorMessage = null, failureLabel = null, speedBytesPerSec = 0L)
         dispatchOrQueue(context, reset, ::publish)
     }
 

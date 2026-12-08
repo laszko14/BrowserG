@@ -1,4 +1,5 @@
 package com.jhaiian.clint.browser.delegates
+import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.browser.MainActivity
 
 import android.Manifest
@@ -84,11 +85,11 @@ internal fun MainActivity.onWebPermissionRequest(request: PermissionRequest) {
             val needsRationale = shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
             if (needsRationale) {
                 uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-                    title = getString(R.string.camera_permission_title),
-                    message = getString(R.string.camera_permission_message),
-                    positiveLabel = getString(R.string.action_allow),
+                    title = ResourceText.StringText(R.string.camera_permission_title),
+                    message = ResourceText.StringText(R.string.camera_permission_message),
+                    positiveLabel = ResourceText.StringText(R.string.action_allow),
                     onPositive = { webCameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                    negativeLabel = getString(R.string.action_deny),
+                    negativeLabel = ResourceText.StringText(R.string.action_deny),
                     onNegative = {
                         pendingWebPermissionRequest?.deny()
                         pendingWebPermissionRequest = null
@@ -134,11 +135,11 @@ internal fun MainActivity.onWebPermissionRequest(request: PermissionRequest) {
             val needsRationale = shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
             if (needsRationale) {
                 uiState.confirmDialogConfig = com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig(
-                    title = getString(R.string.voice_search_permission_title),
-                    message = getString(R.string.voice_search_permission_message),
-                    positiveLabel = getString(R.string.action_allow),
+                    title = ResourceText.StringText(R.string.voice_search_permission_title),
+                    message = ResourceText.StringText(R.string.voice_search_permission_message),
+                    positiveLabel = ResourceText.StringText(R.string.action_allow),
                     onPositive = { webMicrophonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                    negativeLabel = getString(R.string.action_deny),
+                    negativeLabel = ResourceText.StringText(R.string.action_deny),
                     onNegative = {
                         pendingWebMicPermissionRequest?.deny()
                         pendingWebMicPermissionRequest = null

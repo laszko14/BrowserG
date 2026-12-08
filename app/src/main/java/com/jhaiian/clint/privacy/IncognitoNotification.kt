@@ -1,5 +1,7 @@
 package com.jhaiian.clint.privacy
 
+import java.util.Locale
+import com.jhaiian.clint.util.LocaleHelper
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -21,6 +23,7 @@ object IncognitoNotification {
     private const val REQUEST_CODE = 0x1C06
 
     private var shown: Boolean? = null
+    private var shownLocale: Locale? = null
     var closeTabsHandler: (() -> Unit)? = null
 
     fun closeAll(context: Context) {
@@ -36,10 +39,16 @@ object IncognitoNotification {
     }
 
     fun sync(context: Context, hasIncognitoTabs: Boolean) {
-        if (shown == hasIncognitoTabs) return
         if (hasIncognitoTabs) {
-            if (show(context)) shown = true
+            val strings = LocaleHelper.wrapContext(context)
+            val locale = strings.resources.configuration.locales[0]
+            if (shown == true && shownLocale == locale) return
+            if (show(context, strings)) {
+                shown = true
+                shownLocale = locale
+            }
         } else {
+            if (shown == false) return
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
             shown = false
         }
@@ -66,9 +75,9 @@ object IncognitoNotification {
     }
 
     @android.annotation.SuppressLint("MissingPermission")
-    private fun show(context: Context): Boolean {
+    private fun show(context: Context, strings: Context): Boolean {
         if (!canPost(context)) return false
-        createChannel(context)
+        createChannel(strings)
         val intent = Intent(context, IncognitoCloseReceiver::class.java).setAction(ACTION_CLOSE_INCOGNITO)
         val pendingIntent = PendingIntent.getBroadcast(
             context, REQUEST_CODE, intent,
@@ -76,8 +85,8 @@ object IncognitoNotification {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_24)
-            .setContentTitle(context.getString(R.string.incognito_notification_title))
-            .setContentText(context.getString(R.string.incognito_notification_text))
+            .setContentTitle(strings.getString(R.string.incognito_notification_title))
+            .setContentText(strings.getString(R.string.incognito_notification_text))
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setSilent(true)

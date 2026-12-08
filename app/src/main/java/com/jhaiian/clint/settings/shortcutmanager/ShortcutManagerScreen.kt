@@ -331,7 +331,7 @@ private fun ShortcutCard(
                 )
                 if (shortcut.createdAt > 0L) {
                     Text(
-                        text = stringResource(R.string.shortcut_manager_created, formatRelativeTimestamp(shortcut.createdAt)),
+                        text = stringResource(R.string.shortcut_manager_created, formatRelativeTimestamp(androidx.compose.ui.platform.LocalContext.current, shortcut.createdAt)),
                         color = colors.secondaryText,
                         fontSize = 11.sp,
                         maxLines = 1,

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_save_failed">Nie udało się zapisać języka interfejsu.</string>
+    <string name="relative_timestamp_yesterday">Wczoraj, %1$s</string>
+    <string name="bookmarks_html_heading">Zakładki</string>
+    <string name="bookmarks_untitled_folder">Bez nazwy</string>
+    <string name="markers_test_clip_label">Raport testu znaczników (JSON)</string>
+    <string name="markers_stop_manual">Zakończono ręcznie</string>
+    <string name="markers_stop_deadline">Upłynął czas testu</string>
+    <string name="markers_stop_tab">Karta przestała być aktywna</string>
+    <string name="markers_stop_session">Zamknięto sesję karty</string>
+    <string name="markers_stop_owner">Zamknięto ekran testu</string>
+    <string name="markers_stop_background">Aplikacja przeszła w tło</string>
+    <string name="markers_stop_profile">Zmieniono aktywny profil</string>
+    <string name="markers_stop_scope">Nie udało się potwierdzić zakresu obserwowanego dokumentu</string>
+    <string name="markers_stop_unrelated_tab">Przełączono na kartę niezwiązaną z testem</string>
+    <string name="markers_stop_handover">Nie udało się potwierdzić przejścia do innej karty</string>
+    <string name="markers_stop_mpv">Przekazano odtwarzanie do MPV</string>
+    <string name="markers_stop_unknown">Nieznany powód</string>
+    <string name="crash_report_clip_label">Raport o awarii</string>
+    <string name="bug_report_template_clip_label">Szablon zgłoszenia błędu</string>
+    <string name="media_format_unknown">Nieznany format</string>
+    <string name="media_format_video">Wideo</string>
+    <string name="website_blocker_download_http_failed">Nie udało się pobrać listy (HTTP %1$d).</string>
+    <string name="website_blocker_download_write_failed">Nie udało się zapisać listy.</string>
+    <string name="website_blocker_download_failed">Nie udało się pobrać listy.</string>
+    <string name="website_blocker_compile_init_failed">Nie udało się rozpocząć przygotowywania bazy list.</string>
+    <string name="website_blocker_compile_write_failed">Nie udało się zapisać przygotowanej bazy.</string>
+    <string name="website_blocker_compile_activate_failed">Nie udało się aktywować przygotowanej bazy.</string>
+    <string name="download_error_http">Serwer zwrócił błąd HTTP %1$d.</string>
+    <string name="download_error_retry_generic">Ostatnia próba pobrania nie powiodła się.</string>
+    <string name="download_error_details">Szczegóły techniczne</string>
+    <string name="notification_progress_percent">%1$d%%</string>
+    <string name="tab_group_accessibility">%1$s, %2$s</string>
+    <string name="page_link_clip_label">Adres URL strony</string>
+</resources>

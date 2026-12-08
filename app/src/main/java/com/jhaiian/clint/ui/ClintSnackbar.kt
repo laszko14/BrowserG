@@ -1,5 +1,6 @@
 package com.jhaiian.clint.ui
 
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -64,11 +65,49 @@ private fun Any.recommendedSnackbarTimeout(timeoutMs: Long): Long {
     ).toLong()
 }
 
+private class LocalizedSnackbarVisuals(
+    override val message: String,
+    override val actionLabel: String?,
+    override val duration: SnackbarDuration,
+    val messageText: ResourceText? = null,
+    val actionText: ResourceText? = null
+) : SnackbarVisuals {
+    override val withDismissAction: Boolean = false
+}
+
 fun <T> T.showClintSnackbar(
     message: String,
     actionLabel: String? = null,
     timeoutMs: Long? = null,
     onAction: (() -> Unit)? = null
+) where T : SnackbarHostActivity, T : LifecycleOwner {
+    showClintSnackbarVisuals(
+        LocalizedSnackbarVisuals(message, actionLabel, snackbarDuration(timeoutMs)), timeoutMs, onAction
+    )
+}
+
+fun <T> T.showClintSnackbar(
+    message: ResourceText,
+    actionLabel: ResourceText? = null,
+    timeoutMs: Long? = null,
+    onAction: (() -> Unit)? = null
+) where T : android.content.Context, T : SnackbarHostActivity, T : LifecycleOwner {
+    showClintSnackbarVisuals(
+        LocalizedSnackbarVisuals(
+            message.resolve(resources), actionLabel?.resolve(resources), snackbarDuration(timeoutMs), message, actionLabel
+        ), timeoutMs, onAction
+    )
+}
+
+private fun snackbarDuration(timeoutMs: Long?): SnackbarDuration = when {
+    timeoutMs != null -> SnackbarDuration.Indefinite
+    else -> SnackbarDuration.Long
+}
+
+private fun <T> T.showClintSnackbarVisuals(
+    visuals: LocalizedSnackbarVisuals,
+    timeoutMs: Long?,
+    onAction: (() -> Unit)?
 ) where T : SnackbarHostActivity, T : LifecycleOwner {
     lifecycleScope.launch {
         snackbarHostState.currentSnackbarData?.dismiss()
@@ -79,11 +118,7 @@ fun <T> T.showClintSnackbar(
                 snackbarHostState.currentSnackbarData?.dismiss()
             }
         }
-        val result = snackbarHostState.showSnackbar(
-            message = message,
-            actionLabel = actionLabel,
-            duration = if (timeoutMs != null) SnackbarDuration.Indefinite else SnackbarDuration.Long
-        )
+        val result = snackbarHostState.showSnackbar(visuals)
         timeout?.cancel()
         if (result == SnackbarResult.ActionPerformed) onAction?.invoke()
     }
@@ -92,7 +127,9 @@ fun <T> T.showClintSnackbar(
 class ClintDestinationSnackbarVisuals(
     override val message: String,
     val destination: String,
-    override val actionLabel: String
+    override val actionLabel: String,
+    val messageText: ResourceText? = null,
+    val actionText: ResourceText? = null
 ) : SnackbarVisuals {
     override val withDismissAction: Boolean = false
     override val duration: SnackbarDuration = SnackbarDuration.Indefinite
@@ -136,7 +173,9 @@ fun <T> T.showClintDestinationSnackbar(
     destination: String,
     actionLabel: String,
     onAction: () -> Unit,
-    onDismissed: () -> Unit = {}
+    onDismissed: () -> Unit = {},
+    messageText: ResourceText? = null,
+    actionText: ResourceText? = null
 ) where T : SnackbarHostActivity, T : LifecycleOwner {
     lifecycleScope.launch {
         var acted = false
@@ -147,7 +186,7 @@ fun <T> T.showClintDestinationSnackbar(
                 snackbarHostState.currentSnackbarData?.dismiss()
             }
             val result = snackbarHostState.showSnackbar(
-                ClintDestinationSnackbarVisuals(message, destination, actionLabel)
+                ClintDestinationSnackbarVisuals(message, destination, actionLabel, messageText, actionText)
             )
             timeout.cancel()
             if (result == SnackbarResult.ActionPerformed) {
@@ -214,12 +253,13 @@ fun ClintSnackbarHost(
         }
         SnackbarHost(hostState, modifier = hostModifier) { data ->
             val visuals = data.visuals
+            val resources = LocalResources.current
             SwipeToDismissSnackbar(onDismiss = { data.dismiss() }) {
                 if (visuals is ClintDestinationSnackbarVisuals) {
                     Snackbar(
                         action = {
                             TextButton(onClick = { data.performAction() }) {
-                                Text(visuals.actionLabel, color = colors.primary, fontWeight = FontWeight.Medium)
+                                Text(visuals.actionText?.resolve(resources) ?: visuals.actionLabel, color = colors.primary, fontWeight = FontWeight.Medium)
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -227,7 +267,7 @@ fun ClintSnackbarHost(
                         contentColor = colors.popupText
                     ) {
                         Column {
-                            Text(visuals.message, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(visuals.messageText?.resolve(resources) ?: visuals.message, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
                                 visuals.destination,
                                 color = colors.primary,
@@ -256,6 +296,19 @@ fun ClintSnackbarHost(
                         contentColor = colors.popupText
                     ) {
                         Text(visuals.message, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                } else if (visuals is LocalizedSnackbarVisuals && visuals.messageText != null) {
+                    val label = visuals.actionText?.resolve(resources)
+                    val action: (@Composable () -> Unit)? = if (label == null) null else {
+                        { TextButton(onClick = { data.performAction() }) { Text(label, color = colors.primary) } }
+                    }
+                    Snackbar(
+                        action = action,
+                        shape = RoundedCornerShape(12.dp),
+                        containerColor = colors.popupBackground,
+                        contentColor = colors.popupText
+                    ) {
+                        Text(visuals.messageText.resolve(resources))
                     }
                 } else {
                     Snackbar(

@@ -85,7 +85,7 @@ import com.jhaiian.clint.settings.common.SettingsSection
 import com.jhaiian.clint.settings.common.SettingsSectionLabel
 import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import com.jhaiian.clint.util.formatFileSize
+import com.jhaiian.clint.util.formatUiFileSize
 
 private const val DIALOG_PROGRESS = "progress"
 private const val DIALOG_DENSITY = "density"
@@ -115,9 +115,9 @@ private fun previewItem(): DownloadItem = DownloadItem(
 @Composable
 private fun NotificationPreview(appearance: DownloadAppearance) {
     val colors = LocalClintColors.current
-    val speedText = "${formatFileSize(PREVIEW_SPEED_BYTES)}/s"
+    val speedText = "${formatUiFileSize(PREVIEW_SPEED_BYTES)}/s"
     val statusText = stringResource(
-        R.string.download_status_progress, 36, formatFileSize(PREVIEW_DONE_BYTES), formatFileSize(PREVIEW_TOTAL_BYTES)
+        R.string.download_status_progress, 36, formatUiFileSize(PREVIEW_DONE_BYTES), formatUiFileSize(PREVIEW_TOTAL_BYTES)
     )
     val contentText = if (appearance.notifSpeed) "$statusText  •  $speedText" else statusText
     Column(
