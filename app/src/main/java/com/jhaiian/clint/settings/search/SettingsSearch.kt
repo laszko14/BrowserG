@@ -110,6 +110,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -689,6 +690,7 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
 
     page(DEST_MISC, R.string.pref_misc_title, Icons.Filled.Tune) {
         item(R.string.default_browser_title, section = R.string.misc_section_app, icon = Icons.Filled.Language)
+        item(R.string.play_player_title, section = R.string.misc_section_play, icon = Icons.Filled.PlayArrow)
         item(R.string.pref_rerun_setup_title, R.string.pref_rerun_setup_summary, R.string.misc_section_setup, icon = Icons.Filled.Refresh)
     }
 

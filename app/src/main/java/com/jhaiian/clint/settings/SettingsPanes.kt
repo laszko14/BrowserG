@@ -20,6 +20,10 @@ import android.os.PowerManager
 import android.provider.Settings
 import com.jhaiian.clint.browser.delegates.DEFAULT_BACK_CLOSE_TAB
 import com.jhaiian.clint.browser.delegates.PREF_BACK_CLOSE_TAB
+import com.jhaiian.clint.browser.delegates.playPlayerLabel
+import com.jhaiian.clint.browser.delegates.queryPlayPlayerApps
+import com.jhaiian.clint.browser.delegates.readPlayPlayerComponent
+import com.jhaiian.clint.browser.delegates.savePlayPlayerComponent
 import com.jhaiian.clint.browser.webview.ClintGecko
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1048,6 +1052,7 @@ fun MiscPane(activity: SettingsActivity) {
     val uiState = remember {
         MiscUiState(
             initialDefaultBrowserSummary = defaultBrowserSummaryText(activity),
+            initialPlayPlayerSummary = playPlayerLabel(activity, readPlayPlayerComponent(activity), activity.getString(R.string.play_player_default_label)),
             hideStatusBar = PreferenceManager.getDefaultSharedPreferences(activity).getBoolean("hide_status_bar", false),
             hideSystemNavigation = PreferenceManager.getDefaultSharedPreferences(activity).getBoolean("hide_system_navigation", false)
         )
@@ -1084,6 +1089,14 @@ fun MiscPane(activity: SettingsActivity) {
     MiscScreen(
         state = uiState,
         onDefaultBrowserClick = { openDefaultBrowserPicker() },
+        playPlayerApps = { queryPlayPlayerApps(activity) },
+        selectedPlayPlayer = { readPlayPlayerComponent(activity)?.flattenToString() },
+        onPlayPlayerClick = { uiState.playPlayerDialogOpen = true },
+        onPlayPlayerSelect = { app ->
+            savePlayPlayerComponent(activity, app?.component)
+            uiState.playPlayerSummary = playPlayerLabel(activity, app?.component, activity.getString(R.string.play_player_default_label))
+            uiState.playPlayerDialogOpen = false
+        },
         onRerunSetupClick = { uiState.rerunSetupConfirmDialogOpen = true },
         onRerunSetupConfirm = {
             uiState.rerunSetupConfirmDialogOpen = false

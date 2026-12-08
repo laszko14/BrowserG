@@ -2031,6 +2031,13 @@
     <string name="media_capture_play_unavailable">Ten film nie jest już dostępny</string>
     <string name="media_capture_mpv_missing">MPV Alpha jest niedostępny</string>
     <string name="media_capture_mpv_blocked">Nie udało się otworzyć MPV Alpha</string>
+    <string name="media_capture_player_missing">Wybrany odtwarzacz jest niedostępny</string>
+    <string name="media_capture_player_blocked">Nie udało się otworzyć wybranego odtwarzacza</string>
+    <string name="misc_section_play">PRZYCISK PLAY</string>
+    <string name="play_player_title">Odtwarzacz dla przycisku Play</string>
+    <string name="play_player_default_label">MPV Alpha (domyślny)</string>
+    <string name="play_player_dialog_title">Wybierz odtwarzacz</string>
+    <string name="play_player_dialog_empty">Brak zainstalowanych aplikacji odtwarzających strumienie wideo</string>
     <string name="media_capture_section_audio">Dźwięk</string>
     <string name="media_capture_section_subtitles">Napisy</string>
     <string name="media_capture_downloads_not_supported_yet">Nie można jeszcze pobierać wykrytych transmisji. Skopiuj link, aby otworzyć go gdzie indziej.</string>

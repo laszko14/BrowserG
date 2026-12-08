@@ -2103,6 +2103,13 @@
     <string name="media_capture_play_unavailable">This video is no longer available</string>
     <string name="media_capture_mpv_missing">MPV Alpha is unavailable</string>
     <string name="media_capture_mpv_blocked">Could not open MPV Alpha</string>
+    <string name="media_capture_player_missing">The chosen player is unavailable</string>
+    <string name="media_capture_player_blocked">Could not open the chosen player</string>
+    <string name="misc_section_play">PLAY BUTTON</string>
+    <string name="play_player_title">Player for the Play button</string>
+    <string name="play_player_default_label">MPV Alpha (default)</string>
+    <string name="play_player_dialog_title">Choose player</string>
+    <string name="play_player_dialog_empty">No installed app can play video streams</string>
     <string name="media_capture_section_audio">AUDIO</string>
     <string name="media_capture_section_subtitles">SUBTITLES</string>
     <string name="media_capture_downloads_not_supported_yet">Downloading detected streams isn\'t supported yet. Copy a link to open it elsewhere.</string>

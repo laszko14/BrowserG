@@ -112,9 +112,6 @@ private fun MainActivity.showMediaCaptureDialog(tab: BrowserTab, pageUrl: String
     }
 }
 
-private const val MPV_ALPHA_PACKAGE = "xyz.mpv.rex.debug"
-private const val MPV_ALPHA_ACTIVITY = "xyz.mpv.rex.ui.player.PlayerActivity"
-
 internal fun DetectedMedia.isPlayableVideo(pageUrl: String?): Boolean =
     kind == MediaKind.VIDEO &&
         !pageUrl.isNullOrBlank() && this.pageUrl.substringBefore('#') == pageUrl.substringBefore('#') &&
@@ -178,17 +175,20 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source:
         }
     }.toTypedArray()
     val intent = Intent(Intent.ACTION_VIEW).apply {
-        setClassName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY)
+        val chosen = readPlayPlayerComponent(this@openMpvAlpha)
+        if (chosen != null) setComponent(chosen) else setClassName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY)
         setDataAndType(Uri.parse(url), mime)
         putExtra("headers", headers)
     }
     try {
         startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, R.string.media_capture_mpv_missing, Toast.LENGTH_SHORT).show()
+        val missing = if (readPlayPlayerComponent(this) != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing
+        Toast.makeText(this, missing, Toast.LENGTH_SHORT).show()
         return false
     } catch (_: SecurityException) {
-        Toast.makeText(this, R.string.media_capture_mpv_blocked, Toast.LENGTH_SHORT).show()
+        val blocked = if (readPlayPlayerComponent(this) != null) R.string.media_capture_player_blocked else R.string.media_capture_mpv_blocked
+        Toast.makeText(this, blocked, Toast.LENGTH_SHORT).show()
         return false
     }
     markersSafely { markersTestLab.recordMpvHandoff(source, url, media) }

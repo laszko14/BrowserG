@@ -1,6 +1,9 @@
 package com.jhaiian.clint.settings.misc
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.clickable
+import com.jhaiian.clint.browser.delegates.PlayPlayerApp
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,9 +60,52 @@ private fun RerunSetupConfirmDialog(hideStatusBar: Boolean, hideSystemNavigation
 }
 
 @Composable
+private fun PlayPlayerDialog(
+    state: MiscUiState,
+    apps: List<PlayPlayerApp>,
+    selected: String?,
+    onSelect: (PlayPlayerApp?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalClintColors.current
+    @Composable
+    fun Option(label: String, isSelected: Boolean, onClick: () -> Unit) {
+        Text(
+            label,
+            color = if (isSelected) colors.primary else colors.onSurface,
+            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+            fontSize = 15.sp,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp)
+        )
+    }
+    ClintDialog(
+        title = stringResource(R.string.play_player_dialog_title),
+        hideStatusBar = state.hideStatusBar, hideSystemNavigation = state.hideSystemNavigation,
+        onDismiss = onDismiss
+    ) {
+        Option(stringResource(R.string.play_player_default_label), selected == null) { onSelect(null) }
+        apps.forEach { app ->
+            Option(app.label, selected == app.component.flattenToString()) { onSelect(app) }
+        }
+        if (apps.isEmpty()) {
+            Text(
+                stringResource(R.string.play_player_dialog_empty),
+                color = colors.secondaryText,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
 fun MiscScreen(
     state: MiscUiState,
     onDefaultBrowserClick: () -> Unit,
+    playPlayerApps: () -> List<PlayPlayerApp>,
+    selectedPlayPlayer: () -> String?,
+    onPlayPlayerClick: () -> Unit,
+    onPlayPlayerSelect: (PlayPlayerApp?) -> Unit,
     onRerunSetupClick: () -> Unit,
     onRerunSetupConfirm: () -> Unit
 ) {
@@ -66,6 +113,15 @@ fun MiscScreen(
 
     SettingsScreenScaffold(
         overlay = {
+            if (state.playPlayerDialogOpen) {
+                PlayPlayerDialog(
+                    state = state,
+                    apps = remember { playPlayerApps() },
+                    selected = selectedPlayPlayer(),
+                    onSelect = onPlayPlayerSelect,
+                    onDismiss = { state.playPlayerDialogOpen = false }
+                )
+            }
             if (state.rerunSetupConfirmDialogOpen) {
                 RerunSetupConfirmDialog(
                     hideStatusBar = state.hideStatusBar, hideSystemNavigation = state.hideSystemNavigation,
@@ -83,6 +139,17 @@ fun MiscScreen(
                 summary = state.defaultBrowserSummary,
                 colors = colors,
                 onClick = onDefaultBrowserClick
+            )
+        }
+
+        SettingsSectionLabel(stringResource(R.string.misc_section_play))
+        SettingsSection(colors.cardBackground) {
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.PlayArrow,
+                title = stringResource(R.string.play_player_title),
+                summary = state.playPlayerSummary,
+                colors = colors,
+                onClick = onPlayPlayerClick
             )
         }
 
