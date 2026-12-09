@@ -63,6 +63,8 @@ fun AudioPreviewDialog(
     val player = remember(media.id) {
         val dataSourceFactory = createMediaPreviewDataSourceFactory(context, media)
         ExoPlayer.Builder(context).build().apply {
+            setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            setHandleAudioBecomingNoisy(true)
             setMediaSource(buildMediaPreviewSource(media, dataSourceFactory))
             prepare()
             playWhenReady = true

@@ -368,6 +368,8 @@ class VideoPreviewActivity : ClintActivity() {
         requestedOrientation = orientationFor(media.width, media.height)
 
         val exo = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            setHandleAudioBecomingNoisy(true)
             setMediaSource(buildCombinedMediaPreviewSource(this@VideoPreviewActivity, playMedia, playAudio), startMs)
             addListener(playerListener)
             prepare()
