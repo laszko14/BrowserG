@@ -1,8 +1,45 @@
 # Changelog
 
-All notable changes to Clint Gecko are documented here.
+Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcji „Historia ClintGecko".
 
 ---
+
+# 0.9.7 (versionCode 16)
+
+- Historia Wstecz/Dalej każdej zwykłej karty jest zapisywana na dysku i przywracana po zabiciu procesu aplikacji (dotyczy kart, które zostały wcześniej załadowane; incognito nigdy).
+- Odtwarzacze podglądu (wideo i audio) przejmują fokus audio i pauzują po odłączeniu słuchawek.
+- README i CHANGELOG opisują BrowserG.
+
+# 0.9.6 (versionCode 15)
+
+- Znaczniki: długie przytrzymanie tytułu karty strukturalnej oferuje „Oznacz". Karty z dodatkowymi linkami i dokładnie jednym obrazkiem są rozpoznawane (klucze bez zmian). Trafienie przeżywa mutacje warstw podglądu, a pytanie o trafienie jest ponawiane raz.
+- TestLab: zdarzenia PRESS_TRACE z przebiegiem dotknięcia.
+
+# 0.9.5 (versionCode 14)
+
+- Znaczniki: trafienie strukturalne w dowolnym miejscu linku karty, zdarzenie MENU_DECISION w TestLab.
+
+# 0.9.4 (versionCode 13)
+
+- Stabilność: blokada na silniku blokera witryn (use-after-free), obsługa nieobsłużonych wyjątków, limit i kontrola pobierania list.
+- Kopia zapasowa: przywracanie przez etap pending_restore stosowany przy starcie, limity nagłówka Argon2, grupy kart w kopii, import zakładek HTML z unescape, `allowBackup=false`.
+- Karty: bramka gestu dla wyskakujących okien, foldery zachowane po wyłączeniu funkcji, historia zamkniętych kart po Wstecz, `configChanges`.
+- Play/MPV: fallback do wydania MPV i wybór aplikacji, poprawki wyboru audio, opcjonalne ciasteczka tej samej witryny.
+- Znaczniki: klucz YouTube tylko z `v`, ponawianie po zajętej stronie.
+
+# 0.9.2 – 0.9.3
+
+- Podbicia wersji (0.9.2 → 11, 0.9.3 → 12).
+
+# 0.9.1 – 0.5
+
+Patrz [HANDOFF.md](HANDOFF.md), sekcja „Co zostało zrobione i dlaczego": V0.1 (nazwa, applicationId, nawigacja), V0.3 (MPV Alpha, szuflady), V0.5 (znaczniki i TestLab), V0.6 (polski interfejs), V0.7 (foldery kart), V0.8 (edytor menu linków), V0.9–0.9.1 (dolny pasek, dwustrefowy Play).
+
+---
+
+# Historia ClintGecko
+
+Poniżej niezmieniony changelog upstreamu ClintGecko (baza 1.0.6-r2). Dotyczy projektu jhaiian/ClintGecko.
 
 # v1.0.6-r2
 

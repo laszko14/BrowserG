@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven { url = uri("https://maven.mozilla.org/maven2/") }
     }
 }
-rootProject.name = "ClintGecko"
+rootProject.name = "BrowserG"
 include(":app")
