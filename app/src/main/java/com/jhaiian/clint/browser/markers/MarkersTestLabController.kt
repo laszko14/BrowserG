@@ -60,6 +60,29 @@ internal interface MarkersWebObserver {
     fun onGeckoPopupPrompt(view: ClintWebView, prompt: GeckoSession.PromptDelegate.PopupPrompt)
     fun onPageStarted(view: ClintWebView, url: String)
     fun onSessionDestroyed(view: ClintWebView)
+    /** Long-press menu decision with a reason code; only a hit type and an anonymised address shape. */
+    fun onMenuDecision(view: ClintWebView, stage: String, reason: String, hitType: String, urlShape: String) {}
+}
+
+/** Anonymised address shape: segment count, character classes and length per segment; no text, no query. */
+internal fun markerUrlShape(url: String): String {
+    if (url.isEmpty()) return ""
+    return runCatching {
+        val uri = android.net.Uri.parse(url)
+        val segments = uri.pathSegments.take(6).joinToString("/") { segment ->
+            val classes = buildString {
+                if (segment.any { it.isLetter() }) append('a')
+                if (segment.any { it.isDigit() }) append('9')
+                if (segment.contains('-')) append('-')
+                if (segment.contains('_')) append('_')
+                if (segment.contains('%')) append('%')
+                if (segment.any { !it.isLetterOrDigit() && it != '-' && it != '_' && it != '%' }) append('?')
+            }
+            "$classes:${segment.length}"
+        }
+        val trailing = if (url.substringBefore('#').substringBefore('?').endsWith("/")) "/" else ""
+        "/" + segments + trailing + (if (uri.query != null) "?q" else "") + (if (uri.fragment != null) "#f" else "")
+    }.getOrDefault("")
 }
 
 internal inline fun <T> markersSafely(action: () -> T): T? {
@@ -934,6 +957,14 @@ internal class MarkersTestLabController(private val activity: MainActivity) : Ma
                 val key = "${alias(current, "page", media.pageUrl).orEmpty()}:${alias(current, "resource", url).orEmpty()}"
                 current.mediaSeen[key] ?: JSONObject.NULL
             } else JSONObject.NULL)) { it.put("outcome", "HANDOFF_REQUESTED") }
+        publish(current)
+    }
+
+    override fun onMenuDecision(view: ClintWebView, stage: String, reason: String, hitType: String, urlShape: String) {
+        val current = diagnosticRun() ?: return
+        if (current.phase != MarkersRunPhase.RUNNING || !isCurrentView(current, view)) return
+        addNativeEvent(current, "GECKO", "MENU_DECISION", reason.take(80), view, critical = true,
+            flags = JSONObject().put("stage", stage).put("hitType", hitType).put("urlShape", urlShape.take(120)))
         publish(current)
     }
 

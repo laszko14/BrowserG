@@ -976,24 +976,39 @@ function createVideoMarkers() {
     if (pending?.length) onMutations(pending);
   }
 
+  // Why the last captureHit returned no id (no addresses or page data): read by the content script glue.
+  let lastHitReason = "";
+
   function structuralHit(target, result) {
-    return target && result.renderNode.contains(target) && ancestor(target, "a[href]", 16) === result.link &&
-      !ancestor(target, 'button,input,select,textarea,[role="button"],[data-fav-video-id]', 16) &&
-      !sponsoredBranch(target);
+    return structuralReason(target, result) === "";
+  }
+
+  function structuralReason(target, result) {
+    if (!target || !result.link || ancestor(target, "a[href]", 16) !== result.link) return "TARGET_OUTSIDE_LINK";
+    if (ancestor(target, 'button,input,select,textarea,[role="button"],[data-fav-video-id]', 16)) return "BLOCKED_ANCESTOR";
+    if (sponsoredBranch(target)) return "SPONSORED_BRANCH";
+    return "";
   }
 
   function captureHit(event, target) {
-    if (!observer || !ready || !scope || checkContext() || !event.isTrusted) return "";
+    lastHitReason = "";
+    const fail = reason => { lastHitReason = reason; return ""; };
+    if (!observer || !ready || !scope || checkContext()) return fail("NOT_READY");
+    if (!event.isTrusted) return fail("NOT_TRUSTED");
     flushMutations();
     let stack;
-    try { stack = document.elementsFromPoint(event.clientX, event.clientY); } catch (_) { return ""; }
+    try { stack = document.elementsFromPoint(event.clientX, event.clientY); } catch (_) { return fail("NO_STACK"); }
     const node = target?.matches?.(mediaSelector) ? target :
       stack.slice(0, 12).find(item => item.matches(mediaSelector) &&
         (target?.contains?.(item) || ancestor(item, "a[href]", 16)?.contains(target)));
-    if (!node || !stack.includes(node)) return "";
+    if (!node || !stack.includes(node)) return fail("NO_MEDIA_NODE");
     let result;
-    try { result = extract(node); } catch (_) { return ""; }
-    if (!result.record || result.structural && !structuralHit(target, result)) return "";
+    try { result = extract(node); } catch (_) { return fail("EXTRACT_ERROR"); }
+    if (!result.record) return fail("NO_RECORD_" + (result.reason || "UNKNOWN"));
+    if (result.structural) {
+      const reason = structuralReason(target, result);
+      if (reason) return fail(reason);
+    }
     hit = { node: new WeakRef(node), id: token(), signature: result.signature, revision,
       link: result.link && new WeakRef(result.link), tile: result.tile && new WeakRef(result.tile),
       renderNode: new WeakRef(result.renderNode), structural: result.structural,
@@ -1147,6 +1162,7 @@ function createVideoMarkers() {
 
   return {
     captureHit,
+    hitReason: () => lastHitReason,
     message,
     connected(p) {
       if (connection !== p) {

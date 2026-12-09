@@ -191,17 +191,21 @@
         var image = null;
         var link = '';
         var markerHitId = '';
+        var markerReason = '';
         try {
             var target = e.composedPath ? e.composedPath()[0] : e.target;
             image = findImage(e.clientX, e.clientY, target);
             var a = target && target.closest ? target.closest('a[href]') : null;
             if (a) link = a.href || '';
-            if (videoMarkers) markerHitId = videoMarkers.captureHit(e, target);
+            if (videoMarkers) {
+                markerHitId = videoMarkers.captureHit(e, target);
+                if (!markerHitId && videoMarkers.hitReason) markerReason = String(videoMarkers.hitReason() || '').slice(0, 64);
+            }
         } catch (err) {}
         // This code runs in the extension's isolated content-script world.
         // The page gets no exported function for issuing this message.
         post({
-            k: 'imageHit', image: image ? image.u : '', alt: image ? image.a : '', link: link, markerHitId: markerHitId,
+            k: 'imageHit', image: image ? image.u : '', alt: image ? image.a : '', link: link, markerHitId: markerHitId, markerReason: markerReason,
             downAt: down.at, eventAt: performance.timeOrigin + e.timeStamp,
             downX: down.x, downY: down.y, x: e.screenX, y: e.screenY,
             secondaryMouse: down.secondaryMouse

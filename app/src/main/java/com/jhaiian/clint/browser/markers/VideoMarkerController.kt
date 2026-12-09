@@ -505,22 +505,43 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         fixtureHit: Boolean = false,
         requireCardProof: Boolean = false
     ): VideoMarkerMenuAction? {
-        val current = document ?: return null
+        val shape = markerUrlShape(link)
+        val current = document ?: run { decision(view, "NO_DOCUMENT", shape); return null }
         if (current.view !== view || !isMenuCurrent(current) || !view.isWebPressCurrent(press) || press.context.privateTab ||
             press.context.tabId != current.tabId || press.context.profileId != current.profile ||
             press.context.profileRevision != current.profileRevision || !token.matches(hitId) ||
             fixtureHit != current.fixture || fixtureHit && (link.isNotEmpty() || !isFixtureImage(image)) ||
             requireCardProof && (fixtureHit || link.isEmpty())
-        ) return null
-        val access = VideoMarkerStorage.access(current.profile, current.store) ?: return null
+        ) {
+            decision(view, "OFFER_CONTEXT_REJECTED", shape)
+            return null
+        }
+        val access = VideoMarkerStorage.access(current.profile, current.store)
+            ?: run { decision(view, "STORAGE_UNAVAILABLE", shape); return null }
         val action = VideoMarkerMenuAction()
         val expires = SystemClock.elapsedRealtime() + 30_000
         askHit(current, hitId) { message ->
-            val first = decodeHit(current, message, link, image, requireCardProof) ?: return@askHit
+            decodeReason = "HIT_NO_RESPONSE"
+            val first = decodeHit(current, message, link, image, requireCardProof)
+            if (first == null) {
+                decision(view, decodeReason, shape)
+                return@askHit
+            }
             VideoMarkerStorage.read(access, { first.key in current.store.marked(current.profile, setOf(first.key)) }) { result, _ ->
-                if (!isMenuCurrent(current) || SystemClock.elapsedRealtime() >= expires) return@read
-                val marked = result.getOrNull() ?: return@read
-                if (!marked && !first.canMark) return@read
+                if (!isMenuCurrent(current) || SystemClock.elapsedRealtime() >= expires) {
+                    decision(view, "MENU_EXPIRED", shape)
+                    return@read
+                }
+                val marked = result.getOrNull()
+                if (marked == null) {
+                    decision(view, "READ_FAILED", shape)
+                    return@read
+                }
+                if (!marked && !first.canMark) {
+                    decision(view, "CANNOT_MARK", shape)
+                    return@read
+                }
+                decision(view, if (marked) "OFFERED_UNMARK" else "OFFERED_MARK", shape)
                 action.desired = !marked
                 action.perform = perform@{
                     val desired = action.desired ?: return@perform
@@ -574,18 +595,29 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         }
     }
 
+    private var decodeReason = ""
+
+    private fun decision(view: ClintWebView, reason: String, shape: String) {
+        markersSafely {
+            view.markersObserver?.takeIf { it.isObserving(view) }?.onMenuDecision(view, "OFFER", reason, "", shape)
+        }
+    }
+
     private fun decodeHit(
         current: Document, message: JSONObject?, link: String, image: String, requireCardProof: Boolean
     ): Hit? {
-        val record = message?.optJSONObject("record") ?: return null
-        val hasAnchor = message.opt("hasAnchor") as? Boolean ?: return null
-        if (message.opt("fixture") != current.fixture) return null
+        fun reject(reason: String): Hit? { decodeReason = reason; return null }
+        val record = message?.optJSONObject("record") ?: return reject("HIT_NO_RESPONSE")
+        val hasAnchor = message.opt("hasAnchor") as? Boolean ?: return reject("HIT_INVALID")
+        if (message.opt("fixture") != current.fixture) return reject("HIT_FIXTURE_SCOPE")
         if (link.isNotEmpty()) {
-            if (!hasAnchor || link != record.optString("target")) return null
-        } else if (hasAnchor || image.isEmpty() || image != message.optString("image")) return null
+            if (!hasAnchor) return reject("HIT_NO_ANCHOR")
+            if (link != record.optString("target")) return reject("HIT_LINK_NE_TARGET")
+        } else if (hasAnchor || image.isEmpty() || image != message.optString("image")) return reject("HIT_IMAGE_MISMATCH")
         if (requireCardProof && (!hasAnchor || record.opt("proof") !in
-                setOf("COVER_PATH_ID", "FAV_CONTROL_ID", "POST_CARD_ID"))) return null
-        val candidate = resolve(current, record, hasAnchor).candidate ?: return null
+                setOf("COVER_PATH_ID", "FAV_CONTROL_ID", "POST_CARD_ID"))) return reject("CARD_PROOF_REQUIRED")
+        val resolution = resolve(current, record, hasAnchor)
+        val candidate = resolution.candidate ?: return reject("RESOLVE_" + resolution.reason)
         return Hit(candidate.key, candidate.canMark, record)
     }
 

@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser.delegates
 
 import com.jhaiian.clint.browser.markers.markersSafely
+import com.jhaiian.clint.browser.markers.markerUrlShape
 import com.jhaiian.clint.browser.markers.VideoMarkerController
 import com.jhaiian.clint.browser.markers.VideoMarkerMenuAction
 import com.jhaiian.clint.browser.webview.*
@@ -30,7 +31,8 @@ private data class ScriptHit(
     val link: String,
     val screenX: Double,
     val screenY: Double,
-    val markerHitId: String
+    val markerHitId: String,
+    val markerReason: String = ""
 )
 
 private class LongPressHit(val press: WebPress) {
@@ -68,7 +70,7 @@ private fun MainActivity.collectScriptHit(webView: ClintWebView, message: JSONOb
     ) return
 
     val script = ScriptHit(message.optString("image"), message.optString("alt"), message.optString("link"), x, y,
-        message.optString("markerHitId"))
+        message.optString("markerHitId"), message.optString("markerReason").take(64))
     if (script.image.isEmpty() && script.link.isEmpty()) return
     collectLongPress(webView, press) { it.script = script }
 }
@@ -149,6 +151,28 @@ private fun MainActivity.resolveLongPress(webView: ClintWebView, hit: LongPressH
     if (link.isEmpty() && image.isEmpty()) return
     press.resolved = true
     val structuralLink = info?.type == ContextMenuInfo.TYPE_NONE && !info.linkUrl.isNullOrEmpty()
+    val gateReason = when {
+        info == null -> if (hit.gecko == null) "NO_GECKO_HIT" else "GECKO_SCRIPT_MISMATCH"
+        script == null -> "NO_SCRIPT_HIT"
+        script.markerHitId.isEmpty() -> "NO_MARKER_ID_" + script.markerReason.ifEmpty { "UNKNOWN" }
+        !(info.type == ContextMenuInfo.TYPE_IMAGE || info.type == ContextMenuInfo.TYPE_VIDEO || structuralLink) -> "TYPE_UNSUPPORTED"
+        info.linkUrl.orEmpty() != script.link -> "LINK_MISMATCH"
+        !(link.isNotEmpty() || geckoImage.isNotEmpty() && geckoImage == script.image) -> "NO_LINK_OR_IMAGE"
+        else -> null
+    }
+    if (gateReason != null) {
+        val hitType = when (hit.gecko?.type) {
+            null -> "NONE_GECKO"
+            ContextMenuInfo.TYPE_IMAGE -> "IMAGE"
+            ContextMenuInfo.TYPE_VIDEO -> "VIDEO"
+            ContextMenuInfo.TYPE_NONE -> "NONE"
+            else -> "OTHER"
+        }
+        markersSafely {
+            webView.markersObserver?.takeIf { it.isObserving(webView) }
+                ?.onMenuDecision(webView, "LONGPRESS", gateReason, hitType, markerUrlShape(link))
+        }
+    }
     val markerAction = if (info != null && script != null && script.markerHitId.isNotEmpty() &&
         (info.type == ContextMenuInfo.TYPE_IMAGE || info.type == ContextMenuInfo.TYPE_VIDEO || structuralLink) &&
         info.linkUrl.orEmpty() == script.link &&
