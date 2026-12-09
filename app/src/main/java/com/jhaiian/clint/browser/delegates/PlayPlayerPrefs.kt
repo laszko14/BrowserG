@@ -11,7 +11,11 @@ import androidx.preference.PreferenceManager
 /** Preference holding the player chosen for the floating Play button as "package/activity". Empty = MPV Alpha. */
 const val PREF_PLAY_PLAYER = "play_player_component"
 
+/** Send the stream origin's cookies to the player (default on). */
+const val PREF_PLAY_SEND_COOKIES = "play_send_cookies"
+
 const val MPV_ALPHA_PACKAGE = "xyz.mpv.rex.debug"
+const val MPV_RELEASE_PACKAGE = "xyz.mpv.rex"
 const val MPV_ALPHA_ACTIVITY = "xyz.mpv.rex.ui.player.PlayerActivity"
 
 data class PlayPlayerApp(val component: ComponentName, val label: String)

@@ -2034,6 +2034,8 @@
     <string name="media_capture_player_missing">Wybrany odtwarzacz jest niedostępny</string>
     <string name="media_capture_player_blocked">Nie udało się otworzyć wybranego odtwarzacza</string>
     <string name="misc_section_play">PRZYCISK PLAY</string>
+    <string name="play_send_cookies_title">Wysyłaj ciasteczka do odtwarzacza</string>
+    <string name="play_send_cookies_summary">Przekazuje ciasteczka strony strumienia (tylko ten sam origin), aby odtwarzały się strumienie wymagające logowania</string>
     <string name="play_player_title">Odtwarzacz dla przycisku Play</string>
     <string name="play_player_default_label">MPV Alpha (domyślny)</string>
     <string name="play_player_dialog_title">Wybierz odtwarzacz</string>

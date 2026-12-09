@@ -151,6 +151,24 @@ fun MiscScreen(
                 colors = colors,
                 onClick = onPlayPlayerClick
             )
+            val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(appContext) }
+            var sendCookies by remember {
+                androidx.compose.runtime.mutableStateOf(prefs.getBoolean(com.jhaiian.clint.browser.delegates.PREF_PLAY_SEND_COOKIES, true))
+            }
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.PlayArrow,
+                title = stringResource(R.string.play_send_cookies_title),
+                summary = stringResource(R.string.play_send_cookies_summary),
+                colors = colors,
+                onClick = {
+                    sendCookies = !sendCookies
+                    prefs.edit().putBoolean(com.jhaiian.clint.browser.delegates.PREF_PLAY_SEND_COOKIES, sendCookies).apply()
+                },
+                trailing = {
+                    com.jhaiian.clint.ui.ClintSwitch(checked = sendCookies)
+                }
+            )
         }
 
         SettingsSectionLabel(stringResource(R.string.misc_section_setup))

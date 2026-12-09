@@ -2106,6 +2106,8 @@
     <string name="media_capture_player_missing">The chosen player is unavailable</string>
     <string name="media_capture_player_blocked">Could not open the chosen player</string>
     <string name="misc_section_play">PLAY BUTTON</string>
+    <string name="play_send_cookies_title">Send cookies to the player</string>
+    <string name="play_send_cookies_summary">Passes the stream site\'s cookies (same origin only) so logged-in streams play</string>
     <string name="play_player_title">Player for the Play button</string>
     <string name="play_player_default_label">MPV Alpha (default)</string>
     <string name="play_player_dialog_title">Choose player</string>

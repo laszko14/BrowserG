@@ -5,6 +5,7 @@ import com.jhaiian.clint.browser.markers.markersSafely
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -52,8 +53,6 @@ import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.showClintSnackbar
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.util.formatUiFileSize
-import java.net.URI
-import java.net.URISyntaxException
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -138,7 +137,7 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     }
 
     // The HLS parser sets groupUrl to the parsed master for child variants.
-    val playbackUrl = if (selected == null && media.format.equals("HLS", ignoreCase = true) && media.hasAudio == false) {
+    val playbackUrl = if (media.format.equals("HLS", ignoreCase = true) && media.hasAudio == false) {
         media.groupUrl?.takeIf { it != media.url && isPlayableMediaUrl(it) }
             ?: media.url
     } else {
@@ -164,7 +163,26 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source:
         .firstOrNull()
         // Paths and queries can include credentials or private identifiers. Send only the origin.
         ?.let { "${it.scheme}://${it.host}${if (it.port == -1) "" else ":${it.port}"}/" }
+    if (!PreferenceManager.getDefaultSharedPreferences(this).getBoolean(PREF_PLAY_SEND_COOKIES, true)) {
+        return launchMpvAlpha(media, url, source, mime, userAgent, referer, "")
+    }
+    // Cookies are read for the stream URL only (Gecko returns what applies to that origin), asynchronously
+    // because the cookie store cannot be read on the main thread.
+    ClintGecko.cookiesAsync(url, source.cookieStoreId) { cookie ->
+        runOnUiThread { launchMpvAlpha(media, url, source, mime, userAgent, referer, cookie) }
+    }
+    return true
+}
+
+private fun MainActivity.launchMpvAlpha(
+    media: DetectedMedia, url: String, source: ClintWebView, mime: String,
+    userAgent: String?, referer: String?, cookie: String
+): Boolean {
     val headers = buildList {
+        if (cookie.isNotBlank() && cookie.isSafePlaybackHeader()) {
+            add("Cookie")
+            add(cookie)
+        }
         if (userAgent != null) {
             add("User-Agent")
             add(userAgent)
@@ -174,21 +192,34 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source:
             add(referer)
         }
     }.toTypedArray()
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        val chosen = readPlayPlayerComponent(this@openMpvAlpha)
-        if (chosen != null) setComponent(chosen) else setClassName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY)
+    fun viewIntent(component: ComponentName?) = Intent(Intent.ACTION_VIEW).apply {
+        if (component != null) setComponent(component)
         setDataAndType(Uri.parse(url), mime)
         putExtra("headers", headers)
     }
+    val chosen = readPlayPlayerComponent(this)
     try {
-        startActivity(intent)
+        try {
+            startActivity(viewIntent(chosen ?: ComponentName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY)))
+        } catch (e: ActivityNotFoundException) {
+            // Default MPV: try the release package, then let the user pick any installed player.
+            if (chosen != null) throw e
+            try {
+                startActivity(viewIntent(ComponentName(MPV_RELEASE_PACKAGE, MPV_ALPHA_ACTIVITY)))
+            } catch (_: ActivityNotFoundException) {
+                startActivity(Intent.createChooser(viewIntent(null), null))
+            }
+        }
     } catch (_: ActivityNotFoundException) {
-        val missing = if (readPlayPlayerComponent(this) != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing
+        val missing = if (chosen != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing
         Toast.makeText(this, missing, Toast.LENGTH_SHORT).show()
         return false
     } catch (_: SecurityException) {
-        val blocked = if (readPlayPlayerComponent(this) != null) R.string.media_capture_player_blocked else R.string.media_capture_mpv_blocked
+        val blocked = if (chosen != null) R.string.media_capture_player_blocked else R.string.media_capture_mpv_blocked
         Toast.makeText(this, blocked, Toast.LENGTH_SHORT).show()
+        return false
+    } catch (_: RuntimeException) {
+        Toast.makeText(this, R.string.media_capture_play_unavailable, Toast.LENGTH_SHORT).show()
         return false
     }
     markersSafely { markersTestLab.recordMpvHandoff(source, url, media) }
@@ -198,14 +229,11 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source:
 }
 
 private fun isPlayableMediaUrl(url: String): Boolean =
-    playbackHttpUri(url)?.let { it.rawUserInfo == null } == true
+    playbackHttpUri(url)?.let { it.encodedUserInfo == null } == true
 
-private fun playbackHttpUri(value: String): URI? {
-    val uri = try {
-        URI(value)
-    } catch (_: URISyntaxException) {
-        return null
-    }
+// android.net.Uri is lenient about characters such as spaces, | { } [ ] and ^ that java.net.URI rejects.
+private fun playbackHttpUri(value: String): Uri? {
+    val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return null
     return uri.takeIf {
         (it.scheme.equals("http", true) || it.scheme.equals("https", true)) && !it.host.isNullOrBlank() &&
             it.port in -1..65535
