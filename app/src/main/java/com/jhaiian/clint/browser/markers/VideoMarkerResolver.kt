@@ -86,7 +86,8 @@ internal object VideoMarkerResolver {
                 path != "/watch" || ids.size != 1 || !youtubeId.matches(ids.single().second) ||
                 parameterNames.any { it in setOf("list", "index", "playlist") } ||
                 parameterNames.count { it == "v" } != 1) return Resolution(null, "UNSUPPORTED_YOUTUBE_TARGET")
-            // Keep the original query and fragment, including playback parts and encoding.
+            // The key uses only the video id: playback/tracking parts (pp, t, si, feature, fragment) vary
+            // between views of the same video and must not split the mark.
             kind = "youtube.watch"
             identifier = ids.single().second
             explicitProof = true
@@ -107,14 +108,18 @@ internal object VideoMarkerResolver {
 
         val scheme = uri.scheme.lowercase(Locale.ROOT)
         val port = uri.port.takeUnless { it == -1 || scheme == "http" && it == 80 || scheme == "https" && it == 443 }
+        val youtubeWatch = kind == "youtube.watch"
         val key = keyOf("BrowserG.MaterialKey", "1", kind, scheme, host, port?.toString(), path,
-            uri.rawQuery, uri.rawFragment, identifier)
+            if (youtubeWatch) "v=$identifier" else uri.rawQuery, if (youtubeWatch) null else uri.rawFragment, identifier)
         val reason = when {
             explicitProof && kind == "youtube.watch" -> "IDENTIFIED_E4"
             explicitProof -> "IDENTIFIED_E3"
             else -> "EXACT_ONLY_E2"
         }
-        return Resolution(Candidate(key, explicitProof), reason)
+        // Broader marking (user-approved): a user-initiated mark on any link that passed the route/ephemeral gates
+        // and is not a site root is allowed even without an explicit card or VideoObject proof.
+        val genericMarkable = kind == "exact" && path.length > 1
+        return Resolution(Candidate(key, explicitProof || genericMarkable), reason)
     }
 
     private fun validCardProof(record: JSONObject, proof: String, uri: URI, documentRoute: URI?): Boolean {

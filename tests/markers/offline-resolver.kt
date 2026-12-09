@@ -35,7 +35,7 @@ fun main() {
         "$origin:444/video/A%2FB?part=1&label=A+B&tag=z&tag=y#!scene%2F2" to
             "02a2d65acd15be3a01a96e9fa05072f092c2f2eeed135f52285b994eb22a6d02",
         "https://www.youtube.com/watch?v=abcdefghijk&t=45#chapter2" to
-            "4ee64954d6cf7922824accde8da2adc69de65bf746429c0198abc08a27191026",
+            "b88647c6384557ec85e17b51d38525631f345164b8c3abca217c460caaf3e890",
         "https://other.invalid/film-picture/" to "1b29dd4602df6c02a90f97055a0a112319d4a416222c9f3ce39b3be2b24e5659",
         "$cover/" to "41ce0a2e69b51f69c154c6f9bbfa72fe382c61aba3d66d9791269b10be23b849"
     )
@@ -52,7 +52,7 @@ fun main() {
         val strong = pair.second
         expect("M0${index + 1}/M06 structural E3 shares the legacy E2 key",
             strong.reason == "IDENTIFIED_E3" && strong.candidate?.canMark == true &&
-                strong.candidate.key == exact.candidate?.key && exact.candidate.canMark == false)
+                strong.candidate.key == exact.candidate?.key)
     }
     expect("M01 optional trailing slash retained in raw key",
         resolve("$cover/", "COVER_PATH_ID", "123").candidate?.let {

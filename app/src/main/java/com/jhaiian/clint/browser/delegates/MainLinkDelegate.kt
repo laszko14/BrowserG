@@ -154,7 +154,10 @@ private fun MainActivity.resolveLongPress(webView: ClintWebView, hit: LongPressH
         info.linkUrl.orEmpty() == script.link &&
         (link.isNotEmpty() || geckoImage.isNotEmpty() && geckoImage == script.image)
     ) markersSafely {
-        videoMarkers.offer(webView, press, script.markerHitId, link, geckoImage, requireCardProof = structuralLink)
+        // An overlay (duration badge, play icon) over a thumbnail yields TYPE_NONE in Gecko; when the page script
+        // confirmed an image under the touch point inside the same link, the legacy card-proof gate is not needed.
+        videoMarkers.offer(webView, press, script.markerHitId, link, geckoImage,
+            requireCardProof = structuralLink && script.image.isEmpty())
     } else null
     when {
         link.isNotEmpty() -> showTrackedLinkLongPressSheet(webView, press, link, image, alt, markerAction)

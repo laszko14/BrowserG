@@ -759,6 +759,30 @@ function createVideoMarkers() {
     }, 2000);
   }
 
+  // The native side answers BUSY while a previous lookup is still running: retry with a short backoff
+  // instead of dropping the entries until the next mutation.
+  function retryBusy(batch) {
+    const requeue = [];
+    let used = 0;
+    for (const { occurrences } of batch.entries.values()) {
+      for (const entry of occurrences) {
+        used = Math.max(used, entry.busyRetries || 0);
+        requeue.push(entry);
+      }
+    }
+    if (used >= 3 || !requeue.length) return false;
+    for (const entry of requeue) entry.busyRetries = used + 1;
+    const delay = [250, 1000, 2500][used];
+    const expected = revision;
+    setTimeout(() => {
+      if (revision !== expected || checkContext()) return;
+      queued.unshift(...requeue);
+      pump();
+      schedule();
+    }, delay);
+    return true;
+  }
+
   function finishNack(message) {
     const batch = flight;
     if (!batch || message.requestId !== batch.fields.requestId) return;
@@ -772,6 +796,8 @@ function createVideoMarkers() {
           fields: { op: "LOOKUP", requestId: token(), records: group.map(([, entry]) => entry.record) } });
       }
       note("oversize_split");
+    } else if (message.reason === "BUSY" && retryBusy(batch)) {
+      note("lookup_busy_retry");
     } else {
       note("lookup_nack");
       for (const { occurrences } of batch.entries.values()) {
