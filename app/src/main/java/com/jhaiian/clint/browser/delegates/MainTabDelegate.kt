@@ -89,7 +89,7 @@ internal fun MainActivity.saveTabs() {
         }
     tabManager.rememberUnownedGroupProfiles()
     val savedGroups = tabManager.groups.filterNot { it.isIncognito }
-    TabSessionManager.saveAsync(this, savedTabs, savedGroups)
+    TabSessionManager.saveAsync(this, savedTabs, savedGroups, preserveStoredGroups = !TabGroupPrefs.isEnabled(prefs))
     persistAllShortcutTabGroups()
 }
 
@@ -613,6 +613,7 @@ internal fun MainActivity.closeTabOnBack(tab: BrowserTab): Boolean {
         .filter { canReturnToTabOnBack(tab, it, shortcutId = null) }
         .maxByOrNull { it.lastActiveAt }
     if (lastUsed != null) {
+        if (!tab.isIncognito) recordClosedTabs(listOf(tab), System.currentTimeMillis())
         onTabClosed(tabManager.activeIndex, nextTabId = lastUsed.id)
         return true
     }
@@ -625,6 +626,7 @@ internal fun MainActivity.closeTabOnBack(tab: BrowserTab): Boolean {
     if (url.substringBefore('#').trimEnd('/') == homeUrl.substringBefore('#').trimEnd('/')) return false
     if (!tab.isIncognito && WebProfiles.resolve(this, tab.profileId) != tab.profileId) return false
 
+    if (!tab.isIncognito) recordClosedTabs(listOf(tab), System.currentTimeMillis())
     onTabClosed(tabManager.activeIndex, sameContextHomeUrl = homeUrl)
     return true
 }

@@ -68,9 +68,9 @@ object TabSessionManager {
         }
     }
 
-    fun saveAsync(context: Context, tabs: List<SavedTab>, groups: List<TabGroup> = emptyList()) {
+    fun saveAsync(context: Context, tabs: List<SavedTab>, groups: List<TabGroup> = emptyList(), preserveStoredGroups: Boolean = false) {
         val appContext = context.applicationContext
-        writer.execute { runCatching { save(appContext, tabs, groups) } }
+        writer.execute { runCatching { save(appContext, tabs, groups, preserveStoredGroups) } }
     }
 
     fun clearAsync(context: Context) {
@@ -228,9 +228,11 @@ object TabSessionManager {
         runCatching { groupPrefs(context).getString(GROUP_OWNER_PREFIX + id, null) }.getOrNull()
             ?.takeIf { it.isNotBlank() }
 
-    private fun save(context: Context, tabs: List<SavedTab>, groups: List<TabGroup>): TabSessionSnapshot {
+    // preserveStoredGroups: the folders feature is switched off, so folders and tab assignments are kept
+    // in the database untouched (tabs keep their stored folder) instead of being erased.
+    private fun save(context: Context, tabs: List<SavedTab>, groups: List<TabGroup>, preserveStoredGroups: Boolean = false): TabSessionSnapshot {
         val snapshot = TabSessionSnapshot(tabs, groups).withAvailableProfiles(storedProfileIds(context))
-        val persistent = snapshot.groups.distinctBy { it.id }
+        val persistent = if (preserveStoredGroups) emptyList() else snapshot.groups.distinctBy { it.id }
         // Ownership is durable before a new group can appear in the database.
         val owners = groupPrefs(context).edit()
         var ownersChanged = false
@@ -249,8 +251,21 @@ object TabSessionManager {
         val writable = db(context).writableDatabase
         writable.beginTransaction()
         try {
+            val storedGroupByTab = HashMap<String, String>()
+            if (preserveStoredGroups) {
+                writable.query(
+                    TabDatabase.TABLE, arrayOf(TabDatabase.COL_TAB_ID, TabDatabase.COL_GROUP_ID),
+                    "${TabDatabase.COL_GROUP_ID} IS NOT NULL", null, null, null, null
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val tabId = c.getString(0)
+                        val groupId = c.getString(1)
+                        if (tabId != null && groupId != null) storedGroupByTab[tabId] = groupId
+                    }
+                }
+            }
             writable.delete(TabDatabase.TABLE, null, null)
-            writable.delete(TabDatabase.GROUPS_TABLE, null, null)
+            if (!preserveStoredGroups) writable.delete(TabDatabase.GROUPS_TABLE, null, null)
             persistent.forEachIndexed { index, group ->
                 val values = ContentValues().apply {
                     put(TabDatabase.COL_GROUP_ID, group.id)
@@ -271,7 +286,7 @@ object TabSessionManager {
                     put(TabDatabase.COL_SHORTCUT_ID, tab.shortcutId)
                     put(TabDatabase.COL_LAST_ACTIVE, tab.lastActiveAt)
                     put(TabDatabase.COL_PROFILE_ID, tab.profileId)
-                    put(TabDatabase.COL_GROUP_ID, tab.groupId)
+                    put(TabDatabase.COL_GROUP_ID, if (preserveStoredGroups) storedGroupByTab[tab.tabId] else tab.groupId)
                     put(TabDatabase.COL_PINNED, if (tab.isPinned) 1 else 0)
                 }
                 writable.insertOrThrow(TabDatabase.TABLE, null, values)

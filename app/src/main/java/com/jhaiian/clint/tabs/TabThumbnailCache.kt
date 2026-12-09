@@ -31,6 +31,9 @@ object TabThumbnailCache {
 
     private val incognitoCache = ConcurrentHashMap<String, Bitmap>()
 
+    // Ids of closed tabs: a capture that finishes after the tab was closed must not resurrect its thumbnail.
+    private val closedTabIds: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
+
     fun capture(tabId: String, webView: ClintWebView, isIncognito: Boolean = false) {
         if (webView.width <= 0 || webView.height <= 0) return
         val context = webView.context.applicationContext
@@ -69,6 +72,7 @@ object TabThumbnailCache {
     }
 
     fun evict(context: Context, tabId: String) {
+        closedTabIds.add(tabId)
         cache.remove(tabId)
         incognitoCache.remove(tabId)
         val appContext = context.applicationContext
@@ -96,6 +100,7 @@ object TabThumbnailCache {
     }
 
     private fun store(context: Context, tabId: String, bitmap: Bitmap, isIncognito: Boolean) {
+        if (tabId in closedTabIds) return
         if (isIncognito) {
             incognitoCache[tabId] = bitmap
             return
@@ -118,6 +123,7 @@ object TabThumbnailCache {
 
     @Suppress("DEPRECATION")
     private fun writeToDisk(context: Context, tabId: String, bitmap: Bitmap) {
+        if (tabId in closedTabIds) return
         runCatching {
             val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Bitmap.CompressFormat.WEBP_LOSSY

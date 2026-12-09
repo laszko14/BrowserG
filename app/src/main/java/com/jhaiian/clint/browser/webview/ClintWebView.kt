@@ -196,6 +196,8 @@ class ClintWebView(
     private var currentUrl: String? = null
     private var currentTitle: String? = null
     private var lastFailedUrl: String? = null
+    // New-window request seen by onLoadRequest just before onNewSession: (uri, hasUserGesture, uptime ms).
+    private var lastNewWindowRequest: Triple<String, Boolean, Long>? = null
     private var awaitingRealLoad = false
     private var homeShown = false
     var progress: Int = 0
@@ -1026,6 +1028,7 @@ class ClintWebView(
                 return result(true, "EXTENSION_INSTALL")
             }
             if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
+                lastNewWindowRequest = Triple(request.uri, request.hasUserGesture, android.os.SystemClock.uptimeMillis())
                 return result(false, "NEW_WINDOW")
             }
             val client = webViewClient ?: return result(false, "NO_WEB_CLIENT")
@@ -1044,6 +1047,13 @@ class ClintWebView(
             if (chrome == null) return reject("NO_CHROME_CLIENT")
             if (destroyed) return reject("OWNER_DESTROYED")
             chrome.newWindowRejectionReason(uri)?.let { return reject(it) }
+            // A page that opens a window without a user gesture (click-under, scripted popups) is rejected.
+            val recent = lastNewWindowRequest?.takeIf { it.first == uri && android.os.SystemClock.uptimeMillis() - it.third < 3000L }
+            lastNewWindowRequest = null
+            if (recent != null && !recent.second &&
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                    .getBoolean("popup_require_user_gesture", true)
+            ) return reject("NO_USER_GESTURE")
             val extensionsFirst = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean("popup_extensions_first", true)
             val trusted = extensionsFirst && com.jhaiian.clint.extensions.ClintExtensions.hasRequestBlocker(isPrivate)

@@ -13,6 +13,10 @@ import com.jhaiian.clint.tabs.TabGroupPrefs
 import com.jhaiian.clint.tabs.TabSessionManager
 import com.jhaiian.clint.ui.UNDO_SNACKBAR_TIMEOUT_MS
 import com.jhaiian.clint.ui.showClintSnackbar
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class ClosedTabSnapshot(
     val url: String,
@@ -35,14 +39,37 @@ internal fun MainActivity.refreshTabGroupBar() {
 }
 
 internal fun MainActivity.applyTabGroupsSetting() {
-    if (TabGroupPrefs.isEnabled(prefs) || tabManager.groups.isEmpty()) {
+    if (TabGroupPrefs.isEnabled(prefs)) {
+        if (tabManager.groups.isEmpty()) reloadStoredTabGroups()
         updateTabCount()
         return
     }
+    if (tabManager.groups.isEmpty()) {
+        updateTabCount()
+        return
+    }
+    // Folders are only hidden: they stay in the database (see TabSessionManager.save) and come back when re-enabled.
     tabManager.removeFromGroup(tabManager.tabs.filter { it.groupId != null }.map { it.id })
     tabManager.groups.clear()
     uiState.tabMenuFocusGroupId = null
     onTabGroupsChanged()
+}
+
+private fun MainActivity.reloadStoredTabGroups() {
+    lifecycleScope.launch {
+        val snapshot = withContext(Dispatchers.IO) {
+            runCatching { TabSessionManager.loadSnapshot(this@reloadStoredTabGroups, emptyList()) }.getOrNull()
+        } ?: return@launch
+        if (!TabGroupPrefs.isEnabled(prefs) || snapshot.groups.isEmpty()) return@launch
+        snapshot.groups.forEach { tabManager.restoreGroup(it) }
+        val stored = snapshot.tabs.associate { it.tabId to it.groupId }
+        tabManager.tabs.forEach { tab ->
+            val groupId = stored[tab.id]
+            if (tab.groupId == null && groupId != null && tabManager.groups.any { it.id == groupId }) tab.groupId = groupId
+        }
+        tabManager.normalizeGroups()
+        onTabGroupsChanged()
+    }
 }
 
 internal fun MainActivity.onTabGroupsChanged() {
