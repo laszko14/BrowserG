@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import androidx.core.content.pm.PackageInfoCompat
 import com.jhaiian.clint.browser.webview.ClintGecko
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -86,10 +87,15 @@ object RestoreManager {
                             BackupCrypto.decryptStream(rawInput, plainOutput, key, staged.header.iv)
                         }
                     }
-                } catch (e: Exception) {
+                } catch (e: javax.crypto.AEADBadTagException) {
                     plainZip.delete()
                     key.fill(0)
                     return@withContext UnlockResult.WrongPassword
+                } catch (e: Throwable) {
+                    plainZip.delete()
+                    key.fill(0)
+                    staged.rawFile.delete()
+                    return@withContext UnlockResult.Error(e.message)
                 }
                 key.fill(0)
             } else {
@@ -105,7 +111,11 @@ object RestoreManager {
                 staged.rawFile.delete()
                 return@withContext UnlockResult.InvalidFile
             }
-            if (manifest.formatVersion > BACKUP_FORMAT_VERSION) {
+            if (manifest.formatVersion > BACKUP_FORMAT_VERSION ||
+                manifest.appVersionCode > PackageInfoCompat.getLongVersionCode(
+                    appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+                )
+            ) {
                 plainZip.delete()
                 staged.rawFile.delete()
                 return@withContext UnlockResult.UnsupportedVersion
@@ -114,7 +124,7 @@ object RestoreManager {
             val orderedAvailable = BackupCategory.entries.filter { it in available }
             staged.rawFile.delete()
             UnlockResult.Ready(plainZip, manifest, orderedAvailable)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             plainZip.delete()
             staged.rawFile.delete()
             UnlockResult.Error(e.message)
@@ -131,6 +141,8 @@ object RestoreManager {
         val appContext = context.applicationContext
         val restored = mutableSetOf<BackupCategory>()
         val unavailable = mutableSetOf<BackupCategory>()
+        val pending = PendingRestore.Builder(appContext)
+        try {
 
         val needsGeckoProfile = selectedCategories.any {
             it == BackupCategory.COOKIES || it == BackupCategory.PROFILES || it == BackupCategory.EXTENSIONS
@@ -185,7 +197,7 @@ object RestoreManager {
                                     } finally {
                                         snapshot.delete()
                                     }
-                                } else restoreSingleFile(appContext, zip, zipEntry, destFile, target.type)
+                                } else restoreSingleFile(pending, zip, zipEntry, destFile, target.type)
                                 restoredAny = true
                                 completed++
                                 onProgress(completed, total)
@@ -201,7 +213,7 @@ object RestoreManager {
                                     val safeName = File(entry.zipPath).name
                                     if (safeName.isBlank() || safeName == "." || safeName == "..") continue
                                     val destFile = File(destDir, safeName)
-                                    restoreSingleFile(appContext, zip, zipEntry, destFile, BackupEntryType.DIRECTORY)
+                                    restoreSingleFile(pending, zip, zipEntry, destFile, BackupEntryType.DIRECTORY)
                                     restoredAny = true
                                     completed++
                                     onProgress(completed, total)
@@ -240,16 +252,21 @@ object RestoreManager {
                     (it.id == "website_blocker_compiled_engine" || it.id == "website_blocker_compiled_manifest")
             }
             if (!compiledArtifactsRestored) {
-                BackupTargets.websiteBlockerCompiledArtifacts(appContext).forEach { it.delete() }
+                BackupTargets.websiteBlockerCompiledArtifacts(appContext).forEach { pending.stageDelete(it) }
             }
         }
 
         if (BackupCategory.SHORTCUTS in restored) {
-            relinkShortcutIcons(appContext)
+            pending.stageRelinkShortcuts()
         }
 
+        pending.commit()
         plainZipFile.delete()
         RestoreOutcome(restored, unavailable)
+        } catch (e: Throwable) {
+            pending.abort()
+            throw e
+        }
     }
 
     private suspend fun ensureGeckoProfile(context: Context) {
@@ -273,28 +290,15 @@ object RestoreManager {
         file.delete()
     }
 
-    private fun restoreSingleFile(context: Context, zip: ZipFile, zipEntry: java.util.zip.ZipEntry, destFile: File, type: BackupEntryType) {
-        destFile.parentFile?.mkdirs()
-        val tempFile = File(destFile.parentFile, "${destFile.name}.restoring")
-        zip.getInputStream(zipEntry).use { input ->
-            FileOutputStream(tempFile).use { output -> input.copyTo(output) }
-        }
-        if (type == BackupEntryType.DATABASE) {
-            if (destFile.parentFile == context.getDatabasePath(destFile.name).parentFile) {
-                context.deleteDatabase(destFile.name)
-            } else {
-                deleteWithSidecars(destFile)
+    private fun restoreSingleFile(pending: PendingRestore.Builder, zip: ZipFile, zipEntry: java.util.zip.ZipEntry, destFile: File, type: BackupEntryType) {
+        pending.stageFile(destFile, type == BackupEntryType.DATABASE) { staged ->
+            zip.getInputStream(zipEntry).use { input ->
+                FileOutputStream(staged).use { output -> input.copyTo(output) }
             }
-        } else {
-            destFile.delete()
-        }
-        if (!tempFile.renameTo(destFile)) {
-            tempFile.copyTo(destFile, overwrite = true)
-            tempFile.delete()
         }
     }
 
-    private fun relinkShortcutIcons(context: Context) {
+    internal fun relinkShortcutIcons(context: Context) {
         val dbFile = context.getDatabasePath(ShortcutDatabase.DB_NAME)
         if (!dbFile.exists()) return
         runCatching {
@@ -312,14 +316,6 @@ object RestoreManager {
                 }
             }
         }
-    }
-
-    private fun deleteWithSidecars(file: File) {
-        file.delete()
-        val parent = file.parentFile ?: return
-        File(parent, "${file.name}-journal").delete()
-        File(parent, "${file.name}-wal").delete()
-        File(parent, "${file.name}-shm").delete()
     }
 
     private fun readManifest(zipFile: File): BackupManifest? {

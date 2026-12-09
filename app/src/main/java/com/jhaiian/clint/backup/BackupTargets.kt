@@ -44,6 +44,7 @@ object BackupTargets {
         BackupEntryTarget(ProfileBackup.ENTRY_ID, BackupCategory.PROFILES, BackupEntryType.DATABASE, "profiles/${ProfileDatabase.DB_NAME}") { it.getDatabasePath(ProfileDatabase.DB_NAME) },
 
         BackupEntryTarget("tabs_db", BackupCategory.TABS, BackupEntryType.DATABASE, "tabs/${TabDatabase.DB_NAME}") { it.getDatabasePath(TabDatabase.DB_NAME) },
+        BackupEntryTarget("tabs_group_metadata_prefs", BackupCategory.TABS, BackupEntryType.PREFS, "tabs/group_metadata_prefs.xml") { it.prefsFile("tab_group_metadata") },
         BackupEntryTarget("tabs_thumbnails", BackupCategory.TABS, BackupEntryType.DIRECTORY, "tabs/thumbnails") { File(it.filesDir, TabThumbnailCache.DIR_NAME) },
 
         BackupEntryTarget("downloads_db", BackupCategory.DOWNLOADS, BackupEntryType.DATABASE, "downloads/${DownloadDatabase.DB_NAME}") { it.getDatabasePath(DownloadDatabase.DB_NAME) },

@@ -50,8 +50,15 @@ object BookmarksHtmlFormat {
     private fun escapeHtml(s: String) = s
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
+    private val numericEntityRegex = Regex("&#(x[0-9a-fA-F]+|[0-9]+);")
+
     private fun unescapeHtml(s: String) = s
-        .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
+        .replace(numericEntityRegex) { m ->
+            val code = m.groupValues[1]
+            val value = if (code.startsWith("x") || code.startsWith("X")) code.substring(1).toIntOrNull(16) else code.toIntOrNull()
+            if (value != null && value in 1..0x10FFFF) String(Character.toChars(value)) else m.value
+        }
+        .replace("&quot;", "\"").replace("&apos;", "'")
         .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
     private val folderRegex = Regex("<DT><H3[^>]*>(.*?)</H3>", RegexOption.IGNORE_CASE)
@@ -77,7 +84,7 @@ object BookmarksHtmlFormat {
                     pendingIsFolder = true
                 }
                 bookmarkMatch != null -> {
-                    val url = bookmarkMatch.groupValues[1].trim()
+                    val url = unescapeHtml(bookmarkMatch.groupValues[1].trim())
                     val title = unescapeHtml(bookmarkMatch.groupValues[2]).trim()
                     if (url.isNotBlank()) {
                         BookmarkManager.add(

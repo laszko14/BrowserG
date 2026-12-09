@@ -59,10 +59,13 @@ object BackupCrypto {
         val memoryKB = readInt(input) ?: return null
         val iterations = readInt(input) ?: return null
         val parallelism = readInt(input) ?: return null
+        if (memoryKB !in 8192..65536 || iterations !in 1..10 || parallelism !in 1..4) return null
         val saltLen = readShort(input) ?: return null
+        if (saltLen !in 8..64) return null
         val salt = ByteArray(saltLen)
         if (!readFully(input, salt)) return null
         val ivLen = readShort(input) ?: return null
+        if (ivLen != IV_SIZE) return null
         val iv = ByteArray(ivLen)
         if (!readFully(input, iv)) return null
         return BackupContainerHeader(true, salt, iv, memoryKB, iterations, parallelism)
