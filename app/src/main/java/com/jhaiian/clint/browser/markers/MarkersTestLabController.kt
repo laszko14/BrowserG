@@ -960,6 +960,25 @@ internal class MarkersTestLabController(private val activity: MainActivity) : Ma
         publish(current)
     }
 
+    private var pressTraceRun: String? = null
+    private var pressTraceCount = 0
+
+    /** Press trace from the content script (shapes, timings and reason codes only), size- and count-limited. */
+    fun onPressTrace(view: ClintWebView, part: String, data: JSONObject) {
+        val current = diagnosticRun() ?: return
+        if (current.phase != MarkersRunPhase.RUNNING || !isCurrentView(current, view)) return
+        if (part != "timeline" && part != "stack" && part != "tree") return
+        if (pressTraceRun != current.id) {
+            pressTraceRun = current.id
+            pressTraceCount = 0
+        }
+        if (pressTraceCount >= 24 || data.toString().length > 7500) return
+        pressTraceCount++
+        addNativeEvent(current, "GECKO", "PRESS_TRACE", part, view, critical = false,
+            flags = JSONObject().put("data", data))
+        publish(current)
+    }
+
     override fun onMenuDecision(view: ClintWebView, stage: String, reason: String, hitType: String, urlShape: String) {
         val current = diagnosticRun() ?: return
         if (current.phase != MarkersRunPhase.RUNNING || !isCurrentView(current, view)) return

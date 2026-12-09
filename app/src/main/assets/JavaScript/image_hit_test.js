@@ -175,6 +175,7 @@
     var pointerDown = null;
     window.addEventListener('pointerdown', function(e) {
         if (!e.isTrusted || !e.isPrimary) return;
+        try { if (videoMarkers && videoMarkers.traceStart) videoMarkers.traceStart(e); } catch (err) {}
         pointerDown = {
             at: performance.timeOrigin + e.timeStamp,
             x: e.screenX,

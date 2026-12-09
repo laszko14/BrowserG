@@ -127,13 +127,12 @@ function createVideoMarkers() {
     const objectUrls = new Set();
     let visuals = 0;
     let node = tile;
-    for (let i = 0; i <= 48; i++, node = tree.nextNode()) {
+    for (let i = 0; i <= 120; i++, node = tree.nextNode()) {
       if (!node) return { targets, visuals, objectUrls };
       if (node.matches(visualSelector)) visuals++;
       if (node !== fixtureLink && !node.matches("a[href]")) continue;
       const target = linkTarget(node);
       targets.add(target);
-      if (targets.size > 1) return null;
       if (target && (node.getAttribute("itemprop") || "").trim().split(/\s+/).includes("url") &&
           ancestor(node, "[itemscope]", 16) === tile) objectUrls.add(target);
     }
@@ -296,9 +295,11 @@ function createVideoMarkers() {
       if (!evidence || (target && evidence.targets.size && !evidence.targets.has(target))) {
         return pattern || { reason: "CONFLICT_OR_LARGE_TILE" };
       }
+      // Extra text links (title, category, author) are harmless next to exactly one visual.
+      if (evidence.targets.size > 1 && evidence.visuals !== 1) return pattern || { reason: "CONFLICT_OR_LARGE_TILE" };
       if (!link && evidence.visuals !== 1) return { reason: "NO_UNIQUE_VISUAL" };
       if (!target && evidence.targets.size === 1) target = evidence.targets.values().next().value;
-      objectUrl = videoObject && evidence.visuals === 1 && evidence.objectUrls.has(target);
+      objectUrl = videoObject && evidence.visuals === 1 && evidence.objectUrls.size === 1 && evidence.objectUrls.has(target);
     }
     if (!target) return { reason: "NO_TARGET" };
     if (pattern && !objectUrl) return pattern;
@@ -553,6 +554,7 @@ function createVideoMarkers() {
   }
 
   function onMutations(records) {
+    if (trace) traceMutations(records);
     if (checkContext()) return;
     // Classification has its own cap. Cosmetic bursts must not consume the
     // 64-root recovery budget or clear a stable structural occurrence.
@@ -609,7 +611,15 @@ function createVideoMarkers() {
       }
       const pressed = hit?.node.deref();
       const pressedVisual = hit?.renderNode.deref();
-      if (hit && (!pressed || !pressedVisual || affected(pressed) || affected(pressedVisual))) hit = undefined;
+      if (hit && trace && pressed && pressedVisual && (affected(pressed) || affected(pressedVisual))) {
+        traceMark("hit_would_clear_old");
+      }
+      // proof() re-extracts and compares the signature, link, tile and render node, so a mutation in an ancestor
+      // (for example a theme preview layer) must not drop the hit; only a detached node does.
+      if (hit && (!pressed || !pressedVisual || !pressed.isConnected || !pressedVisual.isConnected)) {
+        if (trace) traceMark("hit_cleared");
+        hit = undefined;
+      }
       if (walker?.root && !walker.root.isConnected) walker = walkingRoot = undefined;
       for (const root of changed) enqueue(root);
     }
@@ -990,21 +1000,180 @@ function createVideoMarkers() {
     return "";
   }
 
+  // ---- Press trace (TestLab only): timeline, pressed stack, card shape and DOM changes, no addresses or text. ----
+  const TRACE_CLASSES = new Set([...identityClasses, "hd-video", "duration", "video-preview", "video-overlay",
+    "entry-header", "title", "video-datas", "hd", "time", "preview", "overlay", "play", "quality", "badge", "thumbnail",
+    "fa", "video", "post", "entry", "card", "item", "thumb-block", "video-block", "wpst-trailer", "label"]);
+  let trace;
+  const traceLabels = new Map();
+
+  function traceTokens(node) {
+    let out = [];
+    try {
+      for (const name of [...(node.classList || [])].slice(0, 6)) {
+        if (TRACE_CLASSES.has(name)) { out.push(name); continue; }
+        if (!traceLabels.has(name) && traceLabels.size < 96) traceLabels.set(name, "c" + traceLabels.size);
+        out.push(traceLabels.get(name) || "c*");
+      }
+    } catch (_) { /* Diagnostics must never affect marking. */ }
+    return out.join(".");
+  }
+
+  function traceMark(name, info) {
+    if (!trace || trace.marks.length >= 28) return;
+    trace.marks.push([Math.round(performance.now() - trace.t0), name, info ? String(info).slice(0, 40) : ""]);
+  }
+
+  function traceStart(event) {
+    if (!diagnostics || !event?.isTrusted || (diagnostics.traces || 0) >= 8) return;
+    if (trace) clearTimeout(trace.timer);
+    trace = { t0: performance.now(), marks: [], muts: [], mutMore: 0, snapshot: null, tree: null };
+    trace.timer = setTimeout(traceFlush, 2600);
+    traceMark("pointerdown");
+  }
+
+  function traceMutations(records) {
+    if (!trace) return;
+    for (const record of records) {
+      if (trace.muts.length >= 40) { trace.mutMore++; continue; }
+      let path = [];
+      let item = record.target?.nodeType === 1 ? record.target : record.target?.parentElement;
+      for (let depth = 0; item && depth < 4; item = item.parentElement, depth++) {
+        path.push(item.localName + (item.classList?.length ? "." + traceTokens(item).split(".")[0] : ""));
+      }
+      trace.muts.push([Math.round(performance.now() - trace.t0), record.type === "attributes" ? "a:" + record.attributeName
+        : "c+" + record.addedNodes.length + "-" + record.removedNodes.length, path.join("<")]);
+    }
+  }
+
+  function traceBox(box, card) {
+    if (!box || !card || !card.width || !card.height) return null;
+    return [Math.round((box.left - card.left) * 100 / card.width), Math.round((box.top - card.top) * 100 / card.height),
+      Math.round(box.width * 100 / card.width), Math.round(box.height * 100 / card.height)];
+  }
+
+  function traceSnapshot(event, target, reason) {
+    if (!trace || trace.snapshot) return;
+    try {
+      const stack = document.elementsFromPoint(event.clientX, event.clientY).slice(0, 8);
+      const start = target?.nodeType === 1 ? target : stack[0];
+      const cardNode = ancestor(start, tileSelector, 12) || ancestor(start, "a[href]", 12);
+      const card = cardNode?.getBoundingClientRect();
+      const link = ancestor(start, "a[href]", 16);
+      trace.snapshot = {
+        reason: reason || "OK",
+        point: card ? [Math.round((event.clientX - card.left) * 100 / (card.width || 1)),
+          Math.round((event.clientY - card.top) * 100 / (card.height || 1))] : null,
+        stack: stack.map(item => {
+          let style = {};
+          try { style = getComputedStyle(item); } catch (_) { /* ignored */ }
+          return [item.localName, traceTokens(item), traceBox(item.getBoundingClientRect(), card),
+            [style.position, style.zIndex, style.pointerEvents, style.display, style.visibility,
+              Number(style.opacity) === 0 ? 0 : 1].join("|"), link?.contains(item) ? 1 : 0];
+        })
+      };
+      if (cardNode) {
+        const rows = [];
+        const walker2 = elementWalker(cardNode);
+        let anchors = 0, visuals = 0, shadow = 0;
+        for (let node = cardNode, i = 0; node && i < 48; node = walker2.nextNode(), i++) {
+          let depth = 0;
+          for (let up = node; up && up !== cardNode && depth < 12; up = up.parentElement) depth++;
+          const isA = node.matches("a[href]"), isV = node.matches(visualSelector);
+          if (isA) anchors++;
+          if (isV) visuals++;
+          let host = false;
+          try { host = !!(node.openOrClosedShadowRoot || node.shadowRoot); } catch (_) { /* ignored */ }
+          if (host) shadow++;
+          rows.push([depth, node.localName, traceTokens(node), (isA ? "a" : "") + (isV ? "v" : "") + (host ? "S" : "") +
+            (link?.contains(node) ? "L" : ""), traceBox(node.getBoundingClientRect(), card)]);
+        }
+        trace.tree = { rows, anchors, visuals, shadow, tag: cardNode.localName };
+      }
+    } catch (_) { /* Diagnostics must never affect marking. */ }
+  }
+
+  function traceFit(fields) {
+    // Keep each message under the transport limit by trimming the largest array.
+    for (let guard = 0; guard < 64; guard++) {
+      if (bytes(envelope(fields)) <= LIMIT - 512) return true;
+      const data = fields.data;
+      const key = ["rows", "stack", "muts", "marks"].find(name => Array.isArray(data[name]) && data[name].length > 1);
+      if (!key) return false;
+      data[key].pop();
+      data.trimmed = (data.trimmed || 0) + 1;
+    }
+    return false;
+  }
+
+  function traceFlush() {
+    const done = trace;
+    trace = undefined;
+    const lab = diagnostics;
+    if (!done || !lab) return;
+    clearTimeout(done.timer);
+    lab.traces = (lab.traces || 0) + 1;
+    let hosts = 0, frames = 0;
+    try {
+      frames = document.querySelectorAll("iframe").length;
+      const all = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT);
+      for (let node = all.currentNode, i = 0; node && i < 3000; node = all.nextNode(), i++) {
+        let host = false;
+        try { host = !!(node.openOrClosedShadowRoot || node.shadowRoot); } catch (_) { /* ignored */ }
+        if (host) hosts++;
+      }
+    } catch (_) { /* ignored */ }
+    const parts = [
+      { part: "timeline", marks: done.marks, muts: done.muts, mutMore: done.mutMore,
+        hit: hit ? { structural: !!hit.structural, ageMs: Math.round(performance.now() - hit.at), rev: hit.revision === revision ? "same" : "stale" } : null,
+        ready, hosts, frames, reason: done.snapshot?.reason || "" },
+      done.snapshot ? { part: "stack", point: done.snapshot.point, stack: done.snapshot.stack } : null,
+      done.tree ? { part: "tree", tag: done.tree.tag, anchors: done.tree.anchors, visuals: done.tree.visuals,
+        shadow: done.tree.shadow, rows: done.tree.rows } : null
+    ];
+    for (const data of parts) {
+      if (!data) continue;
+      const fields = { op: "LAB_PRESS", runId: lab.runId, part: data.part, data };
+      if (traceFit(fields)) send(fields);
+    }
+  }
+
+  // Elements of a card link that contains exactly one visual: a press on the title resolves to that visual.
+  function titleVisual(target) {
+    const link = ancestor(target, "a[href]", 16);
+    if (!link) return null;
+    const visuals = link.querySelectorAll("img,video[poster]");
+    return visuals.length === 1 ? visuals[0] : null;
+  }
+
   function captureHit(event, target) {
     lastHitReason = "";
-    const fail = reason => { lastHitReason = reason; return ""; };
+    const fail = reason => {
+      lastHitReason = reason;
+      traceMark("capture", reason);
+      traceSnapshot(event, target, reason);
+      return "";
+    };
     if (!observer || !ready || !scope || checkContext()) return fail("NOT_READY");
     if (!event.isTrusted) return fail("NOT_TRUSTED");
+    traceMark("contextmenu");
     flushMutations();
     let stack;
     try { stack = document.elementsFromPoint(event.clientX, event.clientY); } catch (_) { return fail("NO_STACK"); }
-    const node = target?.matches?.(mediaSelector) ? target :
+    let node = target?.matches?.(mediaSelector) ? target :
       stack.slice(0, 12).find(item => item.matches(mediaSelector) &&
         (target?.contains?.(item) || ancestor(item, "a[href]", 16)?.contains(target)));
-    if (!node || !stack.includes(node)) return fail("NO_MEDIA_NODE");
+    let viaTitle = false;
+    if (!node || !stack.includes(node)) {
+      // A press on the title (or any other part of the card link) uses the card's only visual, structural cards only.
+      node = titleVisual(target);
+      viaTitle = !!node;
+      if (!node) return fail("NO_MEDIA_NODE");
+    }
     let result;
     try { result = extract(node); } catch (_) { return fail("EXTRACT_ERROR"); }
     if (!result.record) return fail("NO_RECORD_" + (result.reason || "UNKNOWN"));
+    if (viaTitle && !result.structural) return fail("TITLE_NOT_STRUCTURAL");
     if (result.structural) {
       const reason = structuralReason(target, result);
       if (reason) return fail(reason);
@@ -1014,26 +1183,43 @@ function createVideoMarkers() {
       renderNode: new WeakRef(result.renderNode), structural: result.structural,
       target: result.structural ? new WeakRef(target) : null,
       resource: result.resourceEvidence?.current || result.resourceEvidence?.source, at: performance.now() };
+    traceMark("capture", viaTitle ? "OK_TITLE" : "OK");
+    traceSnapshot(event, target, viaTitle ? "OK_TITLE" : "OK");
     return hit.id;
   }
 
   function proof(message) {
+    const reject = reason => {
+      traceMark("proof_reject", reason);
+      send({ op: "HIT_RESULT", requestId: message.requestId, hitId: message.hitId, reject: reason });
+    };
+    traceMark("check_hit");
     flushMutations();
-    if (!hit || hit.revision !== revision || hit.id !== message.hitId || performance.now() - hit.at > 30000 || checkContext()) return;
+    if (!hit) return reject("NO_HIT");
+    if (hit.revision !== revision) return reject("STALE_REVISION");
+    if (hit.id !== message.hitId) return reject("HIT_ID_MISMATCH");
+    if (performance.now() - hit.at > 30000) return reject("AGE");
+    if (checkContext()) return reject("CONTEXT_CHANGED");
     try {
       const node = hit.node.deref();
-      if (!node) return;
+      if (!node) return reject("NODE_GONE");
       const result = extract(node);
-      if (result.signature !== hit.signature ||
-          result.renderNode !== hit.renderNode.deref() ||
-          (result.link ? result.link !== hit.link?.deref() : !!hit.link) ||
-          (result.tile ? result.tile !== hit.tile?.deref() : !!hit.tile)) return;
+      if (result.signature !== hit.signature) return reject(result.record ? "SIGNATURE_CHANGED" : "NO_RECORD_" + (result.reason || "UNKNOWN"));
+      if (result.renderNode !== hit.renderNode.deref()) return reject("RENDERNODE_CHANGED");
+      if (result.link ? result.link !== hit.link?.deref() : !!hit.link) return reject("LINK_CHANGED");
+      if (result.tile ? result.tile !== hit.tile?.deref() : !!hit.tile) return reject("TILE_CHANGED");
       const image = result.resourceEvidence?.current || result.resourceEvidence?.source || "";
-      if (result.structural ? !structuralHit(hit.target?.deref(), result) : hit.resource !== image) return;
+      if (result.structural ? !structuralHit(hit.target?.deref(), result) : hit.resource !== image) {
+        return reject(result.structural ? "STRUCTURAL_TARGET" : "RESOURCE_CHANGED");
+      }
+      traceMark("proof_ok");
       send({ op: "HIT_RESULT", requestId: message.requestId, hitId: hit.id, record: result.record,
         image: !result.link && image.length <= 2048 ? image : "",
         hasAnchor: !!result.link, fixture: result.synthetic });
-    } catch (_) { note("element_error"); }
+    } catch (_) {
+      note("element_error");
+      reject("EXTRACT_ERROR");
+    }
   }
 
   function reportDiagnostics(op, runId) {
@@ -1085,7 +1271,13 @@ function createVideoMarkers() {
     }
     if (!matchesScope) return;
     if (message.op === "SUSPEND") { stopWork(); stopDiagnostics(); scope = undefined; ready = false; return; }
-    if (checkContext() || !ready && message.op !== "READY") return;
+    if (checkContext() || !ready && message.op !== "READY") {
+      if (message.op === "CHECK_HIT") {
+        traceMark("proof_reject", "CONTEXT_CHANGED");
+        send({ op: "HIT_RESULT", requestId: message.requestId, hitId: message.hitId, reject: "CONTEXT_CHANGED" });
+      }
+      return;
+    }
     switch (message.op) {
       case "READY":
         if (message.documentInstance !== documentInstance ||
@@ -1163,6 +1355,7 @@ function createVideoMarkers() {
   return {
     captureHit,
     hitReason: () => lastHitReason,
+    traceStart,
     message,
     connected(p) {
       if (connection !== p) {

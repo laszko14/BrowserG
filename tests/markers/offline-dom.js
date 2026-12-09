@@ -69,7 +69,9 @@
     }
     function hitResult(hitId, requestId) {
       send({op: "CHECK_HIT", hitId, requestId});
-      return messages.find(message => message.op === "HIT_RESULT" && message.requestId === requestId);
+      const answer = messages.find(message => message.op === "HIT_RESULT" && message.requestId === requestId);
+      // A reject answer carries a reason code instead of a record: callers treat it as "no result".
+      return answer && !answer.reject ? answer : undefined;
     }
     function counts() {
       send({op: "LAB_SAMPLE", runId: "offline"});
@@ -218,6 +220,31 @@
       f.stop();
     }
     {
+      const generic = el("article", {}, link("/films/alpha-film/", el("div", {}, img({class: "plain"})), el("span", {}, "Alpha")),
+        link("/category/news/", el("span", {}, "news")));
+      main.replaceChildren(generic);
+      const f = harness();
+      await f.drain();
+      check("M16 generic card with a text-only secondary link is identified",
+        f.rows().some(row => /alpha-film/.test(row.target)));
+      f.stop();
+    }
+    {
+      const t = cardA("/video/title-1", {cover: "1"});
+      const title = el("span", {class: "ttl"}, "Title text");
+      t.anchor.append(title);
+      main.replaceChildren(list(t.root));
+      const f = harness();
+      await f.drain();
+      const id = f.hit(title);
+      check("M16 press on the title of a structural card captures the card visual", !!id);
+      t.anchor.append(el("div", {class: "preview-layer"}));
+      await wait(40);
+      check("M16 a preview layer added during the press keeps the hit valid",
+        f.hitResult(id, "layer")?.record.proof === "COVER_PATH_ID");
+      f.stop();
+    }
+    {
       const thumbs = Array.from({length: 30}, (_, i) => cardA("/video/preview-" + (i + 1), {cover: String(i + 1)}));
       const burstList = list(...thumbs.map(card => card.root));
       burstList.classList.add("marker-burst");
@@ -256,7 +283,7 @@
       f.hitResult(pressed, "sponsored");
       check("M08/M15 mixed burst removes only affected outline and cancels hit",
         !marked(thumbs[0].visual) && !marked(thumbs[0].witness) && thumbs.slice(1).every(card => marked(card.visual)) &&
-        !f.messages.some(msg => msg.requestId === "sponsored"));
+        !f.messages.some(msg => msg.requestId === "sponsored" && !msg.reject));
       for (let i = 0; i < 65; i++) thumbs[1].anchor.href = "/video/replaced-" + i;
       f.hitResult("", "flush-overflow");
       check("M09/M15 uncertain overflow clears old marks and invalidates the scope of the lookup",

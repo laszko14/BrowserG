@@ -62,6 +62,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         private const val MAX_BYTES = 8 * 1024
         private const val MAX_RECORDS = 32
         private const val REQUEST_TIMEOUT = 2000L
+        private const val HIT_RETRY_DELAY = 700L
         internal const val FIXTURE_TARGET = "https://browserg-marker.invalid/video/fixture-1"
         internal fun isFixtureImage(url: String): Boolean =
             url.startsWith("data:image/svg+xml,") && "%22browserg-marker-fixture-v1%22" in url
@@ -104,6 +105,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         val complete: (JSONObject?) -> Unit
     ) {
         var timer: Runnable? = null
+        var retry: Runnable? = null
     }
 
     private data class Hit(val key: String, val canMark: Boolean, val record: JSONObject)
@@ -366,6 +368,13 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         when (op) {
             "LOOKUP" -> lookup(current, message)
             "HIT_RESULT" -> acceptHit(current, message)
+            "LAB_PRESS" -> {
+                val run = labRunId
+                val data = message.optJSONObject("data")
+                if (run != null && message.opt("runId") == run && data != null) {
+                    observeLab { onPressTrace(view, message.optString("part").take(16), data) }
+                }
+            }
             "LAB_COUNTS", "LAB_FINAL" -> {
                 val run = labRunId
                 val final = op == "LAB_FINAL"
@@ -607,7 +616,8 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         current: Document, message: JSONObject?, link: String, image: String, requireCardProof: Boolean
     ): Hit? {
         fun reject(reason: String): Hit? { decodeReason = reason; return null }
-        val record = message?.optJSONObject("record") ?: return reject("HIT_NO_RESPONSE")
+        val record = message?.optJSONObject("record")
+            ?: return reject(message?.optString("reject")?.takeIf { it.isNotEmpty() }?.let { "JS_" + it.take(40) } ?: "HIT_NO_RESPONSE")
         val hasAnchor = message.opt("hasAnchor") as? Boolean ?: return reject("HIT_INVALID")
         if (message.opt("fixture") != current.fixture) return reject("HIT_FIXTURE_SCOPE")
         if (link.isNotEmpty()) {
@@ -627,8 +637,13 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         current.hitRequest = pending
         val timer = Runnable { if (current.hitRequest === pending) cancelHit(current) }
         pending.timer = timer
-        if (send(current, "CHECK_HIT", JSONObject().put("requestId", pending.id).put("hitId", hitId))) {
+        val request = { send(current, "CHECK_HIT", JSONObject().put("requestId", pending.id).put("hitId", hitId)) }
+        if (request()) {
             ClintGecko.main.postDelayed(timer, REQUEST_TIMEOUT)
+            // One resend: the answer is idempotent and the first request may have been dropped by a busy page.
+            val retry = Runnable { if (current.hitRequest === pending) request() }
+            pending.retry = retry
+            ClintGecko.main.postDelayed(retry, HIT_RETRY_DELAY)
         } else cancelHit(current)
     }
 
@@ -637,6 +652,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         if (message.opt("requestId") != pending.id || message.opt("hitId") != pending.hitId) return
         current.hitRequest = null
         pending.timer?.let(ClintGecko.main::removeCallbacks)
+        pending.retry?.let(ClintGecko.main::removeCallbacks)
         pending.complete(message)
     }
 
@@ -644,6 +660,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         val pending = current.hitRequest ?: return
         current.hitRequest = null
         pending.timer?.let(ClintGecko.main::removeCallbacks)
+        pending.retry?.let(ClintGecko.main::removeCallbacks)
         pending.complete(null)
     }
 
