@@ -17,10 +17,10 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
     companion object {
         const val CRASH_DIR = "crash_reports"
         const val MAX_REPORTS = 20
-        val DATE_FORMAT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-        val FILE_DATE_FORMAT = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
+        @Synchronized
         fun install(context: Context) {
+            if (Thread.getDefaultUncaughtExceptionHandler() is CrashHandler) return
             Thread.setDefaultUncaughtExceptionHandler(CrashHandler(context.applicationContext))
         }
 
@@ -117,8 +117,9 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
             throwable.printStackTrace(PrintWriter(sw))
             val stackTrace = sw.toString()
 
-            val timestamp = DATE_FORMAT.format(Date())
-            val fileTimestamp = FILE_DATE_FORMAT.format(Date())
+            val now = Date()
+            val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(now)
+            val fileTimestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(now)
 
             val report = buildString {
                 appendLine("============================")
@@ -140,9 +141,9 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
             file.writeText(report)
 
             pruneExcess(context)
-        } catch (e: Exception) {
+        } catch (_: Throwable) {
+        } finally {
+            defaultHandler?.uncaughtException(thread, throwable)
         }
-
-        defaultHandler?.uncaughtException(thread, throwable)
     }
 }

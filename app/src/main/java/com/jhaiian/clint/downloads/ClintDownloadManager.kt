@@ -41,7 +41,7 @@ object ClintDownloadManager {
         .connectionPool(ConnectionPool(32, 5, TimeUnit.MINUTES))
         .build()
 
-    internal val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.jhaiian.clint.crash.AppCoroutineExceptionHandler.handler)
 
     internal val rangedHttpClient: OkHttpClient by lazy {
         httpClient.newBuilder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).build()

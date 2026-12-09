@@ -3,9 +3,14 @@ package com.jhaiian.clint.browser.delegates
 import com.jhaiian.clint.blocker.blockedpage.WebsiteBlockedRequest
 import com.jhaiian.clint.blocker.engine.WebsiteBlockerWebIntegration
 import com.jhaiian.clint.browser.MainActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 internal fun MainActivity.initializeWebsiteBlockerEngine() {
-    WebsiteBlockerWebIntegration.initialize(this)
+    val appContext = applicationContext
+    lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching { WebsiteBlockerWebIntegration.initialize(appContext) }
+    }
 }
 
 internal fun MainActivity.onWebsiteBlocked(blockedUrl: String, previousUrl: String, tabId: String) {

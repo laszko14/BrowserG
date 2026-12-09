@@ -167,8 +167,9 @@ Database* Database::Load(const std::string& path) {
     if (mapping == MAP_FAILED) return nullptr;
 
     const FileHeader* header = reinterpret_cast<const FileHeader*>(mapping);
-    const uint64_t expectedBytes = sizeof(FileHeader) + header->domainCount * sizeof(uint64_t);
-    if (header->magic != kMagic || header->version != kVersion || expectedBytes != size) {
+    if (header->magic != kMagic || header->version != kVersion ||
+        header->domainCount > (size - sizeof(FileHeader)) / sizeof(uint64_t) ||
+        sizeof(FileHeader) + header->domainCount * sizeof(uint64_t) != size) {
         munmap(mapping, size);
         return nullptr;
     }

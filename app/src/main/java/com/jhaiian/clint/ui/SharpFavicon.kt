@@ -17,7 +17,7 @@ object SharpFavicon {
     private const val TARGET_SIDE = 96
     private const val MAX_PARALLEL = 4
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.jhaiian.clint.crash.AppCoroutineExceptionHandler.handler)
     private val gate = Semaphore(MAX_PARALLEL)
     private val memory = LruCache<String, Bitmap>(160)
     private val inFlight = HashMap<String, Deferred<Bitmap?>>()

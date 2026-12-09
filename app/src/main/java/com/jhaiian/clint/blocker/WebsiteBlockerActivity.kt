@@ -16,10 +16,12 @@ import com.jhaiian.clint.blocker.engine.WebsiteBlockerPaths
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogHost
 import com.jhaiian.clint.ui.rememberMaxContentWidth
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -34,7 +36,7 @@ class WebsiteBlockerActivity : ClintActivity() {
     internal lateinit var categoryDb: WebsiteBlockerCategoryDatabase
     internal lateinit var additionalDb: AdditionalWebsitesDatabase
     internal lateinit var uiState: WebsiteBlockerUiState
-    internal val activityScope: CoroutineScope get() = lifecycleScope
+    internal val activityScope: CoroutineScope get() = lifecycleScope + com.jhaiian.clint.crash.AppCoroutineExceptionHandler.handler
     internal var activeJob: Job? = null
 
     internal fun reload() {
@@ -54,9 +56,15 @@ class WebsiteBlockerActivity : ClintActivity() {
         if (!file.exists()) return@withContext 0L
         val builderPtr = WebsiteBlockerNative.nativeCreateBuilder()
         if (builderPtr == 0L) return@withContext 0L
-        val stats = JSONObject(WebsiteBlockerNative.nativeAddText(builderPtr, file.readText()))
-        WebsiteBlockerNative.nativeDestroyBuilder(builderPtr)
-        stats.optLong("added", 0L)
+        try {
+            JSONObject(WebsiteBlockerNative.nativeAddText(builderPtr, file.readText())).optLong("added", 0L)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            0L
+        } finally {
+            WebsiteBlockerNative.nativeDestroyBuilder(builderPtr)
+        }
     }
 
     internal fun downloadCategories(categories: List<WebsiteBlockerCategory>, force: Boolean, onComplete: () -> Unit = {}) {

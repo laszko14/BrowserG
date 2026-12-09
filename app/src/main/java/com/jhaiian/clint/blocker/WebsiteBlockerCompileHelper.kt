@@ -34,7 +34,7 @@ private fun WebsiteBlockerActivity.stageLabelFor(id: String): String =
     if (id == "additional") getString(R.string.additional_websites_title) else getString(categoryTitleRes(id))
 
 internal fun WebsiteBlockerActivity.startCompile() {
-    if (uiState.isCompileRunning) return
+    if (uiState.isCompileRunning || uiState.isDownloadRunning) return
 
     val pending = uiState.categories.filter { it.isEnabled && !it.isDownloaded }
 
@@ -43,6 +43,7 @@ internal fun WebsiteBlockerActivity.startCompile() {
 
         if (pending.isNotEmpty()) {
             uiState.isDownloadRunning = true
+            try {
             for (category in pending) {
                 uiState.downloadProgress = WebsiteBlockerDownloadProgress(category.id, 0, 0)
                 val file = WebsiteBlockerPaths.categoryFile(this@startCompile, category.id)
@@ -62,8 +63,10 @@ internal fun WebsiteBlockerActivity.startCompile() {
                     uiState.bannerText = result.displayMessage(this@startCompile)
                 }
             }
-            uiState.downloadProgress = null
-            uiState.isDownloadRunning = false
+            } finally {
+                uiState.downloadProgress = null
+                uiState.isDownloadRunning = false
+            }
             refreshCategoryDisplay()
         }
 
@@ -140,6 +143,17 @@ internal fun WebsiteBlockerActivity.startCompile() {
             timerJob.cancel()
             uiState.compileProgress = null
             throw e
+        } catch (e: Throwable) {
+            timerJob.cancel()
+            uiState.compileProgress = null
+            reload()
+            uiState.compileResult = WebsiteBlockerCompileResultUi(
+                isSuccess = false,
+                title = getString(R.string.shared_compile_failure_title),
+                failureDetail = getString(R.string.shared_compile_failure_details, getString(R.string.website_blocker_compile_failed)) +
+                    "\n" + getString(R.string.shared_compile_failure_previous_active),
+                onRetry = { startCompile() }
+            )
         } finally {
             uiState.isCompileRunning = false
         }

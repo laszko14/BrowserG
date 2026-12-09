@@ -25,6 +25,10 @@ class ClintApplication : Application() {
     val currentActivity: Activity? get() = _currentActivity?.get()
 
     override fun attachBaseContext(base: Context) {
+        val processName = if (Build.VERSION.SDK_INT >= 28) Application.getProcessName() else null
+        if (processName == null || processName == base.packageName) {
+            com.jhaiian.clint.backup.PendingRestore.applyIfPending(base)
+        }
         Locale.setDefault(LocaleHelper.resolveLegacyLocale(base))
         super.attachBaseContext(LocaleHelper.wrapContext(base))
     }
@@ -37,6 +41,10 @@ class ClintApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         mainProcess = isMainProcess()
+        if (mainProcess) {
+            com.jhaiian.clint.crash.CrashHandler.install(this)
+            com.jhaiian.clint.crash.AppCoroutineExceptionHandler.install(this)
+        }
         if (!mainProcess) return
         applyNightMode()
         SystemDarkState.install(this)

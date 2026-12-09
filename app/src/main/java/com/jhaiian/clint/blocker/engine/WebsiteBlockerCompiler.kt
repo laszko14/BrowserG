@@ -58,8 +58,14 @@ object WebsiteBlockerCompiler {
             }
 
             val engineFile = WebsiteBlockerPaths.engineFile(context)
-            if (engineFile.exists()) engineFile.delete()
-            if (!tempFile.renameTo(engineFile)) {
+            val replaced = runCatching {
+                java.nio.file.Files.move(
+                    tempFile.toPath(), engineFile.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }.isSuccess
+            if (!replaced) {
                 return@withContext WebsiteBlockerCompileResult(false, 0, 0, R.string.website_blocker_compile_activate_failed)
             }
 
