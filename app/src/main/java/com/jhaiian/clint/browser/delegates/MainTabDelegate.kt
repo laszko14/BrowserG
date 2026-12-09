@@ -11,6 +11,7 @@ import com.jhaiian.clint.profiles.WebProfiles
 import com.jhaiian.clint.tabs.InactiveTabsPolicy
 import com.jhaiian.clint.tabs.SavedTab
 import com.jhaiian.clint.tabs.TabGroupPrefs
+import com.jhaiian.clint.tabs.TabHistoryStore
 import com.jhaiian.clint.tabs.TabSessionManager
 import com.jhaiian.clint.tabs.TabSessionSnapshot
 import com.jhaiian.clint.tabs.TabThumbnailCache
@@ -90,16 +91,24 @@ internal fun MainActivity.saveTabs() {
     tabManager.rememberUnownedGroupProfiles()
     val savedGroups = tabManager.groups.filterNot { it.isIncognito }
     TabSessionManager.saveAsync(this, savedTabs, savedGroups, preserveStoredGroups = !TabGroupPrefs.isEnabled(prefs))
+    val savedIds = savedTabs.mapTo(HashSet()) { it.tabId }
+    val histories = HashMap<String, String>()
+    tabManager.tabs.forEach { tab ->
+        if (tab.id in savedIds && tab.shortcutId == null) tab.webView.exportHistory()?.let { histories[tab.id] = it }
+    }
+    TabHistoryStore.saveAsync(this, histories, savedIds)
     persistAllShortcutTabGroups()
 }
 
 internal fun MainActivity.discardSavedTabs() {
+    TabHistoryStore.clearAll(this)
     TabSessionManager.clearSavedSession(this)
     prefs.edit().remove("saved_tab_urls").remove("saved_tab_active").apply()
     TabThumbnailCache.pruneDisk(this, emptySet())
 }
 
 internal fun MainActivity.discardSavedTabsAsync() {
+    TabHistoryStore.clearAll(this)
     TabSessionManager.clearAsync(this)
     TabThumbnailCache.pruneDisk(this, emptySet())
 }
@@ -120,7 +129,8 @@ internal fun MainActivity.restoreTabs(snapshot: TabSessionSnapshot): Boolean {
     val activeIndex = savedTabs.indexOfFirst { it.isActive }.coerceAtLeast(0)
     val restored = savedTabs.filterIndexed { index, saved ->
         openNewTabSilent(saved.url, saved.tabId, saved.shortcutId, deferLoad = index != activeIndex, title = saved.title,
-            profileId = saved.profileId, groupId = saved.groupId.takeIf { groupsEnabled }, isPinned = saved.isPinned)
+            profileId = saved.profileId, groupId = saved.groupId.takeIf { groupsEnabled }, isPinned = saved.isPinned,
+            history = TabHistoryStore.load(this, saved.tabId))
     }
     if (restored.isEmpty()) return false
     val activeTabId = restored.firstOrNull { it.isActive }?.tabId ?: restored.first().tabId
@@ -200,10 +210,12 @@ internal fun MainActivity.openNewTabSilent(
     title: String? = null,
     profileId: String = WebProfiles.DEFAULT_ID,
     groupId: String? = null,
-    isPinned: Boolean = false
+    isPinned: Boolean = false,
+    history: String? = null
 ): Boolean {
     if (!WebProfiles.isAvailable(this, profileId)) return false
     val webView = createClintWebView(false, profileId, deferLoad)
+    if (history != null) webView.stageHistory(url, history)
     val tab = BrowserTab(id = id, url = url, shortcutId = shortcutId, profileId = WebProfiles.profileOf(webView), groupId = groupId, isPinned = isPinned, webView = webView)
     if (!title.isNullOrBlank()) tab.title = title
     tabManager.add(tab)

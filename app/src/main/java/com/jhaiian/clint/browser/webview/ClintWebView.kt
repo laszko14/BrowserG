@@ -212,6 +212,7 @@ class ClintWebView(
     private var destroyed = false
     private var extensionAttached = false
     private var lastSessionState: GeckoSession.SessionState? = null
+    private var stagedHistory: Pair<String, GeckoSession.SessionState>? = null
     private var recoveryPending = false
     private var neverOpened = deferOpen
     private var paused = false
@@ -478,6 +479,19 @@ class ClintWebView(
         if (!destroyed) doLoad(url)
     }
 
+    /** Back/forward history of this tab as JSON, or null when nothing was loaded yet. */
+    fun exportHistory(): String? {
+        if (destroyed || isPrivate) return null
+        return runCatching { lastSessionState?.toString() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Stages saved history; it is used by the next load of exactly [url], otherwise dropped. */
+    fun stageHistory(url: String, json: String) {
+        if (destroyed || isPrivate) return
+        val state = runCatching { GeckoSession.SessionState.fromString(json) }.getOrNull() ?: return
+        stagedHistory = url to state
+    }
+
     fun loadUrl(url: String, headers: Map<String, String>) = loadUrl(url)
 
     internal fun loadUrlInOpenSession(url: String, headers: Map<String, String>?): Boolean {
@@ -524,6 +538,9 @@ class ClintWebView(
         awaitingRealLoad = true
         if (!pagePainted) showCover()
         if (!keepSession) ensureOpen()
+        val staged = stagedHistory
+        stagedHistory = null
+        if (staged != null && staged.first == url && runCatching { session.restoreState(staged.second) }.isSuccess) return true
         session.loadUri(url)
         return true
     }
