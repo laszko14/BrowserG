@@ -70,12 +70,31 @@ object TabSessionManager {
 
     fun saveAsync(context: Context, tabs: List<SavedTab>, groups: List<TabGroup> = emptyList(), preserveStoredGroups: Boolean = false) {
         val appContext = context.applicationContext
-        writer.execute { runCatching { save(appContext, tabs, groups, preserveStoredGroups) } }
+        // A burst of saves (e.g. 100 tabs opened in a row) collapses into one write of the newest state.
+        val previous = pendingSave.getAndSet(SaveRequest(tabs, groups, preserveStoredGroups))
+        if (previous != null) return
+        writer.execute {
+            val request = pendingSave.getAndSet(null) ?: return@execute
+            // Skip the full database rewrite when nothing but the activity clock moved since the last save.
+            val key = SaveKey(request.tabs.map { it.copy(lastActiveAt = it.lastActiveAt / ACTIVITY_BUCKET_MS) }, request.groups, request.preserve)
+            if (key == lastSaved) return@execute
+            val saved = runCatching { save(appContext, request.tabs, request.groups, request.preserve) }.isSuccess
+            lastSaved = if (saved) key else null
+        }
     }
+
+    private class SaveRequest(val tabs: List<SavedTab>, val groups: List<TabGroup>, val preserve: Boolean)
+    private val pendingSave = java.util.concurrent.atomic.AtomicReference<SaveRequest?>(null)
+
+    private const val ACTIVITY_BUCKET_MS = 5L * 60L * 1000L
+    private data class SaveKey(val tabs: List<SavedTab>, val groups: List<TabGroup>, val preserve: Boolean)
+    // Only touched on the writer thread.
+    private var lastSaved: SaveKey? = null
 
     fun clearAsync(context: Context) {
         val appContext = context.applicationContext
-        writer.execute { runCatching { clear(appContext) } }
+        pendingSave.set(null)
+        writer.execute { lastSaved = null; runCatching { clear(appContext) } }
     }
 
     fun addClosedAsync(context: Context, entries: List<ClosedTab>) {
@@ -213,7 +232,8 @@ object TabSessionManager {
         }.get()
 
     internal fun clearSavedSession(context: Context) {
-        writer.submit { clear(context) }.get()
+        pendingSave.set(null)
+        writer.submit { lastSaved = null; clear(context) }.get()
     }
 
     private fun storedProfileIds(context: Context): Set<String> =
@@ -370,6 +390,7 @@ object TabSessionManager {
     fun removeProfile(context: Context, profileId: String, deleteDefinition: Boolean = false) {
         require(profileId != WebProfiles.DEFAULT_ID)
         writer.submit {
+            lastSaved = null
             // Queue the durable definition removal with session writes. Later queued saves
             // recheck the profile repository when they execute.
             if (deleteDefinition) ProfileRepository.remove(context, profileId)

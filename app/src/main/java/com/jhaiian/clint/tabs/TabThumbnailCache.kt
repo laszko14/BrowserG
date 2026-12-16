@@ -24,7 +24,7 @@ object TabThumbnailCache {
     }
 
     private val cache = object : LruCache<String, Bitmap>(
-        (Runtime.getRuntime().maxMemory() / 10L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        (Runtime.getRuntime().maxMemory() / 16L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     ) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
@@ -81,6 +81,11 @@ object TabThumbnailCache {
             incognitoCache.remove(tabId)
             diskFiles(appContext, tabId).forEach { it.delete() }
         }
+    }
+
+    /** Drops only the in-memory regular thumbnails; disk copies and incognito thumbnails stay. */
+    fun trimMemory() {
+        cache.evictAll()
     }
 
     fun clear() {

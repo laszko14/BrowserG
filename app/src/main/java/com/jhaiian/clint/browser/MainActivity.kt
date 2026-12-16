@@ -69,6 +69,7 @@ import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.profiles.ActiveProfile
 import com.jhaiian.clint.profiles.WebProfiles
 import com.jhaiian.clint.tabs.TabManager
+import com.jhaiian.clint.tabs.TabThumbnailCache
 import com.jhaiian.clint.tabs.TabSessionSnapshot
 import com.jhaiian.clint.ui.ClintSnackbarHost
 import com.jhaiian.clint.ui.ConfirmDialogHostActivity
@@ -703,6 +704,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     override fun onStart() {
         super.onStart()
         tabManager.activeTab?.webView?.onResume()
+        startIdleHibernateTimer()
     }
 
     override fun onUserLeaveHint() {
@@ -718,6 +720,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onStop() {
         resetSideDrawer()
+        stopIdleHibernateTimer()
         markersSafely { markersTestLab.onActivityStop() }
         super.onStop()
         if (isInPictureInPictureMode || uiState.video.inPip) scheduleVideoPipDismissCheck()
@@ -737,6 +740,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         super.onTrimMemory(level)
         when {
             level >= TRIM_MEMORY_MODERATE_LEVEL -> {
+                TabThumbnailCache.trimMemory()
                 trimBackgroundTabs(0)
                 hibernateActiveTabIfHidden()
             }

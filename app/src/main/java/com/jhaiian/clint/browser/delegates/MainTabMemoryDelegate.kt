@@ -9,7 +9,18 @@ private const val GIB = 1024L * 1024L * 1024L
 
 private var cachedLiveTabBudget = -1
 
+// Optional overrides read from the default SharedPreferences (no UI yet; set via backup/adb for now).
+// PREF_MAX_LIVE_BACKGROUND_TABS: 0 = automatic budget from device RAM, 1..20 = fixed limit.
+// PREF_IDLE_HIBERNATE_MINUTES: minutes a background tab may stay live before it is put to sleep; 0 = off.
+internal const val PREF_MAX_LIVE_BACKGROUND_TABS = "max_live_background_tabs"
+internal const val PREF_IDLE_HIBERNATE_MINUTES = "idle_hibernate_minutes"
+internal const val DEFAULT_IDLE_HIBERNATE_MINUTES = 10
+private const val IDLE_CHECK_INTERVAL_MS = 60_000L
+private const val PERF_TAG = "BrowserGPerf"
+
 internal fun MainActivity.liveBackgroundTabBudget(): Int {
+    val fixed = runCatching { prefs.getInt(PREF_MAX_LIVE_BACKGROUND_TABS, 0) }.getOrDefault(0)
+    if (fixed in 1..20) return fixed
     if (cachedLiveTabBudget < 0) {
         val manager = getSystemService(ActivityManager::class.java)
         val memory = ActivityManager.MemoryInfo()
@@ -25,7 +36,7 @@ internal fun MainActivity.liveBackgroundTabBudget(): Int {
     return cachedLiveTabBudget
 }
 
-internal fun MainActivity.trimBackgroundTabs(keepLive: Int = MAX_LIVE_BACKGROUND_TABS) {
+internal fun MainActivity.trimBackgroundTabs(keepLive: Int = Int.MAX_VALUE) {
     val activeId = tabManager.activeTab?.id
     tabManager.tabs
         .filter { it.id != activeId && it.webView.canHibernate() }
@@ -37,4 +48,46 @@ internal fun MainActivity.trimBackgroundTabs(keepLive: Int = MAX_LIVE_BACKGROUND
 internal fun MainActivity.hibernateActiveTabIfHidden() {
     if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
     tabManager.activeTab?.webView?.hibernate(force = true)
+}
+
+/**
+ * Puts background tabs to sleep after they have been idle for the configured time.
+ * Skipped: the active tab, pinned tabs, tabs playing media, incognito/unloaded tabs (canHibernate).
+ */
+internal fun MainActivity.hibernateIdleBackgroundTabs() {
+    val minutes = runCatching { prefs.getInt(PREF_IDLE_HIBERNATE_MINUTES, DEFAULT_IDLE_HIBERNATE_MINUTES) }
+        .getOrDefault(DEFAULT_IDLE_HIBERNATE_MINUTES)
+    val activeId = tabManager.activeTab?.id
+    if (minutes > 0) {
+        val threshold = minutes * 60_000L
+        val now = System.currentTimeMillis()
+        tabManager.tabs
+            .filter { it.id != activeId && !it.isPinned && now - it.lastActiveAt >= threshold && it.webView.canHibernate() }
+            .forEach { it.webView.hibernate() }
+    }
+    trimBackgroundTabs()
+    if (android.util.Log.isLoggable(PERF_TAG, android.util.Log.DEBUG)) {
+        android.util.Log.d(PERF_TAG, "tabs=${tabManager.count} budget=${liveBackgroundTabBudget()}")
+    }
+}
+
+private val idleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+private var idleRunnable: Runnable? = null
+
+internal fun MainActivity.startIdleHibernateTimer() {
+    stopIdleHibernateTimer()
+    val runnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            runCatching { hibernateIdleBackgroundTabs() }
+            idleHandler.postDelayed(this, IDLE_CHECK_INTERVAL_MS)
+        }
+    }
+    idleRunnable = runnable
+    idleHandler.postDelayed(runnable, IDLE_CHECK_INTERVAL_MS)
+}
+
+internal fun MainActivity.stopIdleHibernateTimer() {
+    idleRunnable?.let { idleHandler.removeCallbacks(it) }
+    idleRunnable = null
 }

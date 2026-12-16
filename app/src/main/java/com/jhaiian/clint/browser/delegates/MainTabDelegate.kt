@@ -61,6 +61,17 @@ internal fun MainActivity.closeAllIncognitoTabs() {
 
 internal fun MainActivity.saveTabs() {
     if (!tabSessionReady) return
+    val perfStart = android.os.SystemClock.elapsedRealtime()
+    try {
+        saveTabsNow()
+    } finally {
+        if (android.util.Log.isLoggable("BrowserGPerf", android.util.Log.DEBUG)) {
+            android.util.Log.d("BrowserGPerf", "saveTabs tabs=${tabManager.count} ms=${android.os.SystemClock.elapsedRealtime() - perfStart}")
+        }
+    }
+}
+
+private fun MainActivity.saveTabsNow() {
     tabManager.touchActive()
     val activeTab = tabManager.activeTab
     val restoreActiveId = if (activeTab != null && tabManager.isFramelessGhost(activeTab)) {
@@ -266,7 +277,9 @@ internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: Strin
     val countBefore = tabManager.tabs.size
     val isIncognito = sourceTab?.isIncognito == true
     val sourceProfile = sourceTab?.takeIf { !it.isIncognito }?.profileId ?: tabManager.activeProfileId
-    val webView = createClintWebView(isIncognito, WebProfiles.resolve(this, sourceProfile))
+    // A link opened in the background is not loaded until the user opens that tab (same lazy path as restored tabs).
+    val deferLoad = prefs.getBoolean(PREF_DEFER_BACKGROUND_TAB_LOAD, true)
+    val webView = createClintWebView(isIncognito, WebProfiles.resolve(this, sourceProfile), deferOpen = deferLoad)
     val inheritedGroupId = sourceTab?.groupId
     val tab = BrowserTab(url = url, isIncognito = isIncognito, openerTabId = openerTabId, profileId = WebProfiles.profileOf(webView), groupId = inheritedGroupId, webView = webView)
     tabManager.addInBackground(tab)
@@ -307,10 +320,12 @@ internal fun MainActivity.openNewTabInBackground(url: String, openerTabId: Strin
             showPopupAlertDialog(popup, tab.isIncognito, tab.id)
         }
     )
-    webView.loadUrl(url)
+    if (deferLoad) tab.pendingUrl = url else webView.loadUrl(url)
     updateTabCount()
     return tab
 }
+
+internal const val PREF_DEFER_BACKGROUND_TAB_LOAD = "defer_background_tab_load"
 
 internal fun MainActivity.activeProfileId(): String = tabManager.activeProfileId
 

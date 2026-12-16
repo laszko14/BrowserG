@@ -482,8 +482,16 @@ class ClintWebView(
     /** Back/forward history of this tab as JSON, or null when nothing was loaded yet. */
     fun exportHistory(): String? {
         if (destroyed || isPrivate) return null
-        return runCatching { lastSessionState?.toString() }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val state = lastSessionState ?: return null
+        // Serializing a Gecko session state is expensive; reuse the result while the state object is unchanged.
+        exportedHistory?.let { (source, json) -> if (source === state) return json.takeIf { it.isNotEmpty() } }
+        val json = runCatching { state.toString() }.getOrNull() ?: return null
+        // Keep only small results cached so 200 tabs cannot pin megabytes of history strings.
+        exportedHistory = if (json.length <= 32 * 1024) state to json else null
+        return json.takeIf { it.isNotEmpty() }
     }
+
+    private var exportedHistory: Pair<GeckoSession.SessionState, String>? = null
 
     /** Stages saved history; it is used by the next load of exactly [url], otherwise dropped. */
     fun stageHistory(url: String, json: String) {

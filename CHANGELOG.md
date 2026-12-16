@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.8 (versionCode 17)
+
+- Wydajność przy wielu kartach: karta otwarta w tle (z linku lub rozszerzenia) nie ładuje się, dopóki na nią nie wejdziesz; do tego czasu ma tylko adres. Wyłącza to ustawienie `defer_background_tab_load`.
+- Karty w tle są usypiane po 10 minutach bezczynności (nie dotyczy aktywnej, przypiętych, z odtwarzaniem i incognito). Ustawienia `idle_hibernate_minutes` (0 = wyłączone) i `max_live_background_tabs` (0 = automatycznie wg RAM). Karty jeszcze nieodwiedzone nie liczą się do żywych sesji.
+- Zapis kart: seria szybkich zapisów łączy się w jeden, baza nie jest przepisywana bez zmian, a historia karty nie jest serializowana ponownie, gdy się nie zmieniła.
+- Miniatury kart: mniejszy cache w pamięci, czyszczony przy braku pamięci.
+- Logi pomiarowe pod tagiem `BrowserGPerf`.
+
 # 0.9.7 (versionCode 16)
 
 - Historia Wstecz/Dalej każdej zwykłej karty jest zapisywana na dysku i przywracana po zabiciu procesu aplikacji (dotyczy kart, które zostały wcześniej załadowane; incognito nigdy).
