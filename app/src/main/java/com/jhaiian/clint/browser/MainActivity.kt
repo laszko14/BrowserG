@@ -90,6 +90,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         const val EXTRA_REFRESH_LINK_ORIGINAL_REFERER = "extra_refresh_link_original_referer"
         const val EXTRA_REFRESH_LINK_PAGE_URL = "extra_refresh_link_page_url"
         const val EXTRA_SHORTCUT_ID = "extra_shortcut_id"
+        /** Lista adresów (ArrayList<String>) do otwarcia razem w jednej nowej grupie kart, np. z listy „Oznaczone filmy”. */
+        const val EXTRA_OPEN_URLS_IN_GROUP = "extra_open_urls_in_group"
     }
 
     data class RefreshLinkSession(
@@ -611,10 +613,16 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             openOrResumeShortcutTab(shortcutId, fallbackUrl)
             return
         }
+        val groupUrls = intent.getStringArrayListExtra(EXTRA_OPEN_URLS_IN_GROUP)
+            ?.filter { it.startsWith("http://") || it.startsWith("https://") }
         val url = getUrlFromIntent(intent)
         setIntent(android.content.Intent())
         if (wasShortcutFrameless) {
             exitShortcutFramelessToNormal()
+        }
+        if (!groupUrls.isNullOrEmpty()) {
+            openUrlsInNewGroup(groupUrls)
+            return
         }
         if (!url.isNullOrEmpty()) {
             openNewTab(isIncognito = false, url = url)

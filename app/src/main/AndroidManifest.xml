@@ -192,6 +192,12 @@
         </activity-alias>
 
         <activity
+            android:name=".browser.markers.MarkedVideosActivity"
+            android:exported="false"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:parentActivityName=".settings.SettingsActivity" />
+
+        <activity
             android:name=".bookmarks.BookmarksActivity"
             android:exported="false"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"

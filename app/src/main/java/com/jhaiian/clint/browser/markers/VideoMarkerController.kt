@@ -575,7 +575,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                             showMutationResult(false)
                             return@askHit
                         }
-                        setDesiredState(current, access, first.key, desired, colorId)
+                        setDesiredState(current, access, first.key, desired, colorId, link)
                     }
                 }
             }
@@ -586,9 +586,9 @@ internal class VideoMarkerController(private val activity: MainActivity) {
     private fun isMenuCurrent(current: Document): Boolean =
         isCurrent(current) && (!current.fixture || labRunId != null && stoppingLabId == null)
 
-    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean, color: Int) {
+    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean, color: Int, url: String) {
         // Accepted intent retains its original profile, store and wipe generation.
-        VideoMarkerStorage.mutate(access, current.store, key, desired, color) { result, revision ->
+        VideoMarkerStorage.mutate(access, current.store, key, desired, color, url) { result, revision ->
             val active = document
             if (active != null && isCurrent(active) && active.store === current.store && active.profile == current.profile) {
                 val authorized = VideoMarkerStorage.allows(access)

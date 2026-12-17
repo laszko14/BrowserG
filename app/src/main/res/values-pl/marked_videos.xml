@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="marked_videos_title">Oznaczone filmy</string>
+    <string name="marked_videos_summary">Lista wszystkich oznaczonych filmów z punktami, sortowaniem i tagami</string>
+    <string name="marked_videos_group_name">Oznaczone filmy</string>
+    <string name="marked_videos_empty">Brak oznaczonych filmów</string>
+    <string name="marked_videos_empty_hint">Przytrzymaj link do filmu i wybierz „Oznacz film”, a pojawi się tutaj.</string>
+    <string name="marked_videos_nothing_here">Nic nie pasuje do bieżącego filtra</string>
+    <string name="marked_videos_no_address">Adres nieznany (oznaczony przed pojawieniem się listy)</string>
+    <string name="marked_videos_selected">Zaznaczono: %1$d</string>
+    <string name="marked_videos_select">Zaznacz</string>
+    <string name="marked_videos_deselect">Odznacz</string>
+    <string name="marked_videos_open">Otwórz</string>
+    <string name="marked_videos_open_group">Otwórz zaznaczone w jednej grupie</string>
+    <string name="marked_videos_change_color">Zmień kolor</string>
+    <string name="marked_videos_add_tag">Dodaj tag</string>
+    <string name="marked_videos_send_mpv">Wyślij do MPV</string>
+    <string name="marked_videos_tags">Tagi</string>
+    <string name="marked_videos_tags_none">Brak tagów. Utwórz pierwszy poniżej.</string>
+    <string name="marked_videos_tag_new">Nowy tag</string>
+    <string name="marked_videos_tag_create">Utwórz tag</string>
+    <string name="marked_videos_tag_delete">Usuń tag</string>
+    <string name="marked_videos_tag_delete_title">Usunąć tag „%1$s”?</string>
+    <string name="marked_videos_tag_delete_message">Tag zostanie zdjęty ze wszystkich filmów.</string>
+    <string name="marked_videos_done">Gotowe</string>
+    <string name="marked_videos_unmark_message">Usunąć znacznik z filmów: %1$d?</string>
+    <string name="marked_videos_points">%1$d pkt</string>
+    <string name="marked_videos_points_total">Razem: %1$d pkt</string>
+    <string name="marked_videos_sort">Sortowanie</string>
+    <string name="marked_videos_sort_newest">Od najnowszych</string>
+    <string name="marked_videos_sort_oldest">Od najstarszych</string>
+    <string name="marked_videos_sort_color">Wg koloru</string>
+    <string name="marked_videos_sort_points">Wg punktów</string>
+    <string name="marked_videos_sort_by_color">Sortuj wg koloru</string>
+    <string name="marked_videos_color_order">Kolejność kolorów</string>
+    <string name="marked_videos_color_order_hint">Wybierz, który kolor ma być na górze, który drugi, trzeci i czwarty.</string>
+    <string name="marked_videos_scope">Strona: %1$s</string>
+    <string name="marked_videos_scope_all">wszystkie</string>
+    <string name="marked_videos_scope_title">Pokaż filmy ze strony</string>
+    <string name="marked_videos_select_all">Zaznacz wszystko</string>
+    <string name="marked_videos_search">Szukaj</string>
+    <string name="marked_videos_search_hint">Szukaj po adresie lub tagu</string>
+    <string name="marked_videos_view_grid">Widok siatki</string>
+    <string name="marked_videos_view_list">Widok listy</string>
+    <string name="marked_videos_filter_clear">Wyczyść</string>
+    <string name="marked_videos_nothing_here_hint">Zmień filtr koloru, strony lub wyszukiwanie.</string>
+</resources>

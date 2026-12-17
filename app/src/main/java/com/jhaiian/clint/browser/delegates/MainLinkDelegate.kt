@@ -264,6 +264,22 @@ internal fun MainActivity.handleLinkOpenInNewTabInGroup(url: String) {
     onTabGroupsChanged()
 }
 
+/** Otwiera adresy w tle i łączy je w jedną nową grupę kart (jeden adres otwiera zwykłą kartę). */
+internal fun MainActivity.openUrlsInNewGroup(urls: List<String>) {
+    val distinct = urls.distinct()
+    if (distinct.size == 1) {
+        openNewTab(isIncognito = false, url = distinct.first(), profileId = activeProfileId())
+        return
+    }
+    val tabs = distinct.map { openNewTabInBackground(it) }
+    tabManager.createGroup(
+        getString(R.string.marked_videos_group_name),
+        com.jhaiian.clint.tabs.TabGroupColor.next(tabManager.groups.map { it.color }),
+        tabs.map { it.id }
+    )
+    onTabGroupsChanged()
+}
+
 internal fun MainActivity.handleLinkPreviewPage(url: String) {
     if (uiState.contentPreviewRequest != null) return
     uiState.contentPreviewRequest = ContentPreviewRequest.forPage(url, isDesktopMode)

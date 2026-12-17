@@ -62,6 +62,7 @@ fun BrowserSettingsScreen(
     markerFrameWidth: Int,
     onMarkerFrameWidthCommitted: (Int) -> Unit,
     onClearMarkers: (() -> Unit)?,
+    onMarkedVideosRowClicked: () -> Unit,
     onAboutConfigRowClicked: () -> Unit,
     onShortcutManagerRowClicked: () -> Unit,
     onWebsiteBlockerRowClicked: () -> Unit,
@@ -211,6 +212,13 @@ fun BrowserSettingsScreen(
                 width = markerFrameWidth,
                 onWidthChange = {},
                 onWidthCommitted = onMarkerFrameWidthCommitted
+            )
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.Bookmark,
+                title = stringResource(R.string.marked_videos_title),
+                summary = stringResource(R.string.marked_videos_summary),
+                colors = colors,
+                onClick = onMarkedVideosRowClicked
             )
             if (onClearMarkers != null) {
                 SettingsRow(

@@ -4,6 +4,17 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.10 (versionCode 19)
+
+Lista oznaczonych filmów (etapy 1 i 2).
+- Widok listy lub siatki (przełącznik w pasku), pasek filtrów po 4 kolorach z liczbą filmów, wyszukiwanie po adresie i tagach, „Zaznacz wszystko” w trybie zaznaczania, stan pusty z podpowiedzią.
+
+- Ustawienia → Znaczniki filmów → „Oznaczone filmy”: lista wszystkich oznaczonych filmów bieżącego profilu. Każdy film ma osobną cienką belkę: pasek w kolorze znacznika, adres strony, punkty (kolor 1 = 4 pkt, 2 = 3, 3 = 2, 4 = 1) i tagi.
+- Sortowanie: domyślnie wg daty dodania od najnowszych, do wyboru od najstarszych, wg koloru (własna kolejność kolorów: który na górze, 2., 3., 4.) i wg punktów (przy remisie wyżej nowszy). Wybór zakresu: wszystkie strony albo jedna strona (z liczbą filmów i sumą punktów).
+- Przytrzymanie belki: zaznacz, otwórz, otwórz zaznaczone w jednej grupie kart, zmień kolor, dodaj tag, wyślij do MPV (adres zwykłej strony z filmem), kopiuj adres, usuń znacznik. Zaznaczone filmy mają też pasek akcji masowych.
+- Tagi: tworzysz je sam (pole i ikona +), tag jest globalny i dostępny przy wszystkich filmach, film może mieć kilka tagów. Przygotowane (domyślnie wyłączone ustawieniem `marked_videos_tag_filter_enabled`): filtrowanie listy po wybranych tagach.
+- Baza profili w wersji 5: kolumna `url` w znacznikach oraz tabele `marker_tags` i `marker_tag_links` (migracja bez utraty znaczników). Znaczniki oznaczone wcześniej nie mają zapisanego adresu i pokazują się jako „Adres nieznany”; adres zapisuje się przy nowym oznaczeniu. Kopia zapasowa nadal nie zawiera znaczników ani tagów.
+
 # 0.9.9 (versionCode 18)
 
 - Znaczniki filmów: po wybraniu „Oznacz film” pojawia się zwarte okienko z wyborem jednego z 4 kolorów poświaty (domyślnie zielony, czerwony, pomarańczowy, niebieski). Znacznik zapamiętuje numer koloru, który wraca po restarcie.

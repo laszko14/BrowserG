@@ -1,0 +1,144 @@
+package com.jhaiian.clint.browser.markers
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import com.jhaiian.clint.profiles.ProfileDatabase
+import com.jhaiian.clint.profiles.ProfileRepository
+import java.util.Locale
+
+internal data class MarkerTag(val id: Long, val name: String)
+
+/** Jeden oznaczony film: kolor to numer slotu [MarkerPalette], punkty wynikają z koloru (1. = 4 pkt ... 4. = 1 pkt). */
+internal data class MarkedVideo(
+    val profile: String,
+    val key: String,
+    val url: String,
+    val markedAt: Long,
+    val color: Int,
+    val tags: List<MarkerTag>
+) {
+    val points: Int get() = MarkerScoring.points(color)
+    val host: String get() = MarkerScoring.hostOf(url)
+}
+
+internal object MarkerScoring {
+    fun points(slot: Int): Int = MarkerPalette.SLOTS - MarkerPalette.slot(slot)
+
+    fun hostOf(url: String): String =
+        runCatching { Uri.parse(url).host }.getOrNull()?.removePrefix("www.")?.lowercase(Locale.ROOT).orEmpty()
+}
+
+internal enum class MarkedSort { NEWEST, OLDEST, COLOR, POINTS }
+
+/** Własna kolejność kolorów (który na górze, który 2., 3., 4.) zapisana jako np. "2,0,1,3". */
+internal object MarkedVideosPrefs {
+    const val PREF_SORT = "marked_videos_sort"
+    const val PREF_COLOR_ORDER = "marked_videos_color_order"
+    const val PREF_VIEW_GRID = "marked_videos_view_grid"
+    /** Włączane w przyszłości: filtrowanie listy po wybranych tagach (model danych jest gotowy). */
+    const val PREF_TAG_FILTER_ENABLED = "marked_videos_tag_filter_enabled"
+
+    fun sort(prefs: SharedPreferences): MarkedSort =
+        runCatching { MarkedSort.valueOf(prefs.getString(PREF_SORT, null) ?: "") }.getOrDefault(MarkedSort.NEWEST)
+
+    fun colorOrder(prefs: SharedPreferences): List<Int> {
+        val parsed = prefs.getString(PREF_COLOR_ORDER, null)?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
+        val valid = parsed.filter { it in 0 until MarkerPalette.SLOTS }.distinct()
+        return valid + (0 until MarkerPalette.SLOTS).filter { it !in valid }
+    }
+
+    fun saveColorOrder(prefs: SharedPreferences, order: List<Int>) {
+        prefs.edit().putString(PREF_COLOR_ORDER, order.joinToString(",")).apply()
+    }
+}
+
+internal fun sortMarkedVideos(list: List<MarkedVideo>, sort: MarkedSort, colorOrder: List<Int>): List<MarkedVideo> {
+    val newestFirst = compareByDescending<MarkedVideo> { it.markedAt }
+    return when (sort) {
+        MarkedSort.NEWEST -> list.sortedWith(newestFirst)
+        MarkedSort.OLDEST -> list.sortedBy { it.markedAt }
+        MarkedSort.COLOR -> {
+            val rank = colorOrder.withIndex().associate { it.value to it.index }
+            list.sortedWith(compareBy<MarkedVideo> { rank[MarkerPalette.slot(it.color)] ?: Int.MAX_VALUE }.then(newestFirst))
+        }
+        MarkedSort.POINTS -> list.sortedWith(compareByDescending<MarkedVideo> { it.points }.then(newestFirst))
+    }
+}
+
+/** Dostęp do listy oznaczonych filmów i tagów. Wywołuj poza głównym wątkiem. */
+internal object MarkedVideos {
+    private fun db(context: Context) = ProfileRepository.database(context)
+
+    fun list(context: Context, profile: String): List<MarkedVideo> {
+        val database = db(context).readableDatabase
+        val tagsByKey = mutableMapOf<String, MutableList<MarkerTag>>()
+        database.rawQuery(
+            "SELECT l.material_key, t.id, t.name FROM ${ProfileDatabase.TAG_LINKS_TABLE} l " +
+                "JOIN ${ProfileDatabase.TAGS_TABLE} t ON t.id = l.tag_id WHERE l.profile_id = ? ORDER BY t.name COLLATE NOCASE",
+            arrayOf(profile)
+        ).use { c -> while (c.moveToNext()) tagsByKey.getOrPut(c.getString(0)) { mutableListOf() }.add(MarkerTag(c.getLong(1), c.getString(2))) }
+        return database.query(
+            ProfileDatabase.MARKERS_TABLE,
+            arrayOf("material_key", ProfileDatabase.COL_MARKER_URL, "marked_at", ProfileDatabase.COL_MARKER_COLOR),
+            "profile_id = ?", arrayOf(profile), null, null, "marked_at DESC"
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val key = c.getString(0)
+                    add(MarkedVideo(profile, key, c.getString(1), c.getLong(2), c.getInt(3), tagsByKey[key].orEmpty()))
+                }
+            }
+        }
+    }
+
+    fun allTags(context: Context): List<MarkerTag> =
+        db(context).readableDatabase.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name"), null, null, null, null,
+            "name COLLATE NOCASE").use { c -> buildList { while (c.moveToNext()) add(MarkerTag(c.getLong(0), c.getString(1))) } }
+
+    /** Tworzy tag (nazwa unikalna bez względu na wielkość liter); przy istniejącej nazwie zwraca istniejący tag. */
+    fun createTag(context: Context, rawName: String): MarkerTag? {
+        val name = rawName.trim().replace(Regex("\\s+"), " ").take(MAX_TAG_LENGTH)
+        if (name.isEmpty()) return null
+        val database = db(context).writableDatabase
+        database.insertWithOnConflict(ProfileDatabase.TAGS_TABLE, null, ContentValues().apply { put("name", name) },
+            android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
+        return database.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name"), "name = ? COLLATE NOCASE", arrayOf(name),
+            null, null, null).use { c -> if (c.moveToFirst()) MarkerTag(c.getLong(0), c.getString(1)) else null }
+    }
+
+    fun deleteTag(context: Context, tagId: Long) {
+        val database = db(context).writableDatabase
+        database.beginTransaction()
+        try {
+            database.delete(ProfileDatabase.TAG_LINKS_TABLE, "tag_id = ?", arrayOf(tagId.toString()))
+            database.delete(ProfileDatabase.TAGS_TABLE, "id = ?", arrayOf(tagId.toString()))
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    fun setTag(context: Context, profile: String, keys: Collection<String>, tagId: Long, on: Boolean) {
+        val database = db(context).writableDatabase
+        database.beginTransaction()
+        try {
+            for (key in keys) {
+                if (on) {
+                    database.insertWithOnConflict(ProfileDatabase.TAG_LINKS_TABLE, null, ContentValues().apply {
+                        put("profile_id", profile); put("material_key", key); put("tag_id", tagId)
+                    }, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
+                } else {
+                    database.delete(ProfileDatabase.TAG_LINKS_TABLE, "profile_id = ? AND material_key = ? AND tag_id = ?",
+                        arrayOf(profile, key, tagId.toString()))
+                }
+            }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    const val MAX_TAG_LENGTH = 24
+}

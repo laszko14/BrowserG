@@ -33,6 +33,8 @@ internal object ProfileBackup {
                 val id = ProfileDatabase.COL_ID
                 target.delete(ProfileDatabase.MARKERS_TABLE, "profile_id != ? AND profile_id NOT IN (SELECT $id FROM $table)",
                     arrayOf(WebProfiles.DEFAULT_ID))
+                target.delete(ProfileDatabase.TAG_LINKS_TABLE, "profile_id != ? AND profile_id NOT IN (SELECT $id FROM $table)",
+                    arrayOf(WebProfiles.DEFAULT_ID))
                 target.setTransactionSuccessful()
             } finally {
                 target.endTransaction()
