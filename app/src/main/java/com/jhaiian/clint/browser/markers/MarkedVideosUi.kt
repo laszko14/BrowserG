@@ -132,7 +132,7 @@ private fun MarkedTopBar(c: MarkedVideosController, shown: List<MarkedVideo>, se
                 if (c.searchOpen) { c.searchOpen = false; c.query = "" } else c.searchOpen = true
             }
             BarIcon(if (c.viewGrid) Icons.Filled.ViewList else Icons.Filled.GridView,
-                if (c.viewGrid) R.string.marked_videos_view_list else R.string.marked_videos_view_grid, colors.iconTint) { c.setViewGrid(!c.viewGrid) }
+                if (c.viewGrid) R.string.marked_videos_view_list else R.string.marked_videos_view_grid, colors.iconTint) { c.chooseViewGrid(!c.viewGrid) }
             BarIcon(Icons.Filled.Sort, R.string.marked_videos_sort, colors.iconTint) { c.sortDialog = true }
             BarIcon(Icons.Filled.Sell, R.string.marked_videos_manage_tags, colors.iconTint) { c.tagManageDialog = true }
         }
@@ -492,8 +492,8 @@ private fun MarkedSortDialogs(c: MarkedVideosController) {
             text = {
                 Column {
                     MarkedSort.entries.forEach { mode ->
-                        Row(Modifier.fillMaxWidth().clickable { c.setSort(mode); c.sortDialog = false }, verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = c.sort == mode, onClick = { c.setSort(mode); c.sortDialog = false })
+                        Row(Modifier.fillMaxWidth().clickable { c.chooseSort(mode); c.sortDialog = false }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = c.sort == mode, onClick = { c.chooseSort(mode); c.sortDialog = false })
                             Text(markedSortLabel(mode), color = colors.popupText)
                         }
                     }
@@ -522,7 +522,7 @@ private fun MarkedSortDialogs(c: MarkedVideosController) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { c.orderDialog = false; c.setSort(MarkedSort.COLOR) }) { Text(stringResource(R.string.marked_videos_sort_by_color), color = colors.primary) } },
+            confirmButton = { TextButton(onClick = { c.orderDialog = false; c.chooseSort(MarkedSort.COLOR) }) { Text(stringResource(R.string.marked_videos_sort_by_color), color = colors.primary) } },
             dismissButton = { TextButton(onClick = { c.orderDialog = false }) { Text(stringResource(R.string.marked_videos_done), color = colors.primary) } }
         )
     }

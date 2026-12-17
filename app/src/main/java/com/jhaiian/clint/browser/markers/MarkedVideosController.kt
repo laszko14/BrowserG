@@ -123,12 +123,12 @@ internal class MarkedVideosController(
         selection = if (video.key in selection) selection - video.key else selection + video.key
     }
 
-    fun setSort(mode: MarkedSort) {
+    fun chooseSort(mode: MarkedSort) {
         sort = mode
         prefs.edit().putString(MarkedVideosPrefs.PREF_SORT, mode.name).apply()
     }
 
-    fun setViewGrid(grid: Boolean) {
+    fun chooseViewGrid(grid: Boolean) {
         viewGrid = grid
         prefs.edit().putBoolean(MarkedVideosPrefs.PREF_VIEW_GRID, grid).apply()
     }
