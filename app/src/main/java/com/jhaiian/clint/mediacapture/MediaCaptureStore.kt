@@ -12,6 +12,8 @@ object MediaCaptureStore {
     private const val SEGMENT_SPAM_WINDOW_MILLIS = 15_000L
     private const val SEGMENT_SPAM_THRESHOLD = 5
     private const val MAX_SEEN_URLS = 2048
+    private const val MAX_REDIRECTS = 256
+    private const val MAX_REDIRECT_HOPS = 8
     private const val MAX_TEMPLATES = 512
     private const val MAX_ITEMS = 256
 
@@ -23,7 +25,18 @@ object MediaCaptureStore {
         val templateCounts = ConcurrentHashMap<String, TemplateWindow>()
         val generation = AtomicInteger(0)
         @Volatile var pageUrl: String? = null
+        val redirects = LinkedHashMap<String, String>()
+        val responses = LinkedHashMap<String, StreamResponseInfo>()
     }
+
+    /** Facts from the server response for one media request. Cookies are never part of it. */
+    data class StreamResponseInfo(
+        val status: Int,
+        val contentLength: Long?,
+        val acceptRanges: String?,
+        val contentType: String?,
+        val contentRangeTotal: Long?
+    )
 
     private val tabs = ConcurrentHashMap<String, TabState>()
 
@@ -48,6 +61,38 @@ object MediaCaptureStore {
 
     fun contains(tabId: String, url: String): Boolean =
         tabs[tabId]?.items?.value?.any { it.url == url || it.groupUrl == url } == true
+
+    fun recordRedirect(tabId: String, from: String, to: String) {
+        if (from == to) return
+        val map = stateFor(tabId).redirects
+        synchronized(map) {
+            map[from] = to
+            while (map.size > MAX_REDIRECTS) map.remove(map.keys.first())
+        }
+    }
+
+    /** Follows the recorded redirect chain to the last address the browser was sent to. */
+    fun resolveFinalUrl(tabId: String, url: String): String {
+        val map = tabs[tabId]?.redirects ?: return url
+        var current = url
+        synchronized(map) {
+            repeat(MAX_REDIRECT_HOPS) {
+                current = map[current] ?: return current
+            }
+        }
+        return current
+    }
+
+    fun recordResponse(tabId: String, url: String, info: StreamResponseInfo) {
+        val map = stateFor(tabId).responses
+        synchronized(map) {
+            map[url] = info
+            while (map.size > MAX_REDIRECTS) map.remove(map.keys.first())
+        }
+    }
+
+    fun responseFor(tabId: String, url: String): StreamResponseInfo? =
+        tabs[tabId]?.responses?.let { synchronized(it) { it[url] } }
 
     fun updatePageUrl(tabId: String, url: String?) {
         stateFor(tabId).pageUrl = url
@@ -139,6 +184,8 @@ object MediaCaptureStore {
     fun clearForTab(tabId: String) {
         val state = tabs[tabId] ?: return
         synchronized(state.seenUrls) { state.seenUrls.clear() }
+        synchronized(state.redirects) { state.redirects.clear() }
+        synchronized(state.responses) { state.responses.clear() }
         state.templateCounts.clear()
         state.generation.incrementAndGet()
         state.items.value = emptyList()

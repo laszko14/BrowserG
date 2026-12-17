@@ -53,7 +53,10 @@ import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.showClintSnackbar
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.util.formatUiFileSize
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,10 +146,14 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     } else {
         media.url
     }
-    return openMpvAlpha(media, playbackUrl, tab.webView)
+    return openMpvAlpha(media, playbackUrl, tab.webView, tab.title, tabId)
 }
 
-private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source: ClintWebView): Boolean {
+private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String, source: ClintWebView, pageTitle: String?, tabId: String): Boolean {
+    // If the address redirected (e.g. a PHP script to a CDN link with a token), hand over the address the browser ended on.
+    val finalUrl = MediaCaptureStore.resolveFinalUrl(tabId, originalUrl)
+    val url = finalUrl.takeIf { isPlayableMediaUrl(it) } ?: originalUrl
+    val streamInfo = buildStreamInfo(media, url, originalUrl, MediaCaptureStore.responseFor(tabId, url) ?: MediaCaptureStore.responseFor(tabId, originalUrl))
     val mime = when (media.format.uppercase(Locale.ROOT)) {
         "HLS" -> "application/vnd.apple.mpegurl"
         "DASH" -> "application/dash+xml"
@@ -157,26 +164,37 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, url: String, source:
     val userAgent = sequenceOf(
         mediaCaptureRequestHeader(media, "User-Agent"), source.settings.userAgentString, ClintGecko.defaultUserAgent()
     ).filterNotNull().firstOrNull { it.isSafePlaybackHeader() }
+    // Full page address as the browser sent it (many servers check the whole Referer, not only the host).
+    // Fragment and credentials are dropped; the value goes only to the player the user chose.
     val referer = sequenceOf(mediaCaptureRequestHeader(media, "Referer"), media.pageUrl)
         .filterNotNull()
         .mapNotNull { playbackHttpUri(it) }
         .firstOrNull()
-        // Paths and queries can include credentials or private identifiers. Send only the origin.
-        ?.let { "${it.scheme}://${it.host}${if (it.port == -1) "" else ":${it.port}"}/" }
+        ?.takeIf { it.encodedUserInfo == null }
+        ?.buildUpon()?.fragment(null)?.build()?.toString()
+        ?.takeIf { it.length <= MAX_PLAYBACK_HEADER_CHARS && it.isSafePlaybackHeader() }
+    // The remaining headers are copied from the request the browser really sent for this stream.
+    val extraHeaders = PLAYBACK_FORWARD_HEADERS.mapNotNull { name ->
+        mediaCaptureRequestHeader(media, name)
+            ?.takeIf { it.length <= MAX_PLAYBACK_HEADER_CHARS && it.isSafePlaybackHeader() }
+            ?.let { name to it }
+    }
+    val title = pageTitle?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 && it.isSafePlaybackHeader() }
     if (!PreferenceManager.getDefaultSharedPreferences(this).getBoolean(PREF_PLAY_SEND_COOKIES, true)) {
-        return launchMpvAlpha(media, url, source, mime, userAgent, referer, "")
+        return launchMpvAlpha(media, url, source, mime, userAgent, referer, "", extraHeaders, title, streamInfo)
     }
     // Cookies are read for the stream URL only (Gecko returns what applies to that origin), asynchronously
     // because the cookie store cannot be read on the main thread.
     ClintGecko.cookiesAsync(url, source.cookieStoreId) { cookie ->
-        runOnUiThread { launchMpvAlpha(media, url, source, mime, userAgent, referer, cookie) }
+        runOnUiThread { launchMpvAlpha(media, url, source, mime, userAgent, referer, cookie, extraHeaders, title, streamInfo) }
     }
     return true
 }
 
 private fun MainActivity.launchMpvAlpha(
     media: DetectedMedia, url: String, source: ClintWebView, mime: String,
-    userAgent: String?, referer: String?, cookie: String
+    userAgent: String?, referer: String?, cookie: String,
+    extraHeaders: List<Pair<String, String>>, title: String?, streamInfo: String?
 ): Boolean {
     val headers = buildList {
         if (cookie.isNotBlank() && cookie.isSafePlaybackHeader()) {
@@ -191,11 +209,18 @@ private fun MainActivity.launchMpvAlpha(
             add("Referer")
             add(referer)
         }
+        extraHeaders.forEach { (name, value) ->
+            add(name)
+            add(value)
+        }
     }.toTypedArray()
     fun viewIntent(component: ComponentName?) = Intent(Intent.ACTION_VIEW).apply {
         if (component != null) setComponent(component)
         setDataAndType(Uri.parse(url), mime)
         putExtra("headers", headers)
+        if (title != null) putExtra("title", title)
+        // Extra metadata for players that understand it (MpvG); other players ignore unknown extras.
+        if (streamInfo != null) putExtra("browserg_stream_info", streamInfo)
     }
     val chosen = readPlayPlayerComponent(this)
     try {
@@ -239,6 +264,62 @@ private fun playbackHttpUri(value: String): Uri? {
             it.port in -1..65535
     }
 }
+
+private const val MAX_PLAYBACK_HEADER_CHARS = 2048
+
+/** JSON with what the browser knows about the stream. No cookies and no headers are included. */
+private fun buildStreamInfo(media: DetectedMedia, url: String, originalUrl: String, response: MediaCaptureStore.StreamResponseInfo?): String? =
+    runCatching {
+        JSONObject().apply {
+            put("type", media.format.lowercase(Locale.ROOT))
+            if (originalUrl != url) put("originalUrl", originalUrl)
+            media.durationSeconds?.let { put("durationSeconds", it) }
+            if (media.isLive) put("isLive", true)
+            if (media.width != null && media.height != null) put("resolution", "${media.width}x${media.height}")
+            (response?.contentLength ?: response?.contentRangeTotal ?: media.sizeBytes)?.let { put("contentLength", it) }
+            response?.status?.takeIf { it > 0 }?.let { put("status", it) }
+            response?.acceptRanges?.let { put("acceptRanges", it) }
+            response?.contentType?.let { put("contentType", it) }
+            val (expiresAt, ipBound) = tokenHints(url)
+            expiresAt?.let { put("expiresAtMillis", it) }
+            if (ipBound) put("ipBoundHint", true)
+        }.takeIf { it.length() > 1 }?.toString()
+    }.getOrNull()
+
+private val EXPIRY_PARAMS = listOf("expires", "expire", "exp", "e", "validuntil", "valid_until", "expiry", "ttl_end")
+private val IP_PARAMS = listOf("ip", "clientip", "client_ip", "ipbits", "ipaddr")
+
+/** Guesses (it is only a hint) when a tokenized link stops working and whether it looks tied to an IP address. */
+private fun tokenHints(url: String): Pair<Long?, Boolean> {
+    val uri = playbackHttpUri(url) ?: return null to false
+    val names = runCatching { uri.queryParameterNames }.getOrNull() ?: return null to false
+    val byLower = names.associateBy { it.lowercase(Locale.ROOT) }
+    fun param(name: String) = byLower[name]?.let { runCatching { uri.getQueryParameter(it) }.getOrNull() }
+    var expiresAt: Long? = EXPIRY_PARAMS.firstNotNullOfOrNull { param(it)?.toLongOrNull() }?.let { v ->
+        when {
+            v in 1_000_000_000L..99_999_999_999L -> v * 1000          // epoch seconds
+            v in 100_000_000_000L..99_999_999_999_999L -> v           // epoch millis
+            else -> null
+        }
+    }
+    if (expiresAt == null) {
+        // AWS style: X-Amz-Date=20260101T000000Z plus X-Amz-Expires=<seconds>
+        val date = param("x-amz-date")
+        val ttl = param("x-amz-expires")?.toLongOrNull()
+        if (date != null && ttl != null) {
+            val start = runCatching {
+                SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(date)?.time
+            }.getOrNull()
+            if (start != null) expiresAt = start + ttl * 1000
+        }
+    }
+    return expiresAt to IP_PARAMS.any { byLower.containsKey(it) }
+}
+
+// Never forwarded: Cookie (read from the cookie store), Range and Host (set by the player itself).
+private val PLAYBACK_FORWARD_HEADERS = listOf(
+    "Accept", "Accept-Language", "Origin", "Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site"
+)
 
 private fun String.isSafePlaybackHeader(): Boolean =
     isNotBlank() && none { it.isISOControl() }

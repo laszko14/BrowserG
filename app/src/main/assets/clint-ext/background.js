@@ -523,6 +523,32 @@
     pendingCaptures.set(d.requestId, headers);
   }, { urls: ["<all_urls>"] }, ["requestHeaders"]);
 
+  // Redirect hops (e.g. remote_control.php -> CDN with a token): lets the browser hand the final address to the player.
+  browser.webRequest.onBeforeRedirect.addListener(function (d) {
+    if (!cfg.media || d.method !== "GET" || !d.redirectUrl || !isHttp(d.url) || !isHttp(d.redirectUrl)) return;
+    if (!observed[d.type]) return;
+    send({ k: "redir", u: d.url, to: d.redirectUrl, tab: d.tabId, page: pageUrlOf(d) }).catch(function () {});
+  }, { urls: ["<all_urls>"] });
+
+  // Response facts for media requests (status, size, range support); they never include cookies.
+  browser.webRequest.onHeadersReceived.addListener(function (d) {
+    if (!cfg.media || d.method !== "GET" || !(d.type === "media" || observed[d.type]) || !isHttp(d.url)) return;
+    if (d.statusCode < 200 || d.statusCode >= 300) return;
+    var url = parse(d.url);
+    if (!url || segmentPath.test(url.pathname)) return;
+    var r = { st: d.statusCode };
+    (d.responseHeaders || []).forEach(function (h) {
+      var n = h.name.toLowerCase();
+      if (n === "content-length") r.cl = h.value;
+      else if (n === "accept-ranges") r.ar = h.value;
+      else if (n === "content-type") r.ct = (h.value || "").split(";")[0].trim().toLowerCase();
+      else if (n === "content-range") r.cr = h.value;
+    });
+    if (segmentTypes[r.ct] || nonMediaTypes.test(r.ct || "")) return;
+    if (d.type !== "media" && !directMediaPath.test(url.pathname) && !/^(video|audio)\//.test(r.ct || "")) return;
+    send({ k: "resp", u: d.url, tab: d.tabId, page: pageUrlOf(d), r: r }).catch(function () {});
+  }, { urls: ["<all_urls>"] }, ["responseHeaders"]);
+
   browser.webRequest.onHeadersReceived.addListener(settleCapture, { urls: ["<all_urls>"] }, ["responseHeaders"]);
   browser.webRequest.onCompleted.addListener(settleCapture, { urls: ["<all_urls>"] }, ["responseHeaders"]);
   browser.webRequest.onErrorOccurred.addListener(function (d) {

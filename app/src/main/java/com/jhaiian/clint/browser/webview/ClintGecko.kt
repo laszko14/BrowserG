@@ -278,6 +278,10 @@ object ClintGecko {
                     handleObservation(msg)
                     null
                 }
+                "redir", "resp" -> {
+                    handleStreamFact(msg)
+                    null
+                }
                 "tab" -> {
                     onTabInfo(msg.optString("n"), msg.optInt("tabId", -1), msg.optString("storeId"))
                     null
@@ -464,6 +468,22 @@ object ClintGecko {
         )
         val page = msg.optString("page").takeIf { it.isNotEmpty() && msg.optInt("tab", -1) >= 0 }
         client.onMediaObserved(request, page)
+    }
+
+    /** Redirect hops and response facts; dropped (not queued) when the tab is not bound yet. */
+    private fun handleStreamFact(msg: JSONObject) {
+        io.execute {
+            runCatching {
+                val tabId = msg.optInt("tab", -1)
+                val view = (if (tabId >= 0) tabByExt[tabId]?.get() else null) ?: return@runCatching
+                val client = view.webViewClient ?: return@runCatching
+                if (msg.optString("k") == "redir") {
+                    client.onRedirectObserved(msg.optString("u"), msg.optString("to"))
+                } else {
+                    client.onResponseObserved(msg.optString("u"), msg.optJSONObject("r"))
+                }
+            }
+        }
     }
 
     private fun handleObservation(msg: JSONObject) {

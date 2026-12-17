@@ -406,6 +406,27 @@ class ClintWebViewClient(
         }
     }
 
+    fun onRedirectObserved(from: String, to: String) {
+        if (!isMediaCaptureEnabled() || from.isEmpty() || to.isEmpty()) return
+        com.jhaiian.clint.mediacapture.MediaCaptureStore.recordRedirect(getTabId(), from, to)
+    }
+
+    fun onResponseObserved(url: String, r: org.json.JSONObject?) {
+        if (!isMediaCaptureEnabled() || url.isEmpty() || r == null) return
+        // Content-Range "bytes 0-1/12345" carries the full size when the answer is a 206.
+        val total = r.optString("cr").substringAfterLast('/', "").toLongOrNull()
+        com.jhaiian.clint.mediacapture.MediaCaptureStore.recordResponse(
+            getTabId(), url,
+            com.jhaiian.clint.mediacapture.MediaCaptureStore.StreamResponseInfo(
+                status = r.optInt("st"),
+                contentLength = r.optString("cl").toLongOrNull()?.takeIf { it >= 0 },
+                acceptRanges = r.optString("ar").takeIf { it.isNotBlank() && it.length <= 32 },
+                contentType = r.optString("ct").takeIf { it.isNotBlank() && it.length <= 100 },
+                contentRangeTotal = total?.takeIf { it >= 0 }
+            )
+        )
+    }
+
     fun onPageMediaFound(message: org.json.JSONObject) {
         if (!isMediaCaptureEnabled()) return
         val items = message.optJSONArray("items") ?: return
