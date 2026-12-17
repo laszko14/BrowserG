@@ -24,6 +24,8 @@ class VideoMarkerMenuAction internal constructor() {
     internal var desired by mutableStateOf<Boolean?>(null)
     /** Argument: numer slotu [MarkerPalette] wybrany w okienku (ignorowany przy usuwaniu znacznika). */
     internal var perform: ((Int) -> Unit)? = null
+    /** Tagi wybrane w okienku oznaczania; ustawiane tuż przed [perform] i nadawane razem ze znacznikiem. */
+    internal var tagIds: List<Long> = emptyList()
 }
 
 internal class MarkerHandshake {
@@ -561,6 +563,8 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                 action.desired = !marked
                 action.perform = perform@{ colorId ->
                     val desired = action.desired ?: return@perform
+                    val tagIds = action.tagIds
+                    action.tagIds = emptyList()
                     action.perform = null
                     action.desired = null
                     if (!isMenuCurrent(current) || !VideoMarkerStorage.allows(access) || SystemClock.elapsedRealtime() >= expires) {
@@ -575,7 +579,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                             showMutationResult(false)
                             return@askHit
                         }
-                        setDesiredState(current, access, first.key, desired, colorId, link, checked.title)
+                        setDesiredState(current, access, first.key, desired, colorId, link, checked.title, tagIds)
                     }
                 }
             }
@@ -586,7 +590,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
     private fun isMenuCurrent(current: Document): Boolean =
         isCurrent(current) && (!current.fixture || labRunId != null && stoppingLabId == null)
 
-    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean, color: Int, url: String, rawTitle: String) {
+    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean, color: Int, url: String, rawTitle: String, tagIds: List<Long> = emptyList()) {
         val host = MarkerScoring.hostOf(url)
         val suggested = if (desired) TitleRules.suggest(activity.prefs, host, rawTitle) else ""
         // Accepted intent retains its original profile, store and wipe generation.
@@ -601,6 +605,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                 send(active, if (committed) "MARK_COMMITTED" else "INVALIDATE",
                     revisionFields(if (authorized) revision else null))
                 if (committed) note(active.view, if (desired) "mark_committed" else "unmark_committed")
+                if (committed && desired && !current.fixture) MarkedVideos.applyTagsAsync(activity, current.profile, key, tagIds)
                 if (committed && desired && !current.fixture && url.isNotEmpty()) {
                     activity.markNameRequest.value = MarkNameRequest(current.profile, key, host, rawTitle, suggested)
                 }

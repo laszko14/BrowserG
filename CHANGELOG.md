@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.22 (versionCode 31)
+
+- Okno oznaczania (z miniatury i z pływającego Play) ma pod kolorami wiersz tagów: dotknięcie zaznacza kilka tagów naraz, pole z ikoną + tworzy nowy tag i od razu go zaznacza. Wybrane tagi zapisują się razem ze znacznikiem.
+- Ostatnio użyte tagi są domyślnie zaznaczone przy następnym oznaczeniu (można je odznaczyć).
+- Zmiana koloru już oznaczonej strony nie pokazuje tagów (te zmieniasz na liście).
+
 # 0.9.17 (versionCode 26)
 
 - Lista znaczników pokazuje nazwę filmu zamiast surowego adresu (adres jest pod nazwą, a gdy nazwy nie ma, pokazuje się sam adres). Wyszukiwanie obejmuje też nazwy.

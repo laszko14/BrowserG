@@ -48,6 +48,15 @@ internal object MarkedVideosPrefs {
     /** true = film z którymkolwiek z wybranych tagów, false (domyślnie) = ze wszystkimi wybranymi. */
     const val PREF_TAG_MODE_ANY = "marked_videos_tag_mode_any"
     const val PREF_PANEL_TAB = "right_panel_tab"
+    /** Tagi (id po przecinku) zaznaczone ostatnio w oknie oznaczania; są domyślnie zaznaczone przy następnym oznaczeniu. */
+    const val PREF_DEFAULT_TAGS = "marker_default_tag_ids"
+
+    fun defaultTags(prefs: SharedPreferences): Set<Long> =
+        prefs.getString(PREF_DEFAULT_TAGS, null)?.split(',')?.mapNotNull { it.trim().toLongOrNull() }?.toSet().orEmpty()
+
+    fun saveDefaultTags(prefs: SharedPreferences, ids: Collection<Long>) {
+        prefs.edit().putString(PREF_DEFAULT_TAGS, ids.joinToString(",")).apply()
+    }
 
     fun sort(prefs: SharedPreferences): MarkedSort =
         runCatching { MarkedSort.valueOf(prefs.getString(PREF_SORT, null) ?: "") }.getOrDefault(MarkedSort.NEWEST)
@@ -176,6 +185,16 @@ internal object MarkedVideos {
         } finally {
             database.endTransaction()
         }
+    }
+
+    private val tagWriter = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Nadaje tagi świeżo oznaczonemu filmowi (w tle, po zapisie znacznika). */
+    fun applyTagsAsync(context: Context, profile: String, key: String, tagIds: Collection<Long>) {
+        if (tagIds.isEmpty()) return
+        val app = context.applicationContext
+        val ids = tagIds.toList()
+        tagWriter.execute { runCatching { ids.forEach { setTag(app, profile, listOf(key), it, true) } } }
     }
 
     const val MAX_TAG_LENGTH = 24

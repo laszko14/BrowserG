@@ -73,9 +73,13 @@ internal fun VideoMarkerActionRow(action: VideoMarkerMenuAction?, dismiss: () ->
         }
     }
     if (pickingColor) {
-        com.jhaiian.clint.browser.markers.MarkerColorDialog(
-            onPick = { color ->
+        com.jhaiian.clint.browser.markers.PageMarkDialog(
+            currentSlot = null,
+            titleRes = R.string.video_markers_color_title,
+            onRemove = null,
+            onPick = { color, tagIds ->
                 pickingColor = false
+                action.tagIds = tagIds
                 action.perform?.invoke(color)
                 dismiss()
             },

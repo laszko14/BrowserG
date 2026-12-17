@@ -366,13 +366,13 @@ internal fun QuickPlayFab(
     if (markDialog && markAvailable && markKey != null && markUrl != null) {
         PageMarkDialog(
             currentSlot = markedSlot,
-            onPick = { slot ->
+            onPick = { slot, tagIds ->
                 markDialog = false
                 if (markedSlot == null) {
                     // Nowy znacznik: nazwa z tytułu strony (bez dopisku serwisu) i prośba o zatwierdzenie.
                     val host = com.jhaiian.clint.browser.markers.MarkerScoring.hostOf(markUrl)
                     val suggested = com.jhaiian.clint.browser.markers.TitleRules.suggest(prefs, host, tab.title)
-                    PageMarkers.apply(appContext, markProfile, markKey, markUrl, true, slot, suggested)
+                    PageMarkers.apply(appContext, markProfile, markKey, markUrl, true, slot, suggested, tagIds)
                     activity.markNameRequest.value = com.jhaiian.clint.browser.markers.MarkNameRequest(markProfile, markKey, host, tab.title, suggested)
                 } else PageMarkers.apply(appContext, markProfile, markKey, markUrl, true, slot)
             },
