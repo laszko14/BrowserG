@@ -787,7 +787,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             uiState.video.active || uiState.isFullscreen
         tabManager.activeTab?.webView?.onAppStopped(keepActive)
         stoppedAtElapsed = android.os.SystemClock.elapsedRealtime()
-        com.jhaiian.clint.browser.delegates.publishTabStats()
+        publishTabStats()
         com.jhaiian.clint.browser.delegates.perfLog(
             "onStop tabs=${tabManager.count} keepActive=$keepActive ms=${stoppedAtElapsed - perfStart}"
         )
