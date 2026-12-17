@@ -53,7 +53,7 @@ internal class ProfileDatabase(context: Context) :
             )
         }
 
-        private fun createMarkersTable(db: SQLiteDatabase) {
+        internal fun createMarkersTable(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE $MARKERS_TABLE (
                     profile_id TEXT NOT NULL,
@@ -67,7 +67,7 @@ internal class ProfileDatabase(context: Context) :
         }
 
         /** Tagi są globalne (wspólne dla profili); powiązanie wskazuje film przez (profil, klucz materiału). */
-        private fun createTagTables(db: SQLiteDatabase) {
+        internal fun createTagTables(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE IF NOT EXISTS $TAGS_TABLE (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,

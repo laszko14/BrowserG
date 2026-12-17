@@ -4,6 +4,11 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.12 (versionCode 21)
+
+- Kopia zapasowa (kategoria Profile) obejmuje teraz znaczniki filmów (adres, kolor, data), listę tagów i przypisania tagów do filmów. Przywracanie zastępuje znaczniki i tagi tymi z kopii. Starsze kopie bez znaczników przywracają się jak dotąd i nie ruszają obecnych znaczników ani tagów. Kopie zawierają teraz adresy oznaczonych stron, więc warto je szyfrować.
+- Poprawka buildu 0.9.11: konflikt sygnatur JVM w kontrolerze listy (`setSort`, `setViewGrid`).
+
 # 0.9.11 (versionCode 20)
 
 - Tagi: dowolnie wiele tagów na film; nowe okno „Zarządzaj tagami” (tworzenie, zmiana nazwy, usuwanie, liczba filmów przy tagu) w jednym miejscu.
