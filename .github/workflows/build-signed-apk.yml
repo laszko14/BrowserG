@@ -52,12 +52,23 @@ jobs:
             ./gradlew assembleGithubRelease -PonlyAbi=${{ inputs.abi }}
           fi
 
+      - name: Read version
+        id: ver
+        run: |
+          set -euo pipefail
+          VN=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          VC=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -1)
+          SHA=$(git rev-parse --short HEAD)
+          [ -n "$VN" ] && [ -n "$VC" ] || { echo "::error::Cannot read version"; exit 1; }
+          echo "tag=BrowserG-v${VN}-${VC}-${SHA}" >> "$GITHUB_OUTPUT"
+
       - name: Sign APKs (apksigner v2/v3)
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KA: ${{ secrets.ANDROID_KEY_ALIAS }}
           KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TAG: ${{ steps.ver.outputs.tag }}
         run: |
           set -euo pipefail
           KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
@@ -66,7 +77,8 @@ jobs:
           mkdir -p signed
           for apk in app/build/outputs/apk/github/release/*-release-unsigned.apk app/build/outputs/apk/github/release/*-release.apk; do
             [ -f "$apk" ] || continue
-            out="signed/$(basename "$apk" | sed 's/-unsigned//')"
+            abi_part=$(basename "$apk" .apk | sed 's/-unsigned//; s/^app-//; s/-github-release$//')
+            out="signed/${TAG}-${abi_part}.apk"
             "$BT/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KA" \
               --ks-pass env:KSP --key-pass env:KP --out "$out" "$apk"
             "$BT/apksigner" verify --verbose --print-certs "$out" | grep -E "Verifies|Signer #1 certificate SHA-256"
@@ -78,6 +90,6 @@ jobs:
       - name: Upload signed APKs
         uses: actions/upload-artifact@v7
         with:
-          name: BrowserG-${{ inputs.abi }}-signed
+          name: ${{ steps.ver.outputs.tag }}-${{ inputs.abi }}
           path: signed/*.apk
           if-no-files-found: error

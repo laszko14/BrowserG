@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.15 (versionCode 24)
+
+- Workflow „Build signed APK”: plik i artefakt mają nazwę z wersją i skrótem commita, np. `BrowserG-v0.9.15-24-abc1234-arm64-v8a.apk`, więc kolejne buildy się nie nadpisują. Wersja jest czytana z `app/build.gradle.kts`. Kod aplikacji bez zmian.
+
 # 0.9.14 (versionCode 23)
 
 - Pływający przycisk Play / lista wykrytych wideo ma trzeci segment: zakładka „Oznacz tę stronę”. Pozwala oznaczyć kolorem (4 kolory, punkty jak na miniaturach) stronę, na której właśnie jesteś, albo zmienić kolor i usunąć znacznik. Ikona pokazuje kolor znacznika.
