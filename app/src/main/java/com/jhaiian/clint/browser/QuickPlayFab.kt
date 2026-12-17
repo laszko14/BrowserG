@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material3.Icon
@@ -27,7 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +76,13 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.delegates.isPlayableVideo
 import com.jhaiian.clint.browser.delegates.mountMediaCaptureDialogForTab
 import com.jhaiian.clint.browser.delegates.playCapturedVideo
+import com.jhaiian.clint.browser.markers.MarkerPalette
+import com.jhaiian.clint.browser.markers.PageMarkDialog
+import com.jhaiian.clint.browser.markers.PageMarkers
+import com.jhaiian.clint.browser.markers.VideoMarkerStorage
 import com.jhaiian.clint.mediacapture.MediaCaptureStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.jhaiian.clint.ui.status.formatCompactCount
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import kotlin.math.ceil
@@ -134,14 +144,34 @@ internal fun QuickPlayFab(
     val colors = LocalClintColors.current
     val density = LocalDensity.current
     val prefs = activity.prefs
+    // Przycisk „Oznacz stronę” (kolor/punkty jak na miniaturach); tylko w zwykłych kartach, gdy znaczniki są włączone.
+    val markUrl = remember(pageUrl) { PageMarkers.cleanUrl(pageUrl) }
+    val markKey = remember(markUrl) { markUrl?.let(PageMarkers::keyFor) }
+    val markAvailable = markKey != null && markUrl != null && !tab.isIncognito &&
+        prefs.getBoolean(VideoMarkerStorage.PREF_ENABLED, true)
+    val markProfile = tab.profileId
+    val appContext = activity.applicationContext
+    var markRevision by remember { mutableIntStateOf(0) }
+    var markedSlot by remember(markKey, markProfile) { mutableStateOf<Int?>(null) }
+    var markDialog by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val observer: (String?, Long?) -> Unit = { _, _ -> markRevision++ }
+        VideoMarkerStorage.observe(observer)
+        onDispose { VideoMarkerStorage.removeObserver(observer) }
+    }
+    LaunchedEffect(markKey, markProfile, markRevision, markAvailable) {
+        markedSlot = if (markAvailable && markKey != null) withContext(Dispatchers.IO) { PageMarkers.colorOf(appContext, markProfile, markKey) } else null
+    }
     val playWidth = 72.dp
     val listWidth = 52.dp
+    val markWidth = if (markAvailable) 52.dp else 0.dp
     val badgeTargetPx = with(density) { ceil(48.dp.toPx()).toInt() }
     val badgeTarget = with(density) { badgeTargetPx.toDp() }
     val buttonHeight = 52.dp
     val bodyOverlap = 8.dp
     val playWidthPx = with(density) { playWidth.roundToPx() }
-    val widthPx = playWidthPx + with(density) { listWidth.roundToPx() }
+    val listWidthPx = with(density) { listWidth.roundToPx() }
+    val widthPx = playWidthPx + listWidthPx + with(density) { markWidth.roundToPx() }
     val heightPx = badgeTargetPx + with(density) { buttonHeight.roundToPx() }
     val capsuleWidth = with(density) { widthPx.toDp() }
     val capsuleHeight = with(density) { heightPx.toDp() }
@@ -150,6 +180,7 @@ internal fun QuickPlayFab(
     val playLabel = stringResource(R.string.media_capture_play_best)
     val listLabel = stringResource(R.string.media_capture_quick_open_list)
     val badgeLabel = stringResource(R.string.media_capture_quick_count, items.size)
+    val markLabel = stringResource(if (markedSlot == null) R.string.video_markers_page_mark else R.string.video_markers_page_marked)
     val play: () -> Unit = {
         if (MediaCaptureStore.generation(tabId) == generation) activity.playCapturedVideo(tabId)
     }
@@ -211,6 +242,11 @@ internal fun QuickPlayFab(
             ) {}
             Box(
                 modifier = Modifier.absoluteOffset { IntOffset(playWidthPx, 0) }.align(AbsoluteAlignment.BottomLeft)
+                    .width(1.dp).height(buttonHeight + bodyOverlap - 6.dp)
+                    .background(colors.divider)
+            )
+            if (markAvailable) Box(
+                modifier = Modifier.absoluteOffset { IntOffset(playWidthPx + listWidthPx, 0) }.align(AbsoluteAlignment.BottomLeft)
                     .width(1.dp).height(buttonHeight + bodyOverlap - 6.dp)
                     .background(colors.divider)
             )
@@ -282,12 +318,27 @@ internal fun QuickPlayFab(
                     }
                     Box(
                         modifier = Modifier.size(listWidth, buttonHeight)
-                            .clip(RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
+                            .clip(if (markAvailable) RoundedCornerShape(0.dp) else RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
                             .clickable(role = Role.Button, onClickLabel = listLabel, onClick = openList)
                             .semantics { contentDescription = listLabel },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null, tint = colors.buttonIconTint)
+                    }
+                    if (markAvailable) Box(
+                        modifier = Modifier.size(markWidth, buttonHeight)
+                            .clip(RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
+                            .clickable(role = Role.Button, onClickLabel = markLabel) { markDialog = true }
+                            .semantics { contentDescription = markLabel },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val slot = markedSlot
+                        Icon(
+                            if (slot == null) Icons.Filled.BookmarkBorder else Icons.Filled.Bookmark,
+                            contentDescription = null,
+                            tint = if (slot == null) colors.buttonIconTint else MarkerPalette.color(prefs, slot),
+                            modifier = Modifier.size(28.dp)
+                        )
                     }
                 }
             }
@@ -308,5 +359,13 @@ internal fun QuickPlayFab(
                 }
             }
         }
+    }
+    if (markDialog && markAvailable && markKey != null && markUrl != null) {
+        PageMarkDialog(
+            currentSlot = markedSlot,
+            onPick = { slot -> markDialog = false; PageMarkers.apply(appContext, markProfile, markKey, markUrl, true, slot) },
+            onRemove = { markDialog = false; PageMarkers.apply(appContext, markProfile, markKey, markUrl, false, 0) },
+            onCancel = { markDialog = false }
+        )
     }
 }

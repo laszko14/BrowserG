@@ -57,4 +57,8 @@
     <string name="marked_videos_tag_open_all">Otwórz wszystkie z tym tagiem w jednej grupie</string>
     <string name="marked_videos_tag_color_title">Kolor tagu „%1$s”</string>
     <string name="marked_videos_tag_color_none">Bez koloru</string>
+    <string name="video_markers_page_mark">Oznacz tę stronę</string>
+    <string name="video_markers_page_marked">Strona oznaczona: zmień kolor lub usuń</string>
+    <string name="video_markers_page_mark_title">Oznacz tę stronę</string>
+    <string name="video_markers_page_marked_title">Strona oznaczona</string>
 </resources>

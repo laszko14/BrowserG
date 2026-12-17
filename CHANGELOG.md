@@ -4,6 +4,11 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.14 (versionCode 23)
+
+- Pływający przycisk Play / lista wykrytych wideo ma trzeci segment: zakładka „Oznacz tę stronę”. Pozwala oznaczyć kolorem (4 kolory, punkty jak na miniaturach) stronę, na której właśnie jesteś, albo zmienić kolor i usunąć znacznik. Ikona pokazuje kolor znacznika.
+- Znacznik używa tego samego klucza co miniatura tej strony na liście (adres bez fragmentu #), więc po powrocie na listę miniatura jest już oznaczona, a film pojawia się w „Oznaczone filmy” z adresem. Przycisk jest ukryty w kartach prywatnych, przy wyłączonych znacznikach i na stronach, których nie da się oznaczyć (strona główna serwisu, wyniki wyszukiwania itp.).
+
 # 0.9.13 (versionCode 22)
 
 - Tagi mają kolor do wyboru z 8 odcieni (kropka przy tagu w „Zarządzaj tagami”); kolor widać na belkach i kafelkach. Baza profili w wersji 6 (kolumna `color` w tagach, migracja bez utraty danych); kolory tagów są też w kopii zapasowej.
