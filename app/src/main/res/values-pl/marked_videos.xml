@@ -61,4 +61,9 @@
     <string name="video_markers_page_marked">Strona oznaczona: zmień kolor lub usuń</string>
     <string name="video_markers_page_mark_title">Oznacz tę stronę</string>
     <string name="video_markers_page_marked_title">Strona oznaczona</string>
+    <string name="marked_videos_name_title">Nazwa filmu</string>
+    <string name="marked_videos_name_hint">Nazwa filmu</string>
+    <string name="marked_videos_name_confirm">Zatwierdź</string>
+    <string name="marked_videos_name_keep">Zostaw propozycję</string>
+    <string name="marked_videos_rename">Zmień nazwę</string>
 </resources>

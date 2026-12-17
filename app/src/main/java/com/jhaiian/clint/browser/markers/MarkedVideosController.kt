@@ -58,6 +58,7 @@ internal class MarkedVideosController(
     var deleteTagTarget by mutableStateOf<MarkerTag?>(null)
     var renameTagTarget by mutableStateOf<MarkerTag?>(null)
     var colorTagTarget by mutableStateOf<MarkerTag?>(null)
+    var renameVideoTarget by mutableStateOf<MarkedVideo?>(null)
     var sortDialog by mutableStateOf(false)
     var orderDialog by mutableStateOf(false)
     var hostDialog by mutableStateOf(false)
@@ -66,7 +67,7 @@ internal class MarkedVideosController(
 
     val anyDialogOpen: Boolean
         get() = menuTarget != null || colorTargets != null || tagTargets != null || deleteTargets != null ||
-            deleteTagTarget != null || renameTagTarget != null || colorTagTarget != null || sortDialog || orderDialog || hostDialog ||
+            deleteTagTarget != null || renameTagTarget != null || colorTagTarget != null || renameVideoTarget != null || sortDialog || orderDialog || hostDialog ||
             tagFilterDialog || tagManageDialog
 
     fun reload() {
@@ -114,7 +115,7 @@ internal class MarkedVideosController(
         val q = query.trim()
         if (q.isEmpty()) return true
         return q.split(' ').filter { it.isNotEmpty() }.all { term ->
-            v.url.contains(term, ignoreCase = true) || v.tags.any { it.name.contains(term, ignoreCase = true) }
+            v.url.contains(term, ignoreCase = true) || v.title.contains(term, ignoreCase = true) || v.tags.any { it.name.contains(term, ignoreCase = true) }
         }
     }
 
@@ -239,6 +240,14 @@ internal class MarkedVideosController(
     /** Otwiera w jednej grupie wszystkie filmy z danym tagiem (z całego profilu, niezależnie od filtrów). */
     fun openTagGroup(tag: MarkerTag) {
         openGroup(videos.filter { v -> v.tags.any { it.id == tag.id } }.map { it.key })
+    }
+
+    fun renameVideo(video: MarkedVideo, title: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { MarkedVideos.setTitle(context, profile, video.key, title) }
+            TitleRules.learn(prefs, video.host, video.title, title)
+            reload()
+        }
     }
 
     fun renameTag(tag: MarkerTag, name: String) {

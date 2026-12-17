@@ -177,12 +177,13 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             )
         }
 
+        com.jhaiian.clint.browser.markers.MarkNameHost(activity)
         val floatingControlsVisible = !state.isFullscreen && !state.isHomePage &&
             !state.searchOverlayOpen && !tabSwitcherOpen && !activity.sideDrawer.active
         val tabId = state.activeTabId
         if (tabId != null && floatingControlsVisible && state.isMediaCaptureEnabled &&
             !state.isShortcutFrameless && activity.tabManager.activeTab?.isRefreshLinkTab != true &&
-            (LocalWindowInfo.current.isWindowFocused || activity.quickPlayMarkDialogOpen.value) &&
+            (LocalWindowInfo.current.isWindowFocused || activity.quickPlayMarkDialogOpen.value || activity.markNameRequest.value != null) &&
             !hasQuickPlayOverlay(activity, state)
         ) {
             val topToolbar = state.topBarFullHeightPx -

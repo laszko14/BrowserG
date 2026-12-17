@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.17 (versionCode 26)
+
+- Lista znaczników pokazuje nazwę filmu zamiast surowego adresu (adres jest pod nazwą, a gdy nazwy nie ma, pokazuje się sam adres). Wyszukiwanie obejmuje też nazwy.
+- Po oznaczeniu pojawia się okno „Nazwa filmu” z proponowaną nazwą: „Zatwierdź” zapisuje ją (można poprawić), „Zostaw propozycję” zostawia zapisaną. Z pływającego Play propozycją jest tytuł strony, z miniatury skrypt strony czyta nazwę z karty (title, aria-label, nagłówek, alt, tekst linku) jako osobne pole poza kluczem znacznika.
+- Dopisek serwisu w tytule (np. „... - NazwaSerwisu”) jest odcinany automatycznie, gdy zawiera nazwę hosta. Gdy usuniesz taki dopisek ręcznie, aplikacja zapamiętuje go dla tego serwisu i odcina przy kolejnych oznaczeniach.
+- Menu przytrzymania: „Zmień nazwę”. Baza profili w wersji 7 (kolumna `title`, migracja bez utraty danych), tytuły są w kopii zapasowej. Starsze znaczniki nie mają nazwy i pokazują adres.
+- Wskazywanie tytułu palcem na stronie z zapamiętaniem miejsca dla serwisu jest planowane na kolejny etap.
+
 # 0.9.16 (versionCode 25)
 
 - Poprawka: okno wyboru koloru z przycisku „Oznacz tę stronę” (pływający Play) znikało po ułamku sekundy. Okno zabiera fokus oknu aktywności, a ekran główny ukrywa pływający przycisk bez fokusu, więc razem z przyciskiem znikał stan okna. Stan okna trzyma teraz aktywność, a przycisk zostaje na ekranie, gdy okno jest otwarte.

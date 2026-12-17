@@ -47,14 +47,14 @@ internal object PageMarkers {
     fun colorOf(context: Context, profile: String, key: String): Int? =
         runCatching { SqliteVideoMarkerStore(context.applicationContext).markedColors(profile, setOf(key))[key] }.getOrNull()
 
-    fun apply(context: Context, profile: String, key: String, url: String, desired: Boolean, slot: Int) {
+    fun apply(context: Context, profile: String, key: String, url: String, desired: Boolean, slot: Int, title: String = "") {
         val store = SqliteVideoMarkerStore(context.applicationContext)
         val access = VideoMarkerStorage.access(profile, store)
         if (access == null) {
             Toast.makeText(context, R.string.video_markers_action_failed, Toast.LENGTH_SHORT).show()
             return
         }
-        VideoMarkerStorage.mutate(access, store, key, desired, slot, url) { result, _ ->
+        VideoMarkerStorage.mutate(access, store, key, desired, slot, url, title) { result, _ ->
             if (result == MarkerMutationResult.UNCONFIRMED) Toast.makeText(context, R.string.video_markers_action_failed, Toast.LENGTH_SHORT).show()
         }
     }

@@ -61,4 +61,9 @@
     <string name="video_markers_page_marked">Marked page: change color or remove</string>
     <string name="video_markers_page_mark_title">Mark this page</string>
     <string name="video_markers_page_marked_title">Marked page</string>
+    <string name="marked_videos_name_title">Video name</string>
+    <string name="marked_videos_name_hint">Name of the video</string>
+    <string name="marked_videos_name_confirm">Confirm</string>
+    <string name="marked_videos_name_keep">Keep suggestion</string>
+    <string name="marked_videos_rename">Rename</string>
 </resources>

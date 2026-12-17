@@ -108,6 +108,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     internal val uiState = MainUiState()
     internal val sideDrawer = SideDrawerController()
     /** Okno wyboru koloru z pływającego przycisku Play jest otwarte (okno aktywności traci wtedy fokus). */
+    /** Prośba o zatwierdzenie nazwy po oznaczeniu filmu (okno rysuje [com.jhaiian.clint.browser.markers.MarkNameHost]). */
+    internal val markNameRequest = androidx.compose.runtime.mutableStateOf<com.jhaiian.clint.browser.markers.MarkNameRequest?>(null)
     internal val quickPlayMarkDialogOpen = androidx.compose.runtime.mutableStateOf(false)
     private val drawerTouch = SideDrawerTouch(sideDrawer)
     internal var drawerBounds = Rect.Zero

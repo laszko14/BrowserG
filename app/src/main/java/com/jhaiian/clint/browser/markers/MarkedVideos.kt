@@ -16,12 +16,15 @@ internal data class MarkedVideo(
     val profile: String,
     val key: String,
     val url: String,
+    val title: String,
     val markedAt: Long,
     val color: Int,
     val tags: List<MarkerTag>
 ) {
     val points: Int get() = MarkerScoring.points(color)
     val host: String get() = MarkerScoring.hostOf(url)
+    /** Nazwa do pokazania na liście: tytuł filmu, a gdy go nie ma, adres. */
+    val label: String get() = title.ifBlank { url }
 }
 
 internal object MarkerScoring {
@@ -89,13 +92,13 @@ internal object MarkedVideos {
         ).use { c -> while (c.moveToNext()) tagsByKey.getOrPut(c.getString(0)) { mutableListOf() }.add(MarkerTag(c.getLong(1), c.getString(2), c.getInt(3))) }
         return database.query(
             ProfileDatabase.MARKERS_TABLE,
-            arrayOf("material_key", ProfileDatabase.COL_MARKER_URL, "marked_at", ProfileDatabase.COL_MARKER_COLOR),
+            arrayOf("material_key", ProfileDatabase.COL_MARKER_URL, "marked_at", ProfileDatabase.COL_MARKER_COLOR, ProfileDatabase.COL_MARKER_TITLE),
             "profile_id = ?", arrayOf(profile), null, null, "marked_at DESC"
         ).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     val key = c.getString(0)
-                    add(MarkedVideo(profile, key, c.getString(1), c.getLong(2), c.getInt(3), tagsByKey[key].orEmpty()))
+                    add(MarkedVideo(profile, key, c.getString(1), c.getString(4), c.getLong(2), c.getInt(3), tagsByKey[key].orEmpty()))
                 }
             }
         }
@@ -124,6 +127,12 @@ internal object MarkedVideos {
             db(context).writableDatabase.update(ProfileDatabase.TAGS_TABLE, ContentValues().apply { put("name", name) },
                 "id = ?", arrayOf(tagId.toString())) > 0
         }.getOrDefault(false)
+    }
+
+    fun setTitle(context: Context, profile: String, key: String, title: String) {
+        db(context).writableDatabase.update(ProfileDatabase.MARKERS_TABLE,
+            ContentValues().apply { put(ProfileDatabase.COL_MARKER_TITLE, title.trim().take(MAX_TITLE_LENGTH)) },
+            "profile_id = ? AND material_key = ?", arrayOf(profile, key))
     }
 
     fun setTagColor(context: Context, tagId: Long, color: Int) {
@@ -170,4 +179,41 @@ internal object MarkedVideos {
     }
 
     const val MAX_TAG_LENGTH = 24
+    const val MAX_TITLE_LENGTH = 200
+}
+
+/**
+ * Nazwa filmu: czyszczenie proponowanego tytułu z dopisku serwisu i zapamiętywanie poprawek użytkownika per serwis (host).
+ * Reguła to końcówka, którą użytkownik usunął z proponowanego tytułu (np. " - NazwaSerwisu").
+ */
+internal object TitleRules {
+    private fun key(host: String) = "marker_title_strip_$host"
+    private val separators = "-–—|•:·"
+    private val tail = Regex("""\s*[-–—|•:·]\s*[^-–—|•:·]{1,40}$""")
+
+    fun suggest(prefs: SharedPreferences, host: String, raw: String): String {
+        var title = raw.replace(Regex("\\s+"), " ").trim()
+        val rule = prefs.getString(key(host), null)
+        if (!rule.isNullOrEmpty() && title.endsWith(rule) && title.length > rule.length) return title.removeSuffix(rule).trim()
+        // Bez reguły: odetnij ostatni dopisek tylko wtedy, gdy zawiera nazwę serwisu (np. „... - Xvideos”).
+        val label = host.removePrefix("www.").substringBeforeLast('.').filter { it.isLetterOrDigit() }.lowercase(Locale.ROOT)
+        val match = runCatching { tail.find(title) }.getOrNull()
+        if (match != null && label.length >= 3) {
+            val suffix = match.value.filter { it.isLetterOrDigit() }.lowercase(Locale.ROOT)
+            if (suffix.contains(label) || label.contains(suffix) && suffix.length >= 3) {
+                val cut = title.removeSuffix(match.value).trim()
+                if (cut.length >= 3) title = cut
+            }
+        }
+        return title.take(MarkedVideos.MAX_TITLE_LENGTH)
+    }
+
+    /** Gdy użytkownik skrócił tytuł od końca o dopisek po separatorze, zapamiętaj ten dopisek dla serwisu. */
+    fun learn(prefs: SharedPreferences, host: String, before: String, after: String) {
+        if (host.isEmpty()) return
+        val removed = before.removePrefix(after.trim())
+        if (before == removed || removed.length !in 2..45) return
+        if (removed.trimStart().firstOrNull()?.let { it in separators } != true) return
+        prefs.edit().putString(key(host), removed).apply()
+    }
 }

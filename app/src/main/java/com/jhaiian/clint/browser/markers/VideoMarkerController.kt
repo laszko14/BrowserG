@@ -109,7 +109,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
         var retry: Runnable? = null
     }
 
-    private data class Hit(val key: String, val canMark: Boolean, val record: JSONObject)
+    private data class Hit(val key: String, val canMark: Boolean, val record: JSONObject, val title: String = "")
 
     private val views = WeakHashMap<ClintWebView, ViewState>()
     private val durable = SqliteVideoMarkerStore(activity.applicationContext)
@@ -575,7 +575,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                             showMutationResult(false)
                             return@askHit
                         }
-                        setDesiredState(current, access, first.key, desired, colorId, link)
+                        setDesiredState(current, access, first.key, desired, colorId, link, checked.title)
                     }
                 }
             }
@@ -586,9 +586,11 @@ internal class VideoMarkerController(private val activity: MainActivity) {
     private fun isMenuCurrent(current: Document): Boolean =
         isCurrent(current) && (!current.fixture || labRunId != null && stoppingLabId == null)
 
-    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean, color: Int, url: String) {
+    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean, color: Int, url: String, rawTitle: String) {
+        val host = MarkerScoring.hostOf(url)
+        val suggested = if (desired) TitleRules.suggest(activity.prefs, host, rawTitle) else ""
         // Accepted intent retains its original profile, store and wipe generation.
-        VideoMarkerStorage.mutate(access, current.store, key, desired, color, url) { result, revision ->
+        VideoMarkerStorage.mutate(access, current.store, key, desired, color, url, suggested) { result, revision ->
             val active = document
             if (active != null && isCurrent(active) && active.store === current.store && active.profile == current.profile) {
                 val authorized = VideoMarkerStorage.allows(access)
@@ -599,6 +601,9 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                 send(active, if (committed) "MARK_COMMITTED" else "INVALIDATE",
                     revisionFields(if (authorized) revision else null))
                 if (committed) note(active.view, if (desired) "mark_committed" else "unmark_committed")
+                if (committed && desired && !current.fixture && url.isNotEmpty()) {
+                    activity.markNameRequest.value = MarkNameRequest(current.profile, key, host, rawTitle, suggested)
+                }
                 if (result == MarkerMutationResult.STATE_CONFIRMED) note(active.view, "write_readback")
             }
             showMutationResult(result != MarkerMutationResult.UNCONFIRMED)
@@ -635,7 +640,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                 setOf("COVER_PATH_ID", "FAV_CONTROL_ID", "POST_CARD_ID"))) return reject("CARD_PROOF_REQUIRED")
         val resolution = resolve(current, record, hasAnchor)
         val candidate = resolution.candidate ?: return reject("RESOLVE_" + resolution.reason)
-        return Hit(candidate.key, candidate.canMark, record)
+        return Hit(candidate.key, candidate.canMark, record, message.optString("title").take(MarkedVideos.MAX_TITLE_LENGTH))
     }
 
     private fun askHit(current: Document, hitId: String, complete: (JSONObject?) -> Unit) {

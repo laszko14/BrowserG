@@ -23,6 +23,8 @@ internal class ProfileDatabase(context: Context) :
         // Od wersji 5 znacznik zapamiętuje adres strony filmu (lista „Oznaczone filmy”) oraz są tagi.
         // Starsze znaczniki (3-4) dostają pusty adres; tabela utworzona przez gałąź <3 ma już kolumnę.
         if (oldVersion in 3..4) db.execSQL("ALTER TABLE $MARKERS_TABLE ADD COLUMN $COL_MARKER_URL TEXT NOT NULL DEFAULT ''")
+        // Od wersji 7 znacznik ma też nazwę (tytuł) filmu; nowa tabela (<3) ma już kolumnę.
+        if (oldVersion in 3..6) db.execSQL("ALTER TABLE $MARKERS_TABLE ADD COLUMN $COL_MARKER_TITLE TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 5) createTagTables(db)
         // Od wersji 6 tag ma kolor (0 = brak); tabela utworzona wyżej (<5) ma już kolumnę.
         if (oldVersion == 5) db.execSQL("ALTER TABLE $TAGS_TABLE ADD COLUMN color INTEGER NOT NULL DEFAULT 0")
@@ -30,7 +32,7 @@ internal class ProfileDatabase(context: Context) :
 
     companion object {
         const val DB_NAME      = "clint_profiles.db"
-        const val DB_VERSION   = 6
+        const val DB_VERSION   = 7
         const val TABLE        = "profiles"
         const val MARKERS_TABLE = "video_thumbnail_markers"
         const val COL_POSITION = "position"
@@ -40,6 +42,7 @@ internal class ProfileDatabase(context: Context) :
         const val COL_TEMPORARY = "temporary"
         const val COL_MARKER_COLOR = "color"
         const val COL_MARKER_URL = "url"
+        const val COL_MARKER_TITLE = "title"
         const val TAGS_TABLE = "marker_tags"
         const val TAG_LINKS_TABLE = "marker_tag_links"
 
@@ -63,6 +66,7 @@ internal class ProfileDatabase(context: Context) :
                     marked_at INTEGER NOT NULL,
                     $COL_MARKER_COLOR INTEGER NOT NULL DEFAULT 0,
                     $COL_MARKER_URL TEXT NOT NULL DEFAULT '',
+                    $COL_MARKER_TITLE TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY (profile_id, material_key)
                 )"""
             )

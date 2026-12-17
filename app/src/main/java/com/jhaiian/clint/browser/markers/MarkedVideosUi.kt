@@ -103,6 +103,7 @@ internal fun MarkedVideosContent(c: MarkedVideosController, onBack: (() -> Unit)
     MarkedTagFilterDialog(c)
     MarkedTagManageDialog(c)
     MarkedTagConfirmDialogs(c)
+    MarkedRenameVideoDialog(c)
 }
 
 @Composable
@@ -262,14 +263,17 @@ private fun MarkedBar(c: MarkedVideosController, video: MarkedVideo, selected: B
             .combinedClickable(onClick = { if (selecting) c.toggle(video) else c.openOne(video) }, onLongClick = { c.menuTarget = video }),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.width(6.dp).height(if (video.tags.isEmpty()) 44.dp else 58.dp).background(markerColor))
+        Box(Modifier.width(6.dp).height(44.dp + (if (video.tags.isEmpty()) 0.dp else 14.dp) + (if (video.title.isBlank()) 0.dp else 14.dp)).background(markerColor))
         if (selecting) Checkbox(checked = selected, onCheckedChange = { c.toggle(video) })
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text(
-                video.url.ifEmpty { stringResource(R.string.marked_videos_no_address) },
-                color = if (video.url.isEmpty()) colors.secondaryText else colors.onSurface,
+                video.label.ifEmpty { stringResource(R.string.marked_videos_no_address) },
+                color = if (video.label.isEmpty()) colors.secondaryText else colors.onSurface,
                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+            if (video.title.isNotBlank() && video.url.isNotEmpty()) {
+                Text(video.url, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (video.tags.isNotEmpty()) {
                 Text(tagsText(video.tags, colors.primary), color = colors.primary, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
@@ -298,7 +302,8 @@ private fun MarkedTile(c: MarkedVideosController, video: MarkedVideo, selected: 
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (selecting) Checkbox(checked = selected, onCheckedChange = { c.toggle(video) }, modifier = Modifier.size(24.dp))
         }
-        Text(video.url.ifEmpty { stringResource(R.string.marked_videos_no_address) }, color = colors.secondaryText, fontSize = 12.sp,
+        Text(video.label.ifEmpty { stringResource(R.string.marked_videos_no_address) },
+            color = if (video.title.isNotBlank()) colors.onSurface else colors.secondaryText, fontSize = 12.sp,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         Text(stringResource(R.string.marked_videos_points, video.points), color = markerColor, fontSize = 13.sp,
             fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
@@ -322,12 +327,13 @@ private fun MarkedMenuDialog(c: MarkedVideosController) {
     }
     AlertDialog(
         onDismissRequest = ::close, containerColor = colors.popupBackground,
-        title = { Text(target.url.ifEmpty { stringResource(R.string.marked_videos_no_address) }, color = colors.popupText, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(target.label.ifEmpty { stringResource(R.string.marked_videos_no_address) }, color = colors.popupText, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
                 Item(stringResource(if (target.key in c.selection) R.string.marked_videos_deselect else R.string.marked_videos_select)) { c.toggle(target) }
                 Item(stringResource(R.string.marked_videos_open)) { c.openOne(target) }
                 Item(stringResource(R.string.marked_videos_open_group)) { c.openGroup(groupKeys) }
+                Item(stringResource(R.string.marked_videos_rename)) { c.renameVideoTarget = target }
                 Item(stringResource(R.string.marked_videos_change_color)) { c.colorTargets = targets }
                 Item(stringResource(R.string.marked_videos_add_tag)) { c.tagTargets = targets }
                 Item(stringResource(R.string.marked_videos_send_mpv)) { c.sendToMpv(target) }
@@ -604,5 +610,24 @@ private fun MarkedHostDialog(c: MarkedVideosController) {
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = { c.hostDialog = false }) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }
+    )
+}
+
+@Composable
+private fun MarkedRenameVideoDialog(c: MarkedVideosController) {
+    val video = c.renameVideoTarget ?: return
+    val colors = LocalClintColors.current
+    var name by remember(video.key) { mutableStateOf(video.title) }
+    AlertDialog(
+        onDismissRequest = { c.renameVideoTarget = null }, containerColor = colors.popupBackground,
+        title = { Text(stringResource(R.string.marked_videos_name_title), color = colors.popupText, fontSize = 18.sp) },
+        text = {
+            OutlinedTextField(
+                value = name, onValueChange = { name = it.take(MarkedVideos.MAX_TITLE_LENGTH) }, maxLines = 3,
+                modifier = Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.marked_videos_name_hint)) }
+            )
+        },
+        confirmButton = { TextButton(onClick = { c.renameVideo(video, name); c.renameVideoTarget = null }) { Text(stringResource(R.string.marked_videos_name_confirm), color = colors.primary) } },
+        dismissButton = { TextButton(onClick = { c.renameVideoTarget = null }) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }
     )
 }

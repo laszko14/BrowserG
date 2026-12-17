@@ -13,7 +13,7 @@ internal interface VideoMarkerStore {
     fun marked(profile: String, keys: Set<String>): Set<String>
     /** Zaznaczone klucze razem z kolorem poświaty (numer slotu [MarkerPalette]). */
     fun markedColors(profile: String, keys: Set<String>): Map<String, Int>
-    fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int = 0, url: String = "")
+    fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int = 0, url: String = "", title: String = "")
     fun clear(profile: String)
 }
 
@@ -29,7 +29,7 @@ internal class FixtureVideoMarkerStore : VideoMarkerStore {
     override fun markedColors(profile: String, keys: Set<String>): Map<String, Int> =
         marked(profile, keys).associateWith { colors[profile to it] ?: 0 }
 
-    override fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int, url: String) {
+    override fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int, url: String, title: String) {
         if (marked) {
             this.marked.add(profile to key)
             colors[profile to key] = color
@@ -68,7 +68,7 @@ internal class SqliteVideoMarkerStore(private val context: Context) : VideoMarke
         }
     }
 
-    override fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int, url: String) {
+    override fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int, url: String, title: String) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
@@ -81,16 +81,17 @@ internal class SqliteVideoMarkerStore(private val context: Context) : VideoMarke
                 val table = ProfileDatabase.MARKERS_TABLE
                 // This insert preserves the original timestamp and propagates DB errors.
                 db.execSQL(
-                    "INSERT INTO $table (profile_id, material_key, marked_at, ${ProfileDatabase.COL_MARKER_COLOR}, ${ProfileDatabase.COL_MARKER_URL}) " +
-                        "SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM $table WHERE profile_id = ? AND material_key = ?)",
-                    arrayOf<Any>(profile, key, System.currentTimeMillis(), color, url, profile, key)
+                    "INSERT INTO $table (profile_id, material_key, marked_at, ${ProfileDatabase.COL_MARKER_COLOR}, ${ProfileDatabase.COL_MARKER_URL}, ${ProfileDatabase.COL_MARKER_TITLE}) " +
+                        "SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM $table WHERE profile_id = ? AND material_key = ?)",
+                    arrayOf<Any>(profile, key, System.currentTimeMillis(), color, url, title, profile, key)
                 )
                 // Adres uzupełniamy tylko, gdy jest znany (stare znaczniki mają pusty); zmiana koloru go nie kasuje.
                 db.execSQL(
                     "UPDATE $table SET ${ProfileDatabase.COL_MARKER_COLOR} = ?, " +
-                        "${ProfileDatabase.COL_MARKER_URL} = CASE WHEN ? <> '' THEN ? ELSE ${ProfileDatabase.COL_MARKER_URL} END " +
+                        "${ProfileDatabase.COL_MARKER_URL} = CASE WHEN ? <> '' THEN ? ELSE ${ProfileDatabase.COL_MARKER_URL} END, " +
+                        "${ProfileDatabase.COL_MARKER_TITLE} = CASE WHEN ? <> '' THEN ? ELSE ${ProfileDatabase.COL_MARKER_TITLE} END " +
                         "WHERE profile_id = ? AND material_key = ?",
-                    arrayOf<Any>(color, url, url, profile, key)
+                    arrayOf<Any>(color, url, url, title, title, profile, key)
                 )
             } else {
                 db.delete(ProfileDatabase.MARKERS_TABLE, "profile_id = ? AND material_key = ?", arrayOf(profile, key))
@@ -186,12 +187,12 @@ internal object VideoMarkerStorage {
         }
     }
 
-    fun mutate(access: Access, store: VideoMarkerStore, key: String, desired: Boolean, color: Int, url: String = "", complete: (MarkerMutationResult, Long) -> Unit) {
+    fun mutate(access: Access, store: VideoMarkerStore, key: String, desired: Boolean, color: Int, url: String = "", title: String = "", complete: (MarkerMutationResult, Long) -> Unit) {
         val profile = access.profile
         executor.execute {
             val outcome = when {
                 !allows(access) -> MarkerMutationResult.UNCONFIRMED
-                runCatching { store.setDesiredState(profile, key, desired, color, url) }.isSuccess -> MarkerMutationResult.COMMITTED
+                runCatching { store.setDesiredState(profile, key, desired, color, url, title) }.isSuccess -> MarkerMutationResult.COMMITTED
                 runCatching { (key in store.marked(profile, setOf(key))) == desired }.getOrDefault(false) -> MarkerMutationResult.STATE_CONFIRMED
                 else -> MarkerMutationResult.UNCONFIRMED
             }

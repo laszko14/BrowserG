@@ -1210,6 +1210,29 @@ function createVideoMarkers() {
     return hit.id;
   }
 
+  // Proposed name of the marked video, read from the card (display only: it is never part of the marker identity).
+  function cardTitle(result, node) {
+    const clean = value => String(value || "").replace(/\s+/g, " ").trim();
+    const ok = value => value.length >= 3 && value.length <= 300 && !/^[\d:.,\s]+$/.test(value);
+    const pick = [];
+    try {
+      const link = result.link;
+      const tile = result.tile || link;
+      if (link) { pick.push(link.getAttribute("title"), link.getAttribute("aria-label")); }
+      if (tile) {
+        const heading = tile.querySelector("[itemprop=name],[class*=title i],[class*=name i],h1,h2,h3,h4,h5");
+        if (heading) pick.push(heading.getAttribute("title"), heading.textContent);
+      }
+      pick.push(node.getAttribute && node.getAttribute("alt"), node.getAttribute && node.getAttribute("title"));
+      if (link) pick.push(link.textContent);
+    } catch (_) { /* The title is optional. */ }
+    for (const candidate of pick) {
+      const text = clean(candidate);
+      if (ok(text)) return text.slice(0, 200);
+    }
+    return "";
+  }
+
   function proof(message) {
     const reject = reason => {
       traceMark("proof_reject", reason);
@@ -1237,7 +1260,7 @@ function createVideoMarkers() {
       traceMark("proof_ok");
       send({ op: "HIT_RESULT", requestId: message.requestId, hitId: hit.id, record: result.record,
         image: !result.link && image.length <= 2048 ? image : "",
-        hasAnchor: !!result.link, fixture: result.synthetic });
+        hasAnchor: !!result.link, fixture: result.synthetic, title: cardTitle(result, node) });
     } catch (_) {
       note("element_error");
       reject("EXTRACT_ERROR");
