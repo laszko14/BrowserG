@@ -149,6 +149,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     internal lateinit var prefs: SharedPreferences
     internal val tabManager = TabManager()
     private var knownTabGroupProfiles = emptySet<String>()
+    private var lastProfileFingerprint: String? = null
+    private var stoppedAtElapsed = 0L
     internal var tabSessionReady by mutableStateOf(false)
         private set
     private var tabSessionReadFailed by mutableStateOf(false)
@@ -406,6 +408,10 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A small process age means the system had killed the app and this is a cold start, not a return.
+        com.jhaiian.clint.browser.delegates.perfLog(
+            "onCreate processAgeMs=${android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} restoredState=${savedInstanceState != null}"
+        )
         CrashHandler.install(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -650,6 +656,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     private fun resumeBrowser() {
         if (isFinishing) return
+        val perfStart = android.os.SystemClock.elapsedRealtime()
         ClintDownloadManager.resumeTimeoutPaused(this)
         com.jhaiian.clint.extensions.ClintExtensions.reassertActiveSession()
         addBackgroundPlaybackScript()
@@ -657,13 +664,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         syncFramelessShortcuts()
         val storedProfile = com.jhaiian.clint.profiles.ActiveProfile.id(this)
         if (storedProfile != tabManager.activeProfileId) switchProfile(storedProfile)
-        val currentProfiles = com.jhaiian.clint.profiles.ProfileRepository.all(this).map { it.id }.toSet()
-        var groupsRemoved = false
-        for (deleted in knownTabGroupProfiles - currentProfiles) {
-            if (tabManager.forgetDeletedProfileOwnership(deleted)) groupsRemoved = true
-        }
-        knownTabGroupProfiles = currentProfiles
-        if (groupsRemoved) onTabGroupsChanged()
+        syncProfileStateAsync()
         closeInactiveTabs()
         com.jhaiian.clint.privacy.BrowsingDataCleaner.consumeCloseTabsRequest()?.let { since ->
             val activeTabId = tabManager.activeTab?.id
@@ -675,7 +676,6 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                 .map { it.id }
             if (ids.isNotEmpty()) closeTabsWithUndo(ids, ResourceText.QuantityText(R.plurals.tab_menu_closed_tabs, ids.size, ids.size))
         }
-        updateTabCount()
         if (::swipeRefreshView.isInitialized) updateSwipeRefreshColors(uiState.isIncognito)
         bottomBarAnimator2?.cancel()
         uiState.topBarFraction = 0f
@@ -685,10 +685,46 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         hasWebBottomNav = false
         swipeRefreshView.isEnabled = true
         updateMainContentInsets()
-        uiState.homepageRefresh++
-        uiState.profileRevision++
-        markersSafely { markersTestLab.onProfileRevisionChanged() }
+        // The home layout is only composed on the home page, so it is re-read only there.
+        if (uiState.isHomePage) uiState.homepageRefresh++
         markersSafely { videoMarkers.resume() }
+        com.jhaiian.clint.browser.delegates.perfLog(
+            "resumeBrowser tabs=${tabManager.count} ms=${android.os.SystemClock.elapsedRealtime() - perfStart}"
+        )
+    }
+
+    /**
+     * Reads the profile list off the main thread. The tab counter, tab strip and profile revision are refreshed only
+     * when the profile list really changed (or on the first resume), not on every return to the app.
+     */
+    private fun syncProfileStateAsync() {
+        lifecycleScope.launch {
+            val profiles = try {
+                withContext(Dispatchers.IO) { com.jhaiian.clint.profiles.ProfileRepository.all(this@MainActivity) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (isFinishing || isDestroyed) return@launch
+            val ids = profiles.mapTo(HashSet()) { it.id }
+            val fingerprint = profiles.joinToString("|") { "${it.id}:${it.name}:${it.color}:${it.temporary}" }
+            var groupsRemoved = false
+            for (deleted in knownTabGroupProfiles - ids) {
+                if (tabManager.forgetDeletedProfileOwnership(deleted)) groupsRemoved = true
+            }
+            knownTabGroupProfiles = ids
+            if (groupsRemoved) onTabGroupsChanged()
+            val previous = lastProfileFingerprint
+            lastProfileFingerprint = fingerprint
+            if (previous != fingerprint || groupsRemoved) {
+                if (previous != null) {
+                    uiState.profileRevision++
+                    markersSafely { markersTestLab.onProfileRevisionChanged() }
+                }
+                updateTabCount()
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -715,8 +751,13 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onStart() {
         super.onStart()
+        val perfStart = android.os.SystemClock.elapsedRealtime()
+        val awayMs = if (stoppedAtElapsed > 0L) perfStart - stoppedAtElapsed else -1L
         tabManager.activeTab?.webView?.onResume()
         startIdleHibernateTimer()
+        com.jhaiian.clint.browser.delegates.perfLog(
+            "onStart tabs=${tabManager.count} awayMs=$awayMs ms=${android.os.SystemClock.elapsedRealtime() - perfStart}"
+        )
     }
 
     override fun onUserLeaveHint() {
@@ -731,6 +772,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     }
 
     override fun onStop() {
+        val perfStart = android.os.SystemClock.elapsedRealtime()
         resetSideDrawer()
         stopIdleHibernateTimer()
         markersSafely { markersTestLab.onActivityStop() }
@@ -741,7 +783,13 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             if (isFinishing && com.jhaiian.clint.privacy.PrivacyPrefs.closesTabsOnExit(prefs)) discardSavedTabsAsync()
             else saveTabs()
         }
-        tabManager.activeTab?.webView?.onBackground()
+        val keepActive = isChangingConfigurations || isInPictureInPictureMode || uiState.video.inPip ||
+            uiState.video.active || uiState.isFullscreen
+        tabManager.activeTab?.webView?.onAppStopped(keepActive)
+        stoppedAtElapsed = android.os.SystemClock.elapsedRealtime()
+        com.jhaiian.clint.browser.delegates.perfLog(
+            "onStop tabs=${tabManager.count} keepActive=$keepActive ms=${stoppedAtElapsed - perfStart}"
+        )
         if (refreshLinkSession != null) {
             cleanupRefreshLinkTabs()
             refreshLinkSession = null
@@ -750,6 +798,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        com.jhaiian.clint.browser.delegates.perfLog("onTrimMemory level=$level tabs=${tabManager.count} started=${lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)}")
         when {
             level >= TRIM_MEMORY_MODERATE_LEVEL -> {
                 TabThumbnailCache.trimMemory()

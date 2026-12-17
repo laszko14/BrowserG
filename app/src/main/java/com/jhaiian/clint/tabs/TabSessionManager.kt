@@ -33,7 +33,9 @@ data class ClosedTab(
 internal data class TabSessionSnapshot(
     val tabs: List<SavedTab>,
     val groups: List<TabGroup>,
-    val migratedLegacyTabs: Boolean = false
+    val migratedLegacyTabs: Boolean = false,
+    // Saved page histories read off the main thread so restoring many tabs does no file I/O on the UI thread.
+    val histories: Map<String, String> = emptyMap()
 ) {
     fun withAvailableProfiles(profiles: Set<String>): TabSessionSnapshot {
         val retainedTabs = tabs.filter { it.profileId in profiles }

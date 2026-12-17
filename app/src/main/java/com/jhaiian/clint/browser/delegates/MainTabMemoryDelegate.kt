@@ -17,6 +17,15 @@ internal const val PREF_IDLE_HIBERNATE_MINUTES = "idle_hibernate_minutes"
 internal const val DEFAULT_IDLE_HIBERNATE_MINUTES = 10
 private const val IDLE_CHECK_INTERVAL_MS = 60_000L
 private const val PERF_TAG = "BrowserGPerf"
+// After the app returns from the background, wait before the first idle check and put only a few tabs to sleep per
+// tick, so dozens of tabs are never closed in one burst on the main thread right after the user comes back.
+private const val IDLE_FIRST_CHECK_MS = 120_000L
+private const val MAX_HIBERNATE_PER_TICK = 2
+
+/** Low-volume diagnostic line (tag BrowserGPerf, info level, so it shows in plain logcat). */
+internal fun perfLog(message: String) {
+    runCatching { android.util.Log.i(PERF_TAG, message) }
+}
 
 internal fun MainActivity.liveBackgroundTabBudget(): Int {
     val fixed = runCatching { prefs.getInt(PREF_MAX_LIVE_BACKGROUND_TABS, 0) }.getOrDefault(0)
@@ -36,18 +45,22 @@ internal fun MainActivity.liveBackgroundTabBudget(): Int {
     return cachedLiveTabBudget
 }
 
-internal fun MainActivity.trimBackgroundTabs(keepLive: Int = Int.MAX_VALUE) {
+internal fun MainActivity.trimBackgroundTabs(keepLive: Int = Int.MAX_VALUE, maxHibernate: Int = Int.MAX_VALUE): Int {
     val activeId = tabManager.activeTab?.id
+    var done = 0
     tabManager.tabs
         .filter { it.id != activeId && it.webView.canHibernate() }
         .sortedWith(compareByDescending<com.jhaiian.clint.tabs.BrowserTab> { it.isPinned }.thenByDescending { it.lastActiveAt })
         .drop(minOf(keepLive, liveBackgroundTabBudget()))
-        .forEach { it.webView.hibernate() }
+        .take(maxHibernate)
+        .forEach { if (it.webView.hibernate()) done++ }
+    return done
 }
 
 internal fun MainActivity.hibernateActiveTabIfHidden() {
     if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
-    tabManager.activeTab?.webView?.hibernate(force = true)
+    val done = tabManager.activeTab?.webView?.hibernate(force = true) == true
+    perfLog("hibernateActiveTabIfHidden done=$done")
 }
 
 /**
@@ -58,16 +71,19 @@ internal fun MainActivity.hibernateIdleBackgroundTabs() {
     val minutes = runCatching { prefs.getInt(PREF_IDLE_HIBERNATE_MINUTES, DEFAULT_IDLE_HIBERNATE_MINUTES) }
         .getOrDefault(DEFAULT_IDLE_HIBERNATE_MINUTES)
     val activeId = tabManager.activeTab?.id
+    val perfStart = android.os.SystemClock.elapsedRealtime()
+    var done = 0
     if (minutes > 0) {
         val threshold = minutes * 60_000L
         val now = System.currentTimeMillis()
         tabManager.tabs
             .filter { it.id != activeId && !it.isPinned && now - it.lastActiveAt >= threshold && it.webView.canHibernate() }
-            .forEach { it.webView.hibernate() }
+            .take(MAX_HIBERNATE_PER_TICK)
+            .forEach { if (it.webView.hibernate()) done++ }
     }
-    trimBackgroundTabs()
-    if (android.util.Log.isLoggable(PERF_TAG, android.util.Log.DEBUG)) {
-        android.util.Log.d(PERF_TAG, "tabs=${tabManager.count} budget=${liveBackgroundTabBudget()}")
+    if (done < MAX_HIBERNATE_PER_TICK) done += trimBackgroundTabs(maxHibernate = MAX_HIBERNATE_PER_TICK - done)
+    if (done > 0 || android.util.Log.isLoggable(PERF_TAG, android.util.Log.DEBUG)) {
+        perfLog("idleTick tabs=${tabManager.count} budget=${liveBackgroundTabBudget()} hibernated=$done ms=${android.os.SystemClock.elapsedRealtime() - perfStart}")
     }
 }
 
@@ -84,7 +100,7 @@ internal fun MainActivity.startIdleHibernateTimer() {
         }
     }
     idleRunnable = runnable
-    idleHandler.postDelayed(runnable, IDLE_CHECK_INTERVAL_MS)
+    idleHandler.postDelayed(runnable, IDLE_FIRST_CHECK_MS)
 }
 
 internal fun MainActivity.stopIdleHibernateTimer() {

@@ -125,12 +125,23 @@ internal fun MainActivity.discardSavedTabsAsync() {
 }
 
 internal fun MainActivity.readTabSnapshot(): TabSessionSnapshot {
-    val snapshot = TabSessionManager.loadSnapshot(this, legacySavedTabs())
-    if (snapshot.migratedLegacyTabs) prefs.edit().remove("saved_tab_urls").remove("saved_tab_active").apply()
-    return snapshot
+    val loaded = TabSessionManager.loadSnapshot(this, legacySavedTabs())
+    if (loaded.migratedLegacyTabs) prefs.edit().remove("saved_tab_urls").remove("saved_tab_active").apply()
+    val histories = HashMap<String, String>()
+    loaded.tabs.forEach { saved ->
+        if (saved.shortcutId == null) TabHistoryStore.load(this, saved.tabId)?.let { histories[saved.tabId] = it }
+    }
+    return loaded.copy(histories = histories)
 }
 
 internal fun MainActivity.restoreTabs(snapshot: TabSessionSnapshot): Boolean {
+    val perfStart = android.os.SystemClock.elapsedRealtime()
+    val result = restoreTabsNow(snapshot)
+    perfLog("restoreTabs tabs=${snapshot.tabs.size} ok=$result ms=${android.os.SystemClock.elapsedRealtime() - perfStart}")
+    return result
+}
+
+private fun MainActivity.restoreTabsNow(snapshot: TabSessionSnapshot): Boolean {
     val profiles = com.jhaiian.clint.profiles.ProfileRepository.all(this).mapTo(mutableSetOf(WebProfiles.DEFAULT_ID)) { it.id }
     val available = snapshot.withAvailableProfiles(profiles)
     val groupsEnabled = TabGroupPrefs.isEnabled(prefs)
@@ -141,7 +152,7 @@ internal fun MainActivity.restoreTabs(snapshot: TabSessionSnapshot): Boolean {
     val restored = savedTabs.filterIndexed { index, saved ->
         openNewTabSilent(saved.url, saved.tabId, saved.shortcutId, deferLoad = index != activeIndex, title = saved.title,
             profileId = saved.profileId, groupId = saved.groupId.takeIf { groupsEnabled }, isPinned = saved.isPinned,
-            history = TabHistoryStore.load(this, saved.tabId))
+            history = snapshot.histories[saved.tabId])
     }
     if (restored.isEmpty()) return false
     val activeTabId = restored.firstOrNull { it.isActive }?.tabId ?: restored.first().tabId

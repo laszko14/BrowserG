@@ -664,6 +664,18 @@ class ClintWebView(
         session.setFocused(false)
     }
 
+    /**
+     * The whole app left the screen. Besides dropping focus, deactivate the session so the Gecko content process
+     * stops rendering at high priority while another app is in front. [keepActive] must be true when something
+     * still needs the page (picture-in-picture, video takeover, configuration change). Playing media keeps it too.
+     * [onResume] reactivates the session.
+     */
+    fun onAppStopped(keepActive: Boolean) {
+        onBackground()
+        if (keepActive || destroyed || !session.isOpen || isMediaPlaying) return
+        deactivateSession()
+    }
+
     private fun activateSession() {
         sessionDeactivated = false
         session.setActive(true)
@@ -1263,6 +1275,7 @@ class ClintWebView(
         override fun onCrash(session: GeckoSession) {
             markersSafely { videoMarkerController?.onViewDestroyed(this@ClintWebView) }
             markersSafely { markersObserver?.onSessionDestroyed(this@ClintWebView) }
+            com.jhaiian.clint.browser.delegates.perfLog("geckoContentProcess crash")
             com.jhaiian.clint.crash.GeckoCrashReports.onContentProcessGone(context, killed = false)
             markForRecovery()
         }
@@ -1270,6 +1283,7 @@ class ClintWebView(
         override fun onKill(session: GeckoSession) {
             markersSafely { videoMarkerController?.onViewDestroyed(this@ClintWebView) }
             markersSafely { markersObserver?.onSessionDestroyed(this@ClintWebView) }
+            com.jhaiian.clint.browser.delegates.perfLog("geckoContentProcess killed")
             com.jhaiian.clint.crash.GeckoCrashReports.onContentProcessGone(context, killed = true)
             markForRecovery()
         }
@@ -1305,6 +1319,15 @@ class ClintWebView(
 
     private fun recoverNow() {
         if (destroyed) return
+        val perfStart = android.os.SystemClock.elapsedRealtime()
+        try {
+            recoverNowInner()
+        } finally {
+            com.jhaiian.clint.browser.delegates.perfLog("recoverNow ms=${android.os.SystemClock.elapsedRealtime() - perfStart}")
+        }
+    }
+
+    private fun recoverNowInner() {
         recoveryPending = false
         reopenSession()
         val target = currentUrl
