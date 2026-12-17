@@ -65,8 +65,10 @@ internal fun MainActivity.saveTabs() {
     try {
         saveTabsNow()
     } finally {
+        val elapsed = android.os.SystemClock.elapsedRealtime() - perfStart
+        TabPerfStats.saveMs = elapsed
         if (android.util.Log.isLoggable("BrowserGPerf", android.util.Log.DEBUG)) {
-            android.util.Log.d("BrowserGPerf", "saveTabs tabs=${tabManager.count} ms=${android.os.SystemClock.elapsedRealtime() - perfStart}")
+            android.util.Log.d("BrowserGPerf", "saveTabs tabs=${tabManager.count} ms=$elapsed")
         }
     }
 }
@@ -137,7 +139,10 @@ internal fun MainActivity.readTabSnapshot(): TabSessionSnapshot {
 internal fun MainActivity.restoreTabs(snapshot: TabSessionSnapshot): Boolean {
     val perfStart = android.os.SystemClock.elapsedRealtime()
     val result = restoreTabsNow(snapshot)
-    perfLog("restoreTabs tabs=${snapshot.tabs.size} ok=$result ms=${android.os.SystemClock.elapsedRealtime() - perfStart}")
+    val elapsed = android.os.SystemClock.elapsedRealtime() - perfStart
+    TabPerfStats.restoreMs = elapsed
+    publishTabStats()
+    perfLog("restoreTabs tabs=${snapshot.tabs.size} ok=$result ms=$elapsed")
     return result
 }
 

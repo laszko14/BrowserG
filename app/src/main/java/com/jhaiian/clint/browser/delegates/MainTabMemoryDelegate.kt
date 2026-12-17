@@ -82,6 +82,7 @@ internal fun MainActivity.hibernateIdleBackgroundTabs() {
             .forEach { if (it.webView.hibernate()) done++ }
     }
     if (done < MAX_HIBERNATE_PER_TICK) done += trimBackgroundTabs(maxHibernate = MAX_HIBERNATE_PER_TICK - done)
+    publishTabStats()
     if (done > 0 || android.util.Log.isLoggable(PERF_TAG, android.util.Log.DEBUG)) {
         perfLog("idleTick tabs=${tabManager.count} budget=${liveBackgroundTabBudget()} hibernated=$done ms=${android.os.SystemClock.elapsedRealtime() - perfStart}")
     }

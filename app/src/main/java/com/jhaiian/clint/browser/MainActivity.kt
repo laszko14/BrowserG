@@ -688,9 +688,9 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         // The home layout is only composed on the home page, so it is re-read only there.
         if (uiState.isHomePage) uiState.homepageRefresh++
         markersSafely { videoMarkers.resume() }
-        com.jhaiian.clint.browser.delegates.perfLog(
-            "resumeBrowser tabs=${tabManager.count} ms=${android.os.SystemClock.elapsedRealtime() - perfStart}"
-        )
+        val resumeElapsed = android.os.SystemClock.elapsedRealtime() - perfStart
+        com.jhaiian.clint.browser.delegates.TabPerfStats.resumeMs = resumeElapsed
+        com.jhaiian.clint.browser.delegates.perfLog("resumeBrowser tabs=${tabManager.count} ms=$resumeElapsed")
     }
 
     /**
@@ -787,6 +787,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             uiState.video.active || uiState.isFullscreen
         tabManager.activeTab?.webView?.onAppStopped(keepActive)
         stoppedAtElapsed = android.os.SystemClock.elapsedRealtime()
+        com.jhaiian.clint.browser.delegates.publishTabStats()
         com.jhaiian.clint.browser.delegates.perfLog(
             "onStop tabs=${tabManager.count} keepActive=$keepActive ms=${stoppedAtElapsed - perfStart}"
         )

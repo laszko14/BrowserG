@@ -467,7 +467,7 @@ internal fun MainActivity.updateNavigationState() {
 
 internal fun MainActivity.updateTabCount() {
     uiState.tabsRevision++
-    val count = tabManager.previews().size
+    val count = tabManager.tabs.count { !tabManager.isGhostTab(it) }
     uiState.tabCountText = if (count > 99) ":D" else count.toString()
     val activeTabId = tabManager.activeTab?.id
     com.jhaiian.clint.privacy.BrowsingDataCleaner.openTabs = tabManager.tabs

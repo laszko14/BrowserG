@@ -3000,4 +3000,17 @@
     <string name="perf_boost_reduce_motion_summary">Prosi strony o pomijanie przejść, paralaksy i innych efektów ruchu. Na stronach jest mniej animacji, ale witryny, które zignorują tę prośbę, nadal będą je wyświetlać</string>
     <string name="perf_boost_stop_animated_images_title">Zatrzymaj animowane obrazy</string>
     <string name="perf_boost_stop_animated_images_summary">Wyświetla GIF-y i inne animowane obrazy jako nieruchome. Animowane obrazy i krótkie zapętlone klipy przestają się odtwarzać</string>
+    <string name="perf_tabs_section">Karty w tle</string>
+    <string name="perf_tabs_off">Wyłączone</string>
+    <string name="perf_tabs_auto">Auto</string>
+    <string name="perf_tabs_minutes">%1$d min</string>
+    <string name="perf_tabs_idle_title">Usypiaj nieużywane karty</string>
+    <string name="perf_tabs_idle_summary">Teraz: %1$s. Dotknij, aby zmienić. Karta w tle, której nikt nie używał tak długo, zwalnia pamięć i ładuje się ponownie po otwarciu. Przypięte karty i karty z odtwarzaniem są pomijane</string>
+    <string name="perf_tabs_live_title">Żywe karty w tle</string>
+    <string name="perf_tabs_live_summary">Teraz: %1$s. Dotknij, aby zmienić. Ile kart w tle może zostać załadowanych. Auto dobiera liczbę do pamięci telefonu. Mniej oznacza płynniejszą przeglądarkę, ale częstsze przeładowania</string>
+    <string name="perf_tabs_defer_title">Odkładaj ładowanie kart z linków</string>
+    <string name="perf_tabs_defer_summary">Link otwarty w nowej karcie w tle ładuje się dopiero po wejściu na tę kartę. Oszczędza pamięć i dane, gdy otwierasz wiele linków naraz</string>
+    <string name="perf_tabs_stats_section">Pomiary</string>
+    <string name="perf_tabs_stats_title">Karty i czasy</string>
+    <string name="perf_tabs_stats_summary">Karty: %1$d, załadowane: %2$d, uśpione lub niezaładowane: %3$d. Ostatnie przywracanie kart: %4$d ms, zapis: %5$d ms, powrót do aplikacji: %6$d ms (-1 oznacza brak pomiaru). Wartości odświeżają się po wyjściu z przeglądarki</string>
 </resources>

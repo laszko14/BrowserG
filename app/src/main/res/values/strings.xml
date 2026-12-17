@@ -3073,4 +3073,17 @@
     <string name="perf_boost_reduce_motion_summary">Asks sites to skip transitions, parallax and other moving effects. Trade-off: pages feel less lively, and sites that ignore this request will keep animating</string>
     <string name="perf_boost_stop_animated_images_title">Stop animated images</string>
     <string name="perf_boost_stop_animated_images_summary">Shows GIFs and other animated images as still pictures. Trade-off: animated images and short looping clips no longer play</string>
+    <string name="perf_tabs_section">Background tabs</string>
+    <string name="perf_tabs_off">Off</string>
+    <string name="perf_tabs_auto">Auto</string>
+    <string name="perf_tabs_minutes">%1$d min</string>
+    <string name="perf_tabs_idle_title">Put idle tabs to sleep</string>
+    <string name="perf_tabs_idle_summary">Now: %1$s. Tap to change. A tab in the background that nobody used for this long frees its memory and reloads when you open it. Pinned tabs and tabs playing media are skipped</string>
+    <string name="perf_tabs_live_title">Live background tabs</string>
+    <string name="perf_tabs_live_summary">Now: %1$s. Tap to change. How many background tabs may stay loaded. Auto picks the number from the phone memory. Fewer means a smoother browser but more reloads</string>
+    <string name="perf_tabs_defer_title">Load background link tabs later</string>
+    <string name="perf_tabs_defer_summary">A link opened in a new background tab is loaded only when you open that tab. Saves memory and data when you open many links at once</string>
+    <string name="perf_tabs_stats_section">Measured values</string>
+    <string name="perf_tabs_stats_title">Tabs and timings</string>
+    <string name="perf_tabs_stats_summary">Tabs: %1$d, loaded: %2$d, sleeping or not loaded: %3$d. Last restore of tabs: %4$d ms, last save: %5$d ms, last return to the app: %6$d ms (-1 means not measured yet). Values update when you leave the browser</string>
 </resources>

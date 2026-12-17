@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Info
@@ -16,7 +19,17 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.preference.PreferenceManager
+import com.jhaiian.clint.browser.delegates.DEFAULT_IDLE_HIBERNATE_MINUTES
+import com.jhaiian.clint.browser.delegates.PREF_DEFER_BACKGROUND_TAB_LOAD
+import com.jhaiian.clint.browser.delegates.PREF_IDLE_HIBERNATE_MINUTES
+import com.jhaiian.clint.browser.delegates.PREF_MAX_LIVE_BACKGROUND_TABS
+import com.jhaiian.clint.browser.delegates.TabPerfStats
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,7 +71,8 @@ fun PerformanceBoostPane(activity: SettingsActivity) {
         onDisableWebGlClick = { toggle(PerformancePrefs.DISABLE_WEBGL, uiState.disableWebGl) { uiState.disableWebGl = it } },
         onLimitFrameRateClick = { toggle(PerformancePrefs.LIMIT_FRAME_RATE, uiState.limitFrameRate) { uiState.limitFrameRate = it } },
         onReduceMotionClick = { toggle(PerformancePrefs.REDUCE_MOTION, uiState.reduceMotion) { uiState.reduceMotion = it } },
-        onStopAnimatedImagesClick = { toggle(PerformancePrefs.STOP_ANIMATED_IMAGES, uiState.stopAnimatedImages) { uiState.stopAnimatedImages = it } }
+        onStopAnimatedImagesClick = { toggle(PerformancePrefs.STOP_ANIMATED_IMAGES, uiState.stopAnimatedImages) { uiState.stopAnimatedImages = it } },
+        extraContent = { TabMemorySection(activity) }
     )
 }
 
@@ -69,7 +83,8 @@ fun PerformanceBoostScreen(
     onDisableWebGlClick: () -> Unit,
     onLimitFrameRateClick: () -> Unit,
     onReduceMotionClick: () -> Unit,
-    onStopAnimatedImagesClick: () -> Unit
+    onStopAnimatedImagesClick: () -> Unit,
+    extraContent: @Composable () -> Unit = {}
 ) {
     val colors = LocalClintColors.current
 
@@ -124,6 +139,79 @@ fun PerformanceBoostScreen(
                 trailing = { ClintSwitch(checked = state.stopAnimatedImages) }
             )
         }
+        extraContent()
+    }
+}
+
+private val IDLE_MINUTE_OPTIONS = intArrayOf(0, 5, 10, 20, 30, 60)
+private val LIVE_TAB_OPTIONS = intArrayOf(0, 1, 2, 3, 4, 6, 8, 10, 15, 20)
+
+private fun nextOption(options: IntArray, current: Int): Int {
+    val index = options.indexOf(current)
+    return options[(index + 1) % options.size]
+}
+
+/** Background-tab memory options (read by MainActivity from the same default preferences) and measured figures. */
+@Composable
+fun TabMemorySection(activity: SettingsActivity) {
+    val colors = LocalClintColors.current
+    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(activity) }
+    var idleMinutes by remember { mutableIntStateOf(prefs.getInt(PREF_IDLE_HIBERNATE_MINUTES, DEFAULT_IDLE_HIBERNATE_MINUTES)) }
+    var liveTabs by remember { mutableIntStateOf(prefs.getInt(PREF_MAX_LIVE_BACKGROUND_TABS, 0)) }
+    var deferLoad by remember { mutableStateOf(prefs.getBoolean(PREF_DEFER_BACKGROUND_TAB_LOAD, true)) }
+    val idleText = if (idleMinutes <= 0) stringResource(R.string.perf_tabs_off) else stringResource(R.string.perf_tabs_minutes, idleMinutes)
+    val liveText = if (liveTabs <= 0) stringResource(R.string.perf_tabs_auto) else liveTabs.toString()
+
+    SettingsSectionLabel(stringResource(R.string.perf_tabs_section))
+    SettingsSection(colors.cardBackground) {
+        SettingsRow(
+            icon = Icons.Filled.Bedtime,
+            title = stringResource(R.string.perf_tabs_idle_title),
+            summary = stringResource(R.string.perf_tabs_idle_summary, idleText),
+            colors = colors,
+            onClick = {
+                idleMinutes = nextOption(IDLE_MINUTE_OPTIONS, idleMinutes)
+                prefs.edit().putInt(PREF_IDLE_HIBERNATE_MINUTES, idleMinutes).apply()
+            }
+        )
+        RowDivider(colors.divider)
+        SettingsRow(
+            icon = Icons.Filled.Layers,
+            title = stringResource(R.string.perf_tabs_live_title),
+            summary = stringResource(R.string.perf_tabs_live_summary, liveText),
+            colors = colors,
+            onClick = {
+                liveTabs = nextOption(LIVE_TAB_OPTIONS, liveTabs)
+                prefs.edit().putInt(PREF_MAX_LIVE_BACKGROUND_TABS, liveTabs).apply()
+            }
+        )
+        RowDivider(colors.divider)
+        SettingsRow(
+            icon = Icons.Filled.Schedule,
+            title = stringResource(R.string.perf_tabs_defer_title),
+            summary = stringResource(R.string.perf_tabs_defer_summary),
+            colors = colors,
+            onClick = {
+                deferLoad = !deferLoad
+                prefs.edit().putBoolean(PREF_DEFER_BACKGROUND_TAB_LOAD, deferLoad).apply()
+            },
+            trailing = { ClintSwitch(checked = deferLoad) }
+        )
+    }
+    SettingsSectionLabel(stringResource(R.string.perf_tabs_stats_section))
+    SettingsSection(colors.cardBackground) {
+        val stats = TabPerfStats
+        SettingsRow(
+            icon = Icons.Filled.Info,
+            title = stringResource(R.string.perf_tabs_stats_title),
+            summary = stringResource(
+                R.string.perf_tabs_stats_summary,
+                stats.tabs, stats.liveSessions, (stats.tabs - stats.liveSessions).coerceAtLeast(0),
+                stats.restoreMs, stats.saveMs, stats.resumeMs
+            ),
+            colors = colors,
+            onClick = {}
+        )
     }
 }
 
