@@ -288,8 +288,22 @@
     try {
       var q = { url: m.url };
       if (m.storeId) q.storeId = m.storeId;
-      var list = await browser.cookies.getAll(q);
-      out = list.map(function (c) { return c.name + "=" + c.value; }).join("; ");
+      var list;
+      try {
+        // partitionKey {} also returns partitioned (third-party embed) cookies; older Gecko rejects the key.
+        list = await browser.cookies.getAll(Object.assign({ partitionKey: {} }, q));
+      } catch (e2) {
+        list = await browser.cookies.getAll(q);
+      }
+      // Unpartitioned cookies first; a partitioned cookie never repeats a name already taken (a wrong duplicate breaks logins).
+      list.sort(function (a, b) { return (a.partitionKey ? 1 : 0) - (b.partitionKey ? 1 : 0); });
+      var seen = {};
+      out = list.filter(function (c) {
+        if (!c.partitionKey) { seen[c.name] = true; return true; }
+        if (Object.prototype.hasOwnProperty.call(seen, c.name)) return false;
+        seen[c.name] = true;
+        return true;
+      }).map(function (c) { return c.name + "=" + c.value; }).join("; ");
     } catch (e) {}
     port.postMessage({ k: "cookiesRes", id: m.id, cookie: out });
   }
