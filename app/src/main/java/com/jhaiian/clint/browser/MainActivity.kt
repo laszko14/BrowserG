@@ -379,6 +379,10 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             "javascript_enabled" -> applyJavaScript()
+            com.jhaiian.clint.browser.delegates.PREF_RANDOM_ORDER_ENABLED -> {
+                addRandomOrderScript()
+                tabManager.activeTab?.webView?.reload()
+            }
             com.jhaiian.clint.browser.markers.VideoMarkerStorage.PREF_ENABLED -> markersSafely { videoMarkers.sync() }
             com.jhaiian.clint.privacy.PrivacyPrefs.COOKIE_POLICY -> applyCookiePolicy()
             com.jhaiian.clint.privacy.PrivacyPrefs.ETP_LEVEL, com.jhaiian.clint.privacy.PrivacyPrefs.FINGERPRINTING_PROTECTION -> applyTrackingProtectionSettings()

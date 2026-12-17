@@ -3086,4 +3086,8 @@
     <string name="perf_tabs_stats_section">Measured values</string>
     <string name="perf_tabs_stats_title">Tabs and timings</string>
     <string name="perf_tabs_stats_summary">Tabs: %1$d, loaded: %2$d, sleeping or not loaded: %3$d. Last restore of tabs: %4$d ms, last save: %5$d ms, last return to the app: %6$d ms (-1 means not measured yet). Values update when you leave the browser</string>
+    <string name="random_order_title">Random video order</string>
+    <string name="random_order_summary">On pages with a list of videos, shows a button that loads more pages and shuffles the list randomly</string>
+    <string name="random_order_button">🔀 Random</string>
+    <string name="random_order_loading">Loading</string>
 </resources>

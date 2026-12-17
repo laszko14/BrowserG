@@ -397,6 +397,8 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(activity).also { com.jhaiian.clint.browser.migrateLegacyCustomEngines(it) } }
     val markerPref = com.jhaiian.clint.browser.markers.VideoMarkerStorage.PREF_ENABLED
     var markersEnabled by remember { mutableStateOf(prefs.getBoolean(markerPref, true)) }
+    val randomOrderPref = com.jhaiian.clint.browser.delegates.PREF_RANDOM_ORDER_ENABLED
+    var randomOrderEnabled by remember { mutableStateOf(prefs.getBoolean(randomOrderPref, true)) }
     var markerFrameWidth by remember { mutableStateOf(com.jhaiian.clint.browser.markers.MarkerFrameStyle.width(prefs)) }
     var markerProfile by remember { mutableStateOf<String?>(null) }
     val uiState = remember {
@@ -419,6 +421,7 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
 
     OnResume {
         markersEnabled = prefs.getBoolean(markerPref, true)
+        randomOrderEnabled = prefs.getBoolean(randomOrderPref, true)
         markerProfile = activity.intent.getStringExtra(SettingsActivity.EXTRA_MARKER_PROFILE)?.takeIf {
             it == com.jhaiian.clint.profiles.ActiveProfile.id(activity)
         }
@@ -607,6 +610,11 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
         onJavascriptRowClicked = ::onJavascriptRowClicked,
         onBackgroundPlaybackRowClicked = ::onBackgroundPlaybackRowClicked,
         onVideoPlayerRowClicked = onVideoPlayerClick,
+        randomOrderEnabled = randomOrderEnabled,
+        onRandomOrderRowClicked = {
+            randomOrderEnabled = !randomOrderEnabled
+            prefs.edit().putBoolean(randomOrderPref, randomOrderEnabled).apply()
+        },
         markersEnabled = markersEnabled,
         markerFrameWidth = markerFrameWidth,
         onMarkerFrameWidthCommitted = {

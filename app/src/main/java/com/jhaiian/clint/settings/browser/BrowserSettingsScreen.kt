@@ -57,6 +57,8 @@ fun BrowserSettingsScreen(
     onJavascriptRowClicked: () -> Unit,
     onBackgroundPlaybackRowClicked: () -> Unit,
     onVideoPlayerRowClicked: () -> Unit,
+    randomOrderEnabled: Boolean,
+    onRandomOrderRowClicked: () -> Unit,
     markersEnabled: Boolean,
     onMarkersRowClicked: () -> Unit,
     markerFrameWidth: Int,
@@ -207,6 +209,14 @@ fun BrowserSettingsScreen(
                 colors = colors,
                 onClick = onMarkersRowClicked,
                 trailing = { ClintSwitch(checked = markersEnabled) }
+            )
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.Shuffle,
+                title = stringResource(R.string.random_order_title),
+                summary = stringResource(R.string.random_order_summary),
+                colors = colors,
+                onClick = onRandomOrderRowClicked,
+                trailing = { ClintSwitch(checked = randomOrderEnabled) }
             )
             MarkerFrameWidthRow(
                 width = markerFrameWidth,

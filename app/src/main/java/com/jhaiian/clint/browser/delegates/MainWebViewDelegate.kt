@@ -338,7 +338,21 @@ internal fun MainActivity.addBackgroundPlaybackScript() {
     ClintGecko.setScript("backgroundPlayback", if (enabled) loadJsAsset("background_playback.js") else null)
 }
 
+internal const val PREF_RANDOM_ORDER_ENABLED = "random_order_enabled"
+
+internal fun MainActivity.addRandomOrderScript() {
+    val enabled = prefs.getBoolean(PREF_RANDOM_ORDER_ENABLED, true)
+    val code = if (enabled) {
+        val labels = org.json.JSONObject()
+            .put("random", getString(com.jhaiian.clint.R.string.random_order_button))
+            .put("loading", getString(com.jhaiian.clint.R.string.random_order_loading))
+        loadJsAsset("random_order.js").replace("__CLINT_RO_LABELS__", labels.toString())
+    } else null
+    ClintGecko.setScript("randomOrder", code, topOnly = true)
+}
+
 internal fun MainActivity.syncGlobalScripts() {
+    addRandomOrderScript()
     addBackgroundPlaybackScript()
     addVideoTakeoverScript()
     addDesktopScript()

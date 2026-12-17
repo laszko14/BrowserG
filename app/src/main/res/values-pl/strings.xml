@@ -3013,4 +3013,8 @@
     <string name="perf_tabs_stats_section">Pomiary</string>
     <string name="perf_tabs_stats_title">Karty i czasy</string>
     <string name="perf_tabs_stats_summary">Karty: %1$d, załadowane: %2$d, uśpione lub niezaładowane: %3$d. Ostatnie przywracanie kart: %4$d ms, zapis: %5$d ms, powrót do aplikacji: %6$d ms (-1 oznacza brak pomiaru). Wartości odświeżają się po wyjściu z przeglądarki</string>
+    <string name="random_order_title">Losowa kolejność filmów</string>
+    <string name="random_order_summary">Na stronach z listą filmów pokazuje przycisk, który doładowuje kolejne strony i miesza listę losowo</string>
+    <string name="random_order_button">🔀 Losowo</string>
+    <string name="random_order_loading">Ładuję</string>
 </resources>
