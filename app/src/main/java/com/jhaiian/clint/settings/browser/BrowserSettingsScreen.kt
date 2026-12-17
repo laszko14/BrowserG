@@ -1,4 +1,5 @@
 package com.jhaiian.clint.settings.browser
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.AccountCircle
