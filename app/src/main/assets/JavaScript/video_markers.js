@@ -6,6 +6,18 @@ function createVideoMarkers() {
   const FRAME_HOST = "data-clint-video-marker-frame-host-v1";
   const frameAttributes = [FRAME, "aria-hidden", "inert", "tabindex", "style"];
   const LIMIT = 8192;
+  // Kolor i grubość poświaty są kodowane w wartości atrybutu ATTRIBUTE ("green-3"); reguły CSS są w background.js.
+  // Kolor to numer slotu 0-3; odcień slotu przychodzi w READY ("palette") i trafia do elementu jako zmienna CSS.
+  const COLOR_VAR = "--clint-marker-color";
+  let frameWidth = 3;
+  let palette = ["#20be62", "#e5393b", "#ff8a00", "#2f80ed"];
+  function markColor(slot) { return palette[Number.isInteger(slot) && slot >= 0 && slot < palette.length ? slot : 0]; }
+  function paint(node, slot) {
+    try { node.style.setProperty(COLOR_VAR, markColor(slot)); } catch (_) { /* ignored */ }
+  }
+  function unpaint(node) {
+    try { node.style.removeProperty(COLOR_VAR); } catch (_) { /* ignored */ }
+  }
   const FIXTURE_TARGET = "https://browserg-marker.invalid/video/fixture-1";
   const mediaSelector = "img,video";
   const visualSelector = "img,video[poster]";
@@ -368,6 +380,7 @@ function createVideoMarkers() {
     if (rendered.delete(node)) {
       removeFrame(node);
       node.removeAttribute(ATTRIBUTE);
+      unpaint(node);
       if (deferred.size || deferredOverflow) recoverRender = true;
     }
   }
@@ -405,6 +418,7 @@ function createVideoMarkers() {
     for (const node of rendered) {
       removeFrame(node);
       node.removeAttribute(ATTRIBUTE);
+      unpaint(node);
     }
     rendered.clear();
   }
@@ -445,8 +459,14 @@ function createVideoMarkers() {
       return;
     }
     note("binding_revalidated");
-    if (state === "MARKED") {
-      if (renderIsCurrent(renderNode)) return;
+    if (typeof state === "string" && state.startsWith("MARKED")) {
+      const value = String(frameWidth);
+      const slot = Number(state.split(":")[1]);
+      if (renderIsCurrent(renderNode)) {
+        if (renderNode.getAttribute(ATTRIBUTE) !== value) renderNode.setAttribute(ATTRIBUTE, value);
+        if (renderNode.style?.getPropertyValue(COLOR_VAR) !== markColor(slot)) paint(renderNode, slot);
+        return;
+      }
       if (!rendered.has(renderNode) && rendered.size >= 512) {
         note("visual_limit");
         note("loss_render");
@@ -455,7 +475,8 @@ function createVideoMarkers() {
       }
       const decorate = entry.structural && canMountFrame(renderNode);
       removeFrame(renderNode);
-      renderNode.setAttribute(ATTRIBUTE, "");
+      renderNode.setAttribute(ATTRIBUTE, value);
+      paint(renderNode, slot);
       rendered.add(renderNode);
       if (decorate) mountFrame(renderNode);
       note("render_applied");
@@ -850,8 +871,9 @@ function createVideoMarkers() {
         continue;
       }
       for (const occurrence of entry.occurrences) occurrence.pending = false;
-      const value = known || result?.state === "REJECTED" ? result?.state || "UNKNOWN" : "UNKNOWN";
-      if (value === "MARKED" || value === "UNMARKED") {
+      let value = known || result?.state === "REJECTED" ? result?.state || "UNKNOWN" : "UNKNOWN";
+      if (value === "MARKED" && Number.isInteger(result.color)) value = "MARKED:" + result.color;
+      if (value.startsWith("MARKED") || value === "UNMARKED") {
         note("identified", entry.occurrences.length);
         cache.set(signature, value);
         if (cache.size > 512) cache.delete(cache.keys().next().value);
@@ -1282,6 +1304,9 @@ function createVideoMarkers() {
       case "READY":
         if (message.documentInstance !== documentInstance ||
             (!knownRevision(message.dbRevision) && message.dbRevision !== UNKNOWN_REVISION)) return;
+        if (Number.isInteger(message.frameWidth)) frameWidth = Math.min(8, Math.max(2, message.frameWidth));
+        if (Array.isArray(message.palette) && message.palette.length === 4 &&
+            message.palette.every(c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c))) palette = message.palette.slice();
         if (observer) confirmReady();
         else if (!waitingForBody) {
           storageRevision = knownRevision(message.dbRevision) ? message.dbRevision : null;

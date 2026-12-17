@@ -397,6 +397,7 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(activity).also { com.jhaiian.clint.browser.migrateLegacyCustomEngines(it) } }
     val markerPref = com.jhaiian.clint.browser.markers.VideoMarkerStorage.PREF_ENABLED
     var markersEnabled by remember { mutableStateOf(prefs.getBoolean(markerPref, true)) }
+    var markerFrameWidth by remember { mutableStateOf(com.jhaiian.clint.browser.markers.MarkerFrameStyle.width(prefs)) }
     var markerProfile by remember { mutableStateOf<String?>(null) }
     val uiState = remember {
         BrowserSettingsUiState(
@@ -607,6 +608,11 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
         onBackgroundPlaybackRowClicked = ::onBackgroundPlaybackRowClicked,
         onVideoPlayerRowClicked = onVideoPlayerClick,
         markersEnabled = markersEnabled,
+        markerFrameWidth = markerFrameWidth,
+        onMarkerFrameWidthCommitted = {
+            markerFrameWidth = it
+            prefs.edit().putInt(com.jhaiian.clint.browser.markers.MarkerFrameStyle.PREF_WIDTH, it).apply()
+        },
         onMarkersRowClicked = {
             markersEnabled = !markersEnabled
             prefs.edit().putBoolean(markerPref, markersEnabled).apply()

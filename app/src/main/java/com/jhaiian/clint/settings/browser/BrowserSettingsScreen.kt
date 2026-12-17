@@ -59,6 +59,8 @@ fun BrowserSettingsScreen(
     onVideoPlayerRowClicked: () -> Unit,
     markersEnabled: Boolean,
     onMarkersRowClicked: () -> Unit,
+    markerFrameWidth: Int,
+    onMarkerFrameWidthCommitted: (Int) -> Unit,
     onClearMarkers: (() -> Unit)?,
     onAboutConfigRowClicked: () -> Unit,
     onShortcutManagerRowClicked: () -> Unit,
@@ -204,6 +206,11 @@ fun BrowserSettingsScreen(
                 colors = colors,
                 onClick = onMarkersRowClicked,
                 trailing = { ClintSwitch(checked = markersEnabled) }
+            )
+            MarkerFrameWidthRow(
+                width = markerFrameWidth,
+                onWidthChange = {},
+                onWidthCommitted = onMarkerFrameWidthCommitted
             )
             if (onClearMarkers != null) {
                 SettingsRow(

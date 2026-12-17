@@ -22,7 +22,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 class VideoMarkerMenuAction internal constructor() {
     internal var desired by mutableStateOf<Boolean?>(null)
-    internal var perform: (() -> Unit)? = null
+    /** Argument: numer slotu [MarkerPalette] wybrany w okienku (ignorowany przy usuwaniu znacznika). */
+    internal var perform: ((Int) -> Unit)? = null
 }
 
 internal class MarkerHandshake {
@@ -201,7 +202,9 @@ internal class VideoMarkerController(private val activity: MainActivity) {
             MarkerHandshake.Step.IDLE -> return
             MarkerHandshake.Step.PROBE -> send(current, "PROBE")
             MarkerHandshake.Step.READY -> send(current, "READY", revisionFields(null)
-                .put("documentInstance", current.handshake.instance).put("fixture", current.fixture))
+                .put("documentInstance", current.handshake.instance).put("fixture", current.fixture)
+                .put("frameWidth", MarkerFrameStyle.width(activity.prefs))
+                .put("palette", MarkerPalette.allHex(activity.prefs)))
         }
         val timer = Runnable { driveHandshake(current) }
         current.handshakeTimer = timer
@@ -447,7 +450,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                 runCatching { resolve(current, record) }.getOrElse { VideoMarkerResolver.Resolution(null, "RESOLVER_ERROR") }
             }
             val keys = resolutions.values.mapNotNullTo(mutableSetOf()) { it.candidate?.key }
-            val stored = runCatching { current.store.marked(current.profile, keys) }
+            val stored = runCatching { current.store.markedColors(current.profile, keys) }
             resolutions to stored
         }) { result, revision ->
             if (current.activeLookup != requestId) return@read
@@ -483,7 +486,11 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                     marked == null && candidate != null -> "DB_ERROR"
                     else -> resolution?.reason ?: "NO_RESULT"
                 }
-                rows.put(JSONObject().put("id", id).put("state", state).put("reason", reason))
+                val row = JSONObject().put("id", id).put("state", state).put("reason", reason)
+                if (state == "MARKED" && candidate != null) {
+                    row.put("color", MarkerPalette.slot(marked?.get(candidate.key) ?: 0))
+                }
+                rows.put(row)
                 note(current.view, reason)
             }
             val knownRevision = revision.takeIf { it >= 0 && marked != null }
@@ -552,7 +559,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                 }
                 decision(view, if (marked) "OFFERED_UNMARK" else "OFFERED_MARK", shape)
                 action.desired = !marked
-                action.perform = perform@{
+                action.perform = perform@{ colorId ->
                     val desired = action.desired ?: return@perform
                     action.perform = null
                     action.desired = null
@@ -568,7 +575,7 @@ internal class VideoMarkerController(private val activity: MainActivity) {
                             showMutationResult(false)
                             return@askHit
                         }
-                        setDesiredState(current, access, first.key, desired)
+                        setDesiredState(current, access, first.key, desired, colorId)
                     }
                 }
             }
@@ -579,9 +586,9 @@ internal class VideoMarkerController(private val activity: MainActivity) {
     private fun isMenuCurrent(current: Document): Boolean =
         isCurrent(current) && (!current.fixture || labRunId != null && stoppingLabId == null)
 
-    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean) {
+    private fun setDesiredState(current: Document, access: VideoMarkerStorage.Access, key: String, desired: Boolean, color: Int) {
         // Accepted intent retains its original profile, store and wipe generation.
-        VideoMarkerStorage.mutate(access, current.store, key, desired) { result, revision ->
+        VideoMarkerStorage.mutate(access, current.store, key, desired, color) { result, revision ->
             val active = document
             if (active != null && isCurrent(active) && active.store === current.store && active.profile == current.profile) {
                 val authorized = VideoMarkerStorage.allows(access)

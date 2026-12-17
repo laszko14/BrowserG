@@ -17,11 +17,13 @@ internal class ProfileDatabase(context: Context) :
             db.execSQL("ALTER TABLE $TABLE ADD COLUMN $COL_TEMPORARY INTEGER NOT NULL DEFAULT 0")
         }
         if (oldVersion < 3) createMarkersTable(db)
+        // Od wersji 4 znacznik ma kolor poświaty; istniejące znaczniki zostają zielone (0).
+        if (oldVersion == 3) db.execSQL("ALTER TABLE $MARKERS_TABLE ADD COLUMN $COL_MARKER_COLOR INTEGER NOT NULL DEFAULT 0")
     }
 
     companion object {
         const val DB_NAME      = "clint_profiles.db"
-        const val DB_VERSION   = 3
+        const val DB_VERSION   = 4
         const val TABLE        = "profiles"
         const val MARKERS_TABLE = "video_thumbnail_markers"
         const val COL_POSITION = "position"
@@ -29,6 +31,7 @@ internal class ProfileDatabase(context: Context) :
         const val COL_NAME     = "name"
         const val COL_COLOR    = "color"
         const val COL_TEMPORARY = "temporary"
+        const val COL_MARKER_COLOR = "color"
 
         fun createProfilesTable(db: SQLiteDatabase) {
             db.execSQL(
@@ -48,6 +51,7 @@ internal class ProfileDatabase(context: Context) :
                     profile_id TEXT NOT NULL,
                     material_key TEXT NOT NULL,
                     marked_at INTEGER NOT NULL,
+                    $COL_MARKER_COLOR INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (profile_id, material_key)
                 )"""
             )

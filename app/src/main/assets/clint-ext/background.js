@@ -230,6 +230,18 @@
     return registration;
   }
 
+  // Grubość ramki znacznika: wartość atrybutu to liczba px; kolor pochodzi ze zmiennej CSS ustawianej przez skrypt strony.
+  function markerCss() {
+    var out = "";
+    for (var w = 2; w <= 8; w++) {
+      var v = '[data-clint-video-marked-v1="' + w + '"]';
+      out += v + ":not(:focus){outline:" + w + "px solid var(--clint-marker-color, #20be62) !important;outline-offset:-" + w + "px !important;}\n";
+      out += "div" + v + '[data-clint-video-marker-frame-host-v1] > span[data-clint-video-marker-frame-v1][aria-hidden="true"][inert]:empty{border:' +
+        w + "px solid var(--clint-marker-color, #20be62) !important;}\n";
+    }
+    return out;
+  }
+
   async function swapBundle(code) {
     if (reg) {
       await reg.unregister();
@@ -239,10 +251,6 @@
       matches: ["<all_urls>"],
       js: [{ code: code }],
       css: [{ code: `
-        [data-clint-video-marked-v1]:not(:focus) {
-          outline: 3px solid #20be62 !important;
-          outline-offset: -3px !important;
-        }
         div[data-clint-video-marked-v1][data-clint-video-marker-frame-host-v1]:not(:focus):has(>
             span[data-clint-video-marker-frame-v1][aria-hidden="true"][inert]:empty) {
           outline: none !important;
@@ -266,6 +274,7 @@
         div[data-clint-video-marker-frame-host-v1] > span[data-clint-video-marker-frame-v1]::after {
           content: none !important;
         }
+        ${markerCss()}
       ` }],
       cssOrigin: "user",
       runAt: "document_start",

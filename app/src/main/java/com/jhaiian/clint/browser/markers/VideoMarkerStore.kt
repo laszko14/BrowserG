@@ -11,7 +11,9 @@ import java.util.concurrent.Semaphore
 
 internal interface VideoMarkerStore {
     fun marked(profile: String, keys: Set<String>): Set<String>
-    fun setDesiredState(profile: String, key: String, marked: Boolean)
+    /** Zaznaczone klucze razem z kolorem poświaty (numer slotu [MarkerPalette]). */
+    fun markedColors(profile: String, keys: Set<String>): Map<String, Int>
+    fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int = 0)
     fun clear(profile: String)
 }
 
@@ -19,12 +21,22 @@ internal enum class MarkerMutationResult { COMMITTED, STATE_CONFIRMED, UNCONFIRM
 
 internal class FixtureVideoMarkerStore : VideoMarkerStore {
     private val marked = mutableSetOf<Pair<String, String>>()
+    private val colors = mutableMapOf<Pair<String, String>, Int>()
 
     override fun marked(profile: String, keys: Set<String>): Set<String> =
         keys.filterTo(mutableSetOf()) { (profile to it) in marked }
 
-    override fun setDesiredState(profile: String, key: String, marked: Boolean) {
-        if (marked) this.marked.add(profile to key) else this.marked.remove(profile to key)
+    override fun markedColors(profile: String, keys: Set<String>): Map<String, Int> =
+        marked(profile, keys).associateWith { colors[profile to it] ?: 0 }
+
+    override fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int) {
+        if (marked) {
+            this.marked.add(profile to key)
+            colors[profile to key] = color
+        } else {
+            this.marked.remove(profile to key)
+            colors.remove(profile to key)
+        }
     }
 
     override fun clear(profile: String) {
@@ -45,7 +57,18 @@ internal class SqliteVideoMarkerStore(private val context: Context) : VideoMarke
         }
     }
 
-    override fun setDesiredState(profile: String, key: String, marked: Boolean) {
+    override fun markedColors(profile: String, keys: Set<String>): Map<String, Int> {
+        if (keys.isEmpty()) return emptyMap()
+        val params = arrayOf(profile, *keys.toTypedArray())
+        val placeholders = keys.joinToString(",") { "?" }
+        return helper.readableDatabase.query(ProfileDatabase.MARKERS_TABLE,
+            arrayOf("material_key", ProfileDatabase.COL_MARKER_COLOR),
+            "profile_id = ? AND material_key IN ($placeholders)", params, null, null, null).use { cursor ->
+            buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getInt(1)) }
+        }
+    }
+
+    override fun setDesiredState(profile: String, key: String, marked: Boolean, color: Int) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
@@ -58,9 +81,13 @@ internal class SqliteVideoMarkerStore(private val context: Context) : VideoMarke
                 val table = ProfileDatabase.MARKERS_TABLE
                 // This insert preserves the original timestamp and propagates DB errors.
                 db.execSQL(
-                    "INSERT INTO $table (profile_id, material_key, marked_at) " +
-                        "SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM $table WHERE profile_id = ? AND material_key = ?)",
-                    arrayOf<Any>(profile, key, System.currentTimeMillis(), profile, key)
+                    "INSERT INTO $table (profile_id, material_key, marked_at, ${ProfileDatabase.COL_MARKER_COLOR}) " +
+                        "SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM $table WHERE profile_id = ? AND material_key = ?)",
+                    arrayOf<Any>(profile, key, System.currentTimeMillis(), color, profile, key)
+                )
+                db.execSQL(
+                    "UPDATE $table SET ${ProfileDatabase.COL_MARKER_COLOR} = ? WHERE profile_id = ? AND material_key = ?",
+                    arrayOf<Any>(color, profile, key)
                 )
             } else {
                 db.delete(ProfileDatabase.MARKERS_TABLE, "profile_id = ? AND material_key = ?", arrayOf(profile, key))
@@ -154,12 +181,12 @@ internal object VideoMarkerStorage {
         }
     }
 
-    fun mutate(access: Access, store: VideoMarkerStore, key: String, desired: Boolean, complete: (MarkerMutationResult, Long) -> Unit) {
+    fun mutate(access: Access, store: VideoMarkerStore, key: String, desired: Boolean, color: Int, complete: (MarkerMutationResult, Long) -> Unit) {
         val profile = access.profile
         executor.execute {
             val outcome = when {
                 !allows(access) -> MarkerMutationResult.UNCONFIRMED
-                runCatching { store.setDesiredState(profile, key, desired) }.isSuccess -> MarkerMutationResult.COMMITTED
+                runCatching { store.setDesiredState(profile, key, desired, color) }.isSuccess -> MarkerMutationResult.COMMITTED
                 runCatching { (key in store.marked(profile, setOf(key))) == desired }.getOrDefault(false) -> MarkerMutationResult.STATE_CONFIRMED
                 else -> MarkerMutationResult.UNCONFIRMED
             }

@@ -61,12 +61,26 @@ data class LinkLongPressRequest(
 @Composable
 internal fun VideoMarkerActionRow(action: VideoMarkerMenuAction?, dismiss: () -> Unit) {
     val desired = action?.desired ?: return
+    var pickingColor by remember { mutableStateOf(false) }
     LongPressActionRow(
         androidx.compose.material.icons.Icons.Filled.Bookmark,
         stringResource(if (desired) R.string.video_markers_mark else R.string.video_markers_unmark)
     ) {
-        action.perform?.invoke()
-        dismiss()
+        if (desired) pickingColor = true
+        else {
+            action.perform?.invoke(0)
+            dismiss()
+        }
+    }
+    if (pickingColor) {
+        com.jhaiian.clint.browser.markers.MarkerColorDialog(
+            onPick = { color ->
+                pickingColor = false
+                action.perform?.invoke(color)
+                dismiss()
+            },
+            onCancel = { pickingColor = false }
+        )
     }
 }
 

@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.9 (versionCode 18)
+
+- Znaczniki filmów: po wybraniu „Oznacz film” pojawia się zwarte okienko z wyborem jednego z 4 kolorów poświaty (domyślnie zielony, czerwony, pomarańczowy, niebieski). Znacznik zapamiętuje numer koloru, który wraca po restarcie.
+- Ustawienia → Znaczniki filmów: suwak grubości ramki (2–8 px) z podglądem na żywo oraz ikona palety przy każdym z 4 kolorów (gotowe odcienie, suwaki odcienia i jasności, „Domyślny”). Zmiana odcienia przekolorowuje też wcześniej oznaczone filmy tego koloru. Nowe ustawienia działają po ponownym otwarciu strony.
+- Baza profili w wersji 4: istniejące znaczniki zostają zielone (migracja domyślna), logika wykrywania i przekazywania do MPV bez zmian.
+
 # 0.9.8 (versionCode 17)
 
 - Wydajność przy wielu kartach: karta otwarta w tle (z linku lub rozszerzenia) nie ładuje się, dopóki na nią nie wejdziesz; do tego czasu ma tylko adres. Wyłącza to ustawienie `defer_background_tab_load`.

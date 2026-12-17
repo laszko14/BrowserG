@@ -4,6 +4,14 @@
     <string name="video_markers_summary">Show markers on marked video thumbnails</string>
     <string name="video_markers_mark">Mark video</string>
     <string name="video_markers_unmark">Remove marker</string>
+    <string name="video_markers_color_title">Glow color</string>
+    <string name="video_markers_color_pick_title">Choose shade</string>
+    <string name="video_markers_color_hue">Hue</string>
+    <string name="video_markers_color_brightness">Brightness</string>
+    <string name="video_markers_color_reset">Default</string>
+    <string name="video_markers_color_slot">Color %1$d</string>
+    <string name="video_markers_frame_width_title">Marker frame thickness</string>
+    <string name="video_markers_frame_width_summary">%1$d px · tap the palette icon to change a color</string>
     <string name="video_markers_clear">Clear markers</string>
     <string name="video_markers_clear_summary">Remove the markers saved for this profile</string>
     <string name="video_markers_clear_message">Remove all video markers from the current profile?</string>

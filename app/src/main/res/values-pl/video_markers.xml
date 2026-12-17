@@ -4,6 +4,14 @@
     <string name="video_markers_summary">Pokazuj znaczniki na miniaturach oznaczonych filmów</string>
     <string name="video_markers_mark">Oznacz film</string>
     <string name="video_markers_unmark">Usuń znacznik</string>
+    <string name="video_markers_color_title">Kolor poświaty</string>
+    <string name="video_markers_color_pick_title">Wybierz odcień</string>
+    <string name="video_markers_color_hue">Odcień</string>
+    <string name="video_markers_color_brightness">Jasność</string>
+    <string name="video_markers_color_reset">Domyślny</string>
+    <string name="video_markers_color_slot">Kolor %1$d</string>
+    <string name="video_markers_frame_width_title">Grubość ramki znacznika</string>
+    <string name="video_markers_frame_width_summary">%1$d px · kliknij ikonę palety, by zmienić kolor</string>
     <string name="video_markers_clear">Wyczyść znaczniki</string>
     <string name="video_markers_clear_summary">Usuń znaczniki zapisane w tym profilu</string>
     <string name="video_markers_clear_message">Usunąć wszystkie znaczniki filmów z bieżącego profilu?</string>
