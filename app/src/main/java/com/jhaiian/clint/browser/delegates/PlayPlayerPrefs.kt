@@ -18,6 +18,18 @@ const val MPV_ALPHA_PACKAGE = "xyz.mpv.rex.debug"
 const val MPV_RELEASE_PACKAGE = "xyz.mpv.rex"
 const val MPV_ALPHA_ACTIVITY = "xyz.mpv.rex.ui.player.PlayerActivity"
 
+const val MPVG_PACKAGE = "io.github.laszko14.mpvg"
+const val MPVG_ACTIVITY = "app.marlboroadvance.mpvex.ui.player.PlayerActivity"
+
+/** Default MPV players in the order they are tried: MpvG (release, preview, debug), then older MPV Alpha builds. */
+val MPV_CANDIDATES: List<ComponentName> = listOf(
+    ComponentName(MPVG_PACKAGE, MPVG_ACTIVITY),
+    ComponentName("$MPVG_PACKAGE.preview", MPVG_ACTIVITY),
+    ComponentName("$MPVG_PACKAGE.debug", MPVG_ACTIVITY),
+    ComponentName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY),
+    ComponentName(MPV_RELEASE_PACKAGE, MPV_ALPHA_ACTIVITY)
+)
+
 data class PlayPlayerApp(val component: ComponentName, val label: String)
 
 /** The player chosen by the user, or null when the default (MPV Alpha) is in use. */

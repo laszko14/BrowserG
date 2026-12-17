@@ -13,9 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.jhaiian.clint.R
-import com.jhaiian.clint.browser.delegates.MPV_ALPHA_ACTIVITY
-import com.jhaiian.clint.browser.delegates.MPV_ALPHA_PACKAGE
-import com.jhaiian.clint.browser.delegates.MPV_RELEASE_PACKAGE
+import com.jhaiian.clint.browser.delegates.MPV_CANDIDATES
 import com.jhaiian.clint.browser.delegates.readPlayPlayerComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,15 +174,18 @@ internal class MarkedVideosController(
         }
         val chosen = readPlayPlayerComponent(context)
         try {
-            try {
-                context.startActivity(view(chosen ?: ComponentName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY)))
-            } catch (e: ActivityNotFoundException) {
-                if (chosen != null) throw e
+            var started = false
+            for (candidate in if (chosen != null) listOf(chosen) else MPV_CANDIDATES) {
                 try {
-                    context.startActivity(view(ComponentName(MPV_RELEASE_PACKAGE, MPV_ALPHA_ACTIVITY)))
+                    context.startActivity(view(candidate))
+                    started = true
+                    break
                 } catch (_: ActivityNotFoundException) {
-                    context.startActivity(Intent.createChooser(view(null), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
+            }
+            if (!started) {
+                if (chosen != null) throw ActivityNotFoundException()
+                context.startActivity(Intent.createChooser(view(null), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         } catch (_: ActivityNotFoundException) {
             toast(if (chosen != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing)

@@ -179,7 +179,9 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String,
             ?.takeIf { it.length <= MAX_PLAYBACK_HEADER_CHARS && it.isSafePlaybackHeader() }
             ?.let { name to it }
     }
-    val title = pageTitle?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 && it.isSafePlaybackHeader() }
+    // Always send a title: without one the player falls back to a HEAD request that carries no cookies or Referer.
+    val title = pageTitle?.trim()?.takeIf { it.isNotEmpty() && it.isSafePlaybackHeader() }?.take(200)
+        ?: fallbackPlaybackTitle(url)
     if (!PreferenceManager.getDefaultSharedPreferences(this).getBoolean(PREF_PLAY_SEND_COOKIES, true)) {
         return launchMpvAlpha(media, url, source, mime, userAgent, referer, "", extraHeaders, title, streamInfo)
     }
@@ -224,16 +226,19 @@ private fun MainActivity.launchMpvAlpha(
     }
     val chosen = readPlayPlayerComponent(this)
     try {
-        try {
-            startActivity(viewIntent(chosen ?: ComponentName(MPV_ALPHA_PACKAGE, MPV_ALPHA_ACTIVITY)))
-        } catch (e: ActivityNotFoundException) {
-            // Default MPV: try the release package, then let the user pick any installed player.
-            if (chosen != null) throw e
+        // The chosen player, or the first installed default MPV (MpvG first); otherwise let the user pick any player.
+        var started = false
+        for (candidate in if (chosen != null) listOf(chosen) else MPV_CANDIDATES) {
             try {
-                startActivity(viewIntent(ComponentName(MPV_RELEASE_PACKAGE, MPV_ALPHA_ACTIVITY)))
+                startActivity(viewIntent(candidate))
+                started = true
+                break
             } catch (_: ActivityNotFoundException) {
-                startActivity(Intent.createChooser(viewIntent(null), null))
             }
+        }
+        if (!started) {
+            if (chosen != null) throw ActivityNotFoundException()
+            startActivity(Intent.createChooser(viewIntent(null), null))
         }
     } catch (_: ActivityNotFoundException) {
         val missing = if (chosen != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing
@@ -251,6 +256,13 @@ private fun MainActivity.launchMpvAlpha(
     markersSafely { markersTestLab.requestStop("MPV_HANDOFF") }
     source.evaluateJavascript(TabMediaControl.PAUSE_SCRIPT, null)
     return true
+}
+
+/** Host and last path segment, used when the tab has no usable title. */
+private fun fallbackPlaybackTitle(url: String): String? {
+    val uri = playbackHttpUri(url) ?: return null
+    val last = uri.lastPathSegment?.takeIf { it.isNotBlank() }
+    return listOfNotNull(uri.host, last).joinToString(" - ").take(200).takeIf { it.isSafePlaybackHeader() }
 }
 
 private fun isPlayableMediaUrl(url: String): Boolean =
@@ -276,6 +288,11 @@ private fun buildStreamInfo(media: DetectedMedia, url: String, originalUrl: Stri
             media.durationSeconds?.let { put("durationSeconds", it) }
             if (media.isLive) put("isLive", true)
             if (media.width != null && media.height != null) put("resolution", "${media.width}x${media.height}")
+            // Quality the user picked. When the master playlist / MPD is sent (isMaster), the player selects this variant itself.
+            media.bandwidthBitsPerSec?.let { put("bandwidth", it) }
+            media.representationId?.let { put("representationId", it) }
+            media.hasAudio?.let { put("hasAudio", it) }
+            if (media.groupUrl != null && originalUrl == media.groupUrl) put("isMaster", true)
             (response?.contentLength ?: response?.contentRangeTotal ?: media.sizeBytes)?.let { put("contentLength", it) }
             response?.status?.takeIf { it > 0 }?.let { put("status", it) }
             response?.acceptRanges?.let { put("acceptRanges", it) }
