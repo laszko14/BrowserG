@@ -44,4 +44,13 @@
     <string name="marked_videos_view_list">List view</string>
     <string name="marked_videos_filter_clear">Clear</string>
     <string name="marked_videos_nothing_here_hint">Change the color, site or search filter.</string>
+    <string name="marked_videos_panel_tab">Marked</string>
+    <string name="marked_videos_private_unavailable">Video markers are not available in private tabs.</string>
+    <string name="marked_videos_manage_tags">Manage tags</string>
+    <string name="marked_videos_tags_selected">Tags (%1$d)</string>
+    <string name="marked_videos_tag_filter_title">Filter by tags</string>
+    <string name="marked_videos_tag_mode_all">Videos with all selected tags</string>
+    <string name="marked_videos_tag_mode_any">Videos with any selected tag</string>
+    <string name="marked_videos_tag_rename">Rename tag</string>
+    <string name="marked_videos_tag_rename_failed">Could not rename the tag (the name may already exist)</string>
 </resources>

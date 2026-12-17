@@ -37,8 +37,9 @@ internal object MarkedVideosPrefs {
     const val PREF_SORT = "marked_videos_sort"
     const val PREF_COLOR_ORDER = "marked_videos_color_order"
     const val PREF_VIEW_GRID = "marked_videos_view_grid"
-    /** Włączane w przyszłości: filtrowanie listy po wybranych tagach (model danych jest gotowy). */
-    const val PREF_TAG_FILTER_ENABLED = "marked_videos_tag_filter_enabled"
+    /** true = film z którymkolwiek z wybranych tagów, false (domyślnie) = ze wszystkimi wybranymi. */
+    const val PREF_TAG_MODE_ANY = "marked_videos_tag_mode_any"
+    const val PREF_PANEL_TAB = "right_panel_tab"
 
     fun sort(prefs: SharedPreferences): MarkedSort =
         runCatching { MarkedSort.valueOf(prefs.getString(PREF_SORT, null) ?: "") }.getOrDefault(MarkedSort.NEWEST)
@@ -107,6 +108,22 @@ internal object MarkedVideos {
         return database.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name"), "name = ? COLLATE NOCASE", arrayOf(name),
             null, null, null).use { c -> if (c.moveToFirst()) MarkerTag(c.getLong(0), c.getString(1)) else null }
     }
+
+    /** Zmienia nazwę tagu. Zwraca false, gdy nazwa jest pusta albo zajęta przez inny tag. */
+    fun renameTag(context: Context, tagId: Long, rawName: String): Boolean {
+        val name = rawName.trim().replace(Regex("\\s+"), " ").take(MAX_TAG_LENGTH)
+        if (name.isEmpty()) return false
+        return runCatching {
+            db(context).writableDatabase.update(ProfileDatabase.TAGS_TABLE, ContentValues().apply { put("name", name) },
+                "id = ?", arrayOf(tagId.toString())) > 0
+        }.getOrDefault(false)
+    }
+
+    /** Liczba filmów (we wszystkich profilach) oznaczonych danym tagiem. */
+    fun tagUsage(context: Context): Map<Long, Int> =
+        db(context).readableDatabase.rawQuery(
+            "SELECT tag_id, COUNT(*) FROM ${ProfileDatabase.TAG_LINKS_TABLE} GROUP BY tag_id", null
+        ).use { c -> buildMap { while (c.moveToNext()) put(c.getLong(0), c.getInt(1)) } }
 
     fun deleteTag(context: Context, tagId: Long) {
         val database = db(context).writableDatabase

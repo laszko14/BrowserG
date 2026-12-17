@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.11 (versionCode 20)
+
+- Tagi: dowolnie wiele tagów na film; nowe okno „Zarządzaj tagami” (tworzenie, zmiana nazwy, usuwanie, liczba filmów przy tagu) w jednym miejscu.
+- Filtrowanie po tagach jest już włączone: wybierasz kilka wcześniej utworzonych tagów naraz i widzisz tylko pasujące filmy. Tryb do wyboru: ze wszystkimi wybranymi tagami (domyślnie) albo z którymkolwiek. Szukanie po tekście obejmuje też nazwy tagów.
+- Prawy panel boczny (od zakładek) ma na górze przełącznik „Zakładki / Znaczniki”. Zakładka „Znaczniki” to ta sama lista co w ustawieniach (wspólny kod): belki, siatka/lista, sortowanie, filtry kolorów i tagów, wyszukiwanie, menu przytrzymania. Film z panelu otwiera się w nowej karcie. W kartach prywatnych znaczniki są niedostępne.
+- Usunięty pref `marked_videos_tag_filter_enabled` (filtr tagów działa zawsze).
+
 # 0.9.10 (versionCode 19)
 
 Lista oznaczonych filmów (etapy 1 i 2).

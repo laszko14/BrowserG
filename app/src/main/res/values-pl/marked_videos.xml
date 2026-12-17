@@ -44,4 +44,13 @@
     <string name="marked_videos_view_list">Widok listy</string>
     <string name="marked_videos_filter_clear">Wyczyść</string>
     <string name="marked_videos_nothing_here_hint">Zmień filtr koloru, strony lub wyszukiwanie.</string>
+    <string name="marked_videos_panel_tab">Znaczniki</string>
+    <string name="marked_videos_private_unavailable">Znaczniki filmów nie są dostępne w kartach prywatnych.</string>
+    <string name="marked_videos_manage_tags">Zarządzaj tagami</string>
+    <string name="marked_videos_tags_selected">Tagi (%1$d)</string>
+    <string name="marked_videos_tag_filter_title">Filtruj po tagach</string>
+    <string name="marked_videos_tag_mode_all">Filmy ze wszystkimi wybranymi tagami</string>
+    <string name="marked_videos_tag_mode_any">Filmy z którymkolwiek wybranym tagiem</string>
+    <string name="marked_videos_tag_rename">Zmień nazwę tagu</string>
+    <string name="marked_videos_tag_rename_failed">Nie udało się zmienić nazwy tagu (nazwa może już istnieć)</string>
 </resources>

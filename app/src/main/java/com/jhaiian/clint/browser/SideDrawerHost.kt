@@ -114,7 +114,7 @@ internal fun SideDrawerHost(activity: MainActivity, modifier: Modifier = Modifie
                     CompositionLocalProvider(LocalDrawer provides drawer) {
                         when (side) {
                             DrawerSide.LEFT -> TabMenuScreen(activity, drawer = drawer, onDismiss = drawer::close)
-                            DrawerSide.RIGHT -> BookmarksSidePanel(activity, source)
+                            DrawerSide.RIGHT -> RightDrawerPanel(activity, source)
                             DrawerSide.NONE -> Unit
                         }
                     }
