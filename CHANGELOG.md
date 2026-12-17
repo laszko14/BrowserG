@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.13 (versionCode 22)
+
+- Tagi mają kolor do wyboru z 8 odcieni (kropka przy tagu w „Zarządzaj tagami”); kolor widać na belkach i kafelkach. Baza profili w wersji 6 (kolumna `color` w tagach, migracja bez utraty danych); kolory tagów są też w kopii zapasowej.
+- Sortowanie „Wg tagu”: filmy zgrupowane według pierwszego (alfabetycznie) tagu, bez tagów na końcu, w grupie od najnowszych.
+- W „Zarządzaj tagami” przycisk „Otwórz wszystkie z tym tagiem w jednej grupie” (z całego profilu, niezależnie od filtrów).
+
 # 0.9.12 (versionCode 21)
 
 - Kopia zapasowa (kategoria Profile) obejmuje teraz znaczniki filmów (adres, kolor, data), listę tagów i przypisania tagów do filmów. Przywracanie zastępuje znaczniki i tagi tymi z kopii. Starsze kopie bez znaczników przywracają się jak dotąd i nie ruszają obecnych znaczników ani tagów. Kopie zawierają teraz adresy oznaczonych stron, więc warto je szyfrować.

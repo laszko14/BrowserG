@@ -8,7 +8,8 @@ import com.jhaiian.clint.profiles.ProfileDatabase
 import com.jhaiian.clint.profiles.ProfileRepository
 import java.util.Locale
 
-internal data class MarkerTag(val id: Long, val name: String)
+/** [color] to ARGB wybrany przez użytkownika; 0 = bez własnego koloru. */
+internal data class MarkerTag(val id: Long, val name: String, val color: Int = 0)
 
 /** Jeden oznaczony film: kolor to numer slotu [MarkerPalette], punkty wynikają z koloru (1. = 4 pkt ... 4. = 1 pkt). */
 internal data class MarkedVideo(
@@ -30,7 +31,11 @@ internal object MarkerScoring {
         runCatching { Uri.parse(url).host }.getOrNull()?.removePrefix("www.")?.lowercase(Locale.ROOT).orEmpty()
 }
 
-internal enum class MarkedSort { NEWEST, OLDEST, COLOR, POINTS }
+internal enum class MarkedSort { NEWEST, OLDEST, COLOR, POINTS, TAG }
+
+/** Kolory do wyboru dla tagu (ARGB); 0 w [MarkerTag.color] oznacza brak. */
+internal val TAG_COLORS = intArrayOf(0xFFE5393B.toInt(), 0xFFFF8A00.toInt(), 0xFFF2B33D.toInt(), 0xFF20BE62.toInt(),
+    0xFF2BB3C9.toInt(), 0xFF2F80ED.toInt(), 0xFF9B6BF2.toInt(), 0xFFE0559B.toInt())
 
 /** Własna kolejność kolorów (który na górze, który 2., 3., 4.) zapisana jako np. "2,0,1,3". */
 internal object MarkedVideosPrefs {
@@ -65,6 +70,8 @@ internal fun sortMarkedVideos(list: List<MarkedVideo>, sort: MarkedSort, colorOr
             list.sortedWith(compareBy<MarkedVideo> { rank[MarkerPalette.slot(it.color)] ?: Int.MAX_VALUE }.then(newestFirst))
         }
         MarkedSort.POINTS -> list.sortedWith(compareByDescending<MarkedVideo> { it.points }.then(newestFirst))
+        // Grupowanie wg pierwszego (alfabetycznie) tagu; filmy bez tagów na końcu, w grupie od najnowszych.
+        MarkedSort.TAG -> list.sortedWith(compareBy<MarkedVideo> { v -> v.tags.minOfOrNull { it.name.lowercase(Locale.ROOT) } ?: "\uFFFF" }.then(newestFirst))
     }
 }
 
@@ -76,10 +83,10 @@ internal object MarkedVideos {
         val database = db(context).readableDatabase
         val tagsByKey = mutableMapOf<String, MutableList<MarkerTag>>()
         database.rawQuery(
-            "SELECT l.material_key, t.id, t.name FROM ${ProfileDatabase.TAG_LINKS_TABLE} l " +
+            "SELECT l.material_key, t.id, t.name, t.color FROM ${ProfileDatabase.TAG_LINKS_TABLE} l " +
                 "JOIN ${ProfileDatabase.TAGS_TABLE} t ON t.id = l.tag_id WHERE l.profile_id = ? ORDER BY t.name COLLATE NOCASE",
             arrayOf(profile)
-        ).use { c -> while (c.moveToNext()) tagsByKey.getOrPut(c.getString(0)) { mutableListOf() }.add(MarkerTag(c.getLong(1), c.getString(2))) }
+        ).use { c -> while (c.moveToNext()) tagsByKey.getOrPut(c.getString(0)) { mutableListOf() }.add(MarkerTag(c.getLong(1), c.getString(2), c.getInt(3))) }
         return database.query(
             ProfileDatabase.MARKERS_TABLE,
             arrayOf("material_key", ProfileDatabase.COL_MARKER_URL, "marked_at", ProfileDatabase.COL_MARKER_COLOR),
@@ -95,8 +102,8 @@ internal object MarkedVideos {
     }
 
     fun allTags(context: Context): List<MarkerTag> =
-        db(context).readableDatabase.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name"), null, null, null, null,
-            "name COLLATE NOCASE").use { c -> buildList { while (c.moveToNext()) add(MarkerTag(c.getLong(0), c.getString(1))) } }
+        db(context).readableDatabase.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name", "color"), null, null, null, null,
+            "name COLLATE NOCASE").use { c -> buildList { while (c.moveToNext()) add(MarkerTag(c.getLong(0), c.getString(1), c.getInt(2))) } }
 
     /** Tworzy tag (nazwa unikalna bez względu na wielkość liter); przy istniejącej nazwie zwraca istniejący tag. */
     fun createTag(context: Context, rawName: String): MarkerTag? {
@@ -105,8 +112,8 @@ internal object MarkedVideos {
         val database = db(context).writableDatabase
         database.insertWithOnConflict(ProfileDatabase.TAGS_TABLE, null, ContentValues().apply { put("name", name) },
             android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
-        return database.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name"), "name = ? COLLATE NOCASE", arrayOf(name),
-            null, null, null).use { c -> if (c.moveToFirst()) MarkerTag(c.getLong(0), c.getString(1)) else null }
+        return database.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name", "color"), "name = ? COLLATE NOCASE", arrayOf(name),
+            null, null, null).use { c -> if (c.moveToFirst()) MarkerTag(c.getLong(0), c.getString(1), c.getInt(2)) else null }
     }
 
     /** Zmienia nazwę tagu. Zwraca false, gdy nazwa jest pusta albo zajęta przez inny tag. */
@@ -117,6 +124,11 @@ internal object MarkedVideos {
             db(context).writableDatabase.update(ProfileDatabase.TAGS_TABLE, ContentValues().apply { put("name", name) },
                 "id = ?", arrayOf(tagId.toString())) > 0
         }.getOrDefault(false)
+    }
+
+    fun setTagColor(context: Context, tagId: Long, color: Int) {
+        db(context).writableDatabase.update(ProfileDatabase.TAGS_TABLE, ContentValues().apply { put("color", color) },
+            "id = ?", arrayOf(tagId.toString()))
     }
 
     /** Liczba filmów (we wszystkich profilach) oznaczonych danym tagiem. */

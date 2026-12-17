@@ -171,6 +171,27 @@ private fun MarkedFilterRow(c: MarkedVideosController) {
     }
 }
 
+private fun tagColor(tag: MarkerTag, fallback: Color): Color = if (tag.color != 0) Color(tag.color) else fallback
+
+/** Tagi jako jeden tekst, każdy w swoim kolorze (bez własnego koloru: [fallback]). */
+private fun tagsText(tags: List<MarkerTag>, fallback: Color): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        tags.forEachIndexed { index, tag ->
+            if (index > 0) append("  ")
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = tagColor(tag, fallback)))
+            append("#" + tag.name)
+            pop()
+        }
+    }
+
+@Composable
+private fun TagDot(tag: MarkerTag, empty: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(22.dp).clip(CircleShape).background(if (tag.color != 0) Color(tag.color) else Color.Transparent)
+            .border(1.5.dp, if (tag.color != 0) Color.Transparent else empty, CircleShape).clickable(onClick = onClick)
+    )
+}
+
 @Composable
 private fun MarkedColorFilterRow(c: MarkedVideosController) {
     val colors = LocalClintColors.current
@@ -217,6 +238,7 @@ private fun markedSortLabel(mode: MarkedSort): String = stringResource(when (mod
     MarkedSort.OLDEST -> R.string.marked_videos_sort_oldest
     MarkedSort.COLOR -> R.string.marked_videos_sort_color
     MarkedSort.POINTS -> R.string.marked_videos_sort_points
+    MarkedSort.TAG -> R.string.marked_videos_sort_tag
 })
 
 @Composable
@@ -249,7 +271,7 @@ private fun MarkedBar(c: MarkedVideosController, video: MarkedVideo, selected: B
                 fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             if (video.tags.isNotEmpty()) {
-                Text(video.tags.joinToString("  ") { "#" + it.name }, color = colors.primary, fontSize = 12.sp,
+                Text(tagsText(video.tags, colors.primary), color = colors.primary, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
@@ -281,7 +303,7 @@ private fun MarkedTile(c: MarkedVideosController, video: MarkedVideo, selected: 
         Text(stringResource(R.string.marked_videos_points, video.points), color = markerColor, fontSize = 13.sp,
             fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
         if (video.tags.isNotEmpty()) {
-            Text(video.tags.joinToString("  ") { "#" + it.name }, color = colors.primary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(tagsText(video.tags, colors.primary), color = colors.primary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -428,8 +450,12 @@ private fun MarkedTagManageDialog(c: MarkedVideosController) {
                 LazyColumn(Modifier.height(if (c.tags.size > 5) 260.dp else (c.tags.size * 48).dp.coerceAtLeast(1.dp))) {
                     items(c.tags, key = { it.id }) { tag ->
                         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("#" + tag.name, color = colors.popupText, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${c.tagUsage[tag.id] ?: 0}", color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                            TagDot(tag, colors.secondaryText) { c.colorTagTarget = tag }
+                            Text("#" + tag.name, color = tagColor(tag, colors.popupText), modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${c.tagUsage[tag.id] ?: 0}", color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                            IconButton(onClick = { c.openTagGroup(tag); c.tagManageDialog = false }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Filled.FolderOpen, stringResource(R.string.marked_videos_tag_open_all), tint = colors.secondaryText, modifier = Modifier.size(18.dp))
+                            }
                             IconButton(onClick = { c.renameTagTarget = tag }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Filled.Edit, stringResource(R.string.marked_videos_tag_rename), tint = colors.secondaryText, modifier = Modifier.size(18.dp))
                             }
@@ -464,6 +490,28 @@ private fun MarkedTagConfirmDialogs(c: MarkedVideosController) {
             text = { Text(stringResource(R.string.marked_videos_tag_delete_message), color = colors.popupText) },
             confirmButton = { TextButton(onClick = { c.deleteTag(tag); c.deleteTagTarget = null }) { Text(stringResource(R.string.marked_videos_tag_delete), color = colors.colorError) } },
             dismissButton = { TextButton(onClick = { c.deleteTagTarget = null }) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }
+        )
+    }
+    c.colorTagTarget?.let { tag ->
+        AlertDialog(
+            onDismissRequest = { c.colorTagTarget = null }, containerColor = colors.popupBackground,
+            title = { Text(stringResource(R.string.marked_videos_tag_color_title, tag.name), color = colors.popupText, fontSize = 18.sp) },
+            text = {
+                Column {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TAG_COLORS.forEach { argb ->
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(argb))
+                                .border(2.dp, if (tag.color == argb) colors.popupText else Color.Transparent, CircleShape)
+                                .clickable { c.setTagColor(tag, argb); c.colorTagTarget = null })
+                        }
+                    }
+                    TextButton(onClick = { c.setTagColor(tag, 0); c.colorTagTarget = null }) {
+                        Text(stringResource(R.string.marked_videos_tag_color_none), color = colors.primary)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { c.colorTagTarget = null }) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }
         )
     }
     c.renameTagTarget?.let { tag ->

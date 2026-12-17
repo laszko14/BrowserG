@@ -53,4 +53,8 @@
     <string name="marked_videos_tag_mode_any">Videos with any selected tag</string>
     <string name="marked_videos_tag_rename">Rename tag</string>
     <string name="marked_videos_tag_rename_failed">Could not rename the tag (the name may already exist)</string>
+    <string name="marked_videos_sort_tag">By tag</string>
+    <string name="marked_videos_tag_open_all">Open all with this tag in one group</string>
+    <string name="marked_videos_tag_color_title">Color of tag “%1$s”</string>
+    <string name="marked_videos_tag_color_none">No color</string>
 </resources>

@@ -24,11 +24,13 @@ internal class ProfileDatabase(context: Context) :
         // Starsze znaczniki (3-4) dostają pusty adres; tabela utworzona przez gałąź <3 ma już kolumnę.
         if (oldVersion in 3..4) db.execSQL("ALTER TABLE $MARKERS_TABLE ADD COLUMN $COL_MARKER_URL TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 5) createTagTables(db)
+        // Od wersji 6 tag ma kolor (0 = brak); tabela utworzona wyżej (<5) ma już kolumnę.
+        if (oldVersion == 5) db.execSQL("ALTER TABLE $TAGS_TABLE ADD COLUMN color INTEGER NOT NULL DEFAULT 0")
     }
 
     companion object {
         const val DB_NAME      = "clint_profiles.db"
-        const val DB_VERSION   = 5
+        const val DB_VERSION   = 6
         const val TABLE        = "profiles"
         const val MARKERS_TABLE = "video_thumbnail_markers"
         const val COL_POSITION = "position"
@@ -71,7 +73,8 @@ internal class ProfileDatabase(context: Context) :
             db.execSQL(
                 """CREATE TABLE IF NOT EXISTS $TAGS_TABLE (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name TEXT NOT NULL UNIQUE COLLATE NOCASE
+                    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    color INTEGER NOT NULL DEFAULT 0
                 )"""
             )
             db.execSQL(

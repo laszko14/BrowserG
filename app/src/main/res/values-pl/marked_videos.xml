@@ -53,4 +53,8 @@
     <string name="marked_videos_tag_mode_any">Filmy z którymkolwiek wybranym tagiem</string>
     <string name="marked_videos_tag_rename">Zmień nazwę tagu</string>
     <string name="marked_videos_tag_rename_failed">Nie udało się zmienić nazwy tagu (nazwa może już istnieć)</string>
+    <string name="marked_videos_sort_tag">Wg tagu</string>
+    <string name="marked_videos_tag_open_all">Otwórz wszystkie z tym tagiem w jednej grupie</string>
+    <string name="marked_videos_tag_color_title">Kolor tagu „%1$s”</string>
+    <string name="marked_videos_tag_color_none">Bez koloru</string>
 </resources>

@@ -57,6 +57,7 @@ internal class MarkedVideosController(
     var deleteTargets by mutableStateOf<List<String>?>(null)
     var deleteTagTarget by mutableStateOf<MarkerTag?>(null)
     var renameTagTarget by mutableStateOf<MarkerTag?>(null)
+    var colorTagTarget by mutableStateOf<MarkerTag?>(null)
     var sortDialog by mutableStateOf(false)
     var orderDialog by mutableStateOf(false)
     var hostDialog by mutableStateOf(false)
@@ -65,7 +66,7 @@ internal class MarkedVideosController(
 
     val anyDialogOpen: Boolean
         get() = menuTarget != null || colorTargets != null || tagTargets != null || deleteTargets != null ||
-            deleteTagTarget != null || renameTagTarget != null || sortDialog || orderDialog || hostDialog ||
+            deleteTagTarget != null || renameTagTarget != null || colorTagTarget != null || sortDialog || orderDialog || hostDialog ||
             tagFilterDialog || tagManageDialog
 
     fun reload() {
@@ -226,6 +227,18 @@ internal class MarkedVideosController(
             if (tag == null) toast(R.string.video_markers_action_failed)
             reload()
         }
+    }
+
+    fun setTagColor(tag: MarkerTag, color: Int) {
+        scope.launch {
+            withContext(Dispatchers.IO) { MarkedVideos.setTagColor(context, tag.id, color) }
+            reload()
+        }
+    }
+
+    /** Otwiera w jednej grupie wszystkie filmy z danym tagiem (z całego profilu, niezależnie od filtrów). */
+    fun openTagGroup(tag: MarkerTag) {
+        openGroup(videos.filter { v -> v.tags.any { it.id == tag.id } }.map { it.key })
     }
 
     fun renameTag(tag: MarkerTag, name: String) {
