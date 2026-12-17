@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.16 (versionCode 25)
+
+- Poprawka: okno wyboru koloru z przycisku „Oznacz tę stronę” (pływający Play) znikało po ułamku sekundy. Okno zabiera fokus oknu aktywności, a ekran główny ukrywa pływający przycisk bez fokusu, więc razem z przyciskiem znikał stan okna. Stan okna trzyma teraz aktywność, a przycisk zostaje na ekranie, gdy okno jest otwarte.
+
 # 0.9.15 (versionCode 24)
 
 - Workflow „Build signed APK”: plik i artefakt mają nazwę z wersją i skrótem commita, np. `BrowserG-v0.9.15-24-abc1234-arm64-v8a.apk`, więc kolejne buildy się nie nadpisują. Wersja jest czytana z `app/build.gradle.kts`. Kod aplikacji bez zmian.

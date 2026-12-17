@@ -182,7 +182,8 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         val tabId = state.activeTabId
         if (tabId != null && floatingControlsVisible && state.isMediaCaptureEnabled &&
             !state.isShortcutFrameless && activity.tabManager.activeTab?.isRefreshLinkTab != true &&
-            LocalWindowInfo.current.isWindowFocused && !hasQuickPlayOverlay(activity, state)
+            (LocalWindowInfo.current.isWindowFocused || activity.quickPlayMarkDialogOpen.value) &&
+            !hasQuickPlayOverlay(activity, state)
         ) {
             val topToolbar = state.topBarFullHeightPx -
                 ((state.topBarFullHeightPx - effectiveStatusBarPx).coerceAtLeast(0) * state.topBarFraction).roundToInt()

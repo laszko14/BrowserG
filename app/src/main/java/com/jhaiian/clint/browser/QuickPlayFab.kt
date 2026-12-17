@@ -153,7 +153,10 @@ internal fun QuickPlayFab(
     val appContext = activity.applicationContext
     var markRevision by remember { mutableIntStateOf(0) }
     var markedSlot by remember(markKey, markProfile) { mutableStateOf<Int?>(null) }
-    var markDialog by remember { mutableStateOf(false) }
+    // Stan okna trzyma aktywność: samo okno zabiera fokus oknu aktywności, a MainScreen ukrywa przycisk bez fokusu,
+    // więc lokalny stan znikał razem z przyciskiem i okno zamykało się od razu.
+    var markDialog by activity.quickPlayMarkDialogOpen
+    DisposableEffect(Unit) { onDispose { activity.quickPlayMarkDialogOpen.value = false } }
     DisposableEffect(Unit) {
         val observer: (String?, Long?) -> Unit = { _, _ -> markRevision++ }
         VideoMarkerStorage.observe(observer)

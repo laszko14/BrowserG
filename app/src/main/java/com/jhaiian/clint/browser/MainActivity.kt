@@ -107,6 +107,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     internal val uiState = MainUiState()
     internal val sideDrawer = SideDrawerController()
+    /** Okno wyboru koloru z pływającego przycisku Play jest otwarte (okno aktywności traci wtedy fokus). */
+    internal val quickPlayMarkDialogOpen = androidx.compose.runtime.mutableStateOf(false)
     private val drawerTouch = SideDrawerTouch(sideDrawer)
     internal var drawerBounds = Rect.Zero
     internal var drawerRootInWindow = Offset.Zero
