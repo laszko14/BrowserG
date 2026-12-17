@@ -288,7 +288,10 @@ fun MediaCaptureDialog(
                                 onToggleSelect = { toggle(option.key) },
                                 onLongClick = { longPress(option.key) },
                                 onPlay = onPlayVideo?.let { play -> { play(media) } },
-                                onPreview = { onPreviewMediaStarted(); VideoPreviewActivity.start(context, tabId, media.id, option.audio?.id) }
+                                // Video preview (Media3) is switched off in config: video goes to MPV. The code stays for a later decision.
+                                onPreview = if (VIDEO_PREVIEW_MEDIA3_ENABLED) {
+                                    { onPreviewMediaStarted(); VideoPreviewActivity.start(context, tabId, media.id, option.audio?.id) }
+                                } else null
                             ) { estimatedBytes, containerExt -> onDownload(media, option.audio, detectedItems, estimatedBytes, containerExt) }
                         }
                     }
@@ -956,6 +959,9 @@ private fun MediaInfoChipView(chip: MediaInfoChip) {
     )
 }
 
+/** Config switch: the Media3 video preview is off, playback goes to MPV only. */
+private const val VIDEO_PREVIEW_MEDIA3_ENABLED = false
+
 private fun startExternalStream(context: android.content.Context, media: DetectedMedia) {
     val mime = media.mimeType ?: when (media.kind) {
         MediaKind.AUDIO -> "audio/*"
@@ -1121,7 +1127,9 @@ private fun MediaCaptureRow(
             ) {
                 ListMenuItem(Icons.Filled.PlayCircle, stringResource(R.string.media_capture_menu_stream), checked = false) {
                     menuExpanded = false
-                    startExternalStream(context, media)
+                    // Videos go through the same MPV handoff as the Play button (headers, cookies, final address);
+                    // the bare chooser below carries no headers and is only a fallback for other kinds.
+                    if (onPlay != null) onPlay() else startExternalStream(context, media)
                 }
                 if (onPreview != null) {
                     ListMenuItem(Icons.Filled.Visibility, stringResource(R.string.media_capture_menu_preview), checked = false) {

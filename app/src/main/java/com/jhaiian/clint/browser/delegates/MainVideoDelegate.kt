@@ -271,7 +271,12 @@ internal fun MainActivity.videoPlayerController(): VideoPlayerController = objec
     override fun brightness(): Float = videoBrightness()
     override fun setBrightness(value: Float) = setVideoBrightness(value)
     override fun selectQuality(id: String) {
-        if (id.startsWith(CAPTURE_PREFIX)) handOffToNativePlayer(id.removePrefix(CAPTURE_PREFIX), null, autoQuality = false)
+        if (!id.startsWith(CAPTURE_PREFIX)) return
+        // A captured quality goes to MPV (same handoff as Play); the Media3 player is no longer used for video.
+        val tabId = tabManager.activeTab?.id ?: return
+        val videoId = id.removePrefix(CAPTURE_PREFIX)
+        val media = MediaCaptureStore.observe(tabId).value.firstOrNull { it.id == videoId } ?: return
+        playCapturedVideo(tabId, media)
     }
     override fun selectAudio(id: String) {
         if (!id.startsWith(CAPTURE_PREFIX)) return
