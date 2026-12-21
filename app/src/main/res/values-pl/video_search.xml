@@ -88,13 +88,13 @@
     <string name="video_search_merge_title_level_title">Podobieństwo tytułu</string>
     <string name="video_search_merge_title_level_summary">Różne numery odcinków, części i lata nigdy się nie scalają.</string>
     <string name="video_search_merge_duration_level_title">Tolerancja długości</string>
-    <string name="video_search_merge_duration_level_summary">Ścisła: 3 s. Średnia: 5 s lub 2%. Duża: 15 s lub 5%.</string>
+    <string name="video_search_merge_duration_level_summary">Sztywna: 3 s. Średnia: 5 s lub 2%. Luźna: 15 s lub 5%. Bardzo luźna: 30 s lub 10%.</string>
     <string name="video_search_merge_preferred_title">Preferowana strona reprezentanta</string>
     <string name="video_search_merge_preferred_none">Najlepsze dopasowanie</string>
     <string name="video_search_default_sort_title">Domyślne sortowanie</string>
-    <string name="video_search_level_strict">Ścisłe</string>
+    <string name="video_search_level_strict">Sztywne</string>
     <string name="video_search_level_normal">Średnie</string>
-    <string name="video_search_level_loose">Duże</string>
+    <string name="video_search_level_loose">Luźne</string>
     <string name="video_search_open_short">Otwórz</string>
     <string name="video_search_status_loading_added">Strona %1$d z %2$d · +%3$d · razem %4$d</string>
     <string name="video_search_status_done_reason">Gotowe · %1$d · %2$s</string>
@@ -142,4 +142,8 @@
     <string name="video_search_test_all">Testuj wszystkie strony</string>
     <string name="video_search_test_all_row">%1$s: %2$d wyników, stron %3$d, koniec: %4$s</string>
     <string name="video_search_test_all_running">Strona %1$d z %2$d: %3$s…</string>
+    <string name="video_search_level_very_loose">Bardzo luźne</string>
+    <string name="video_search_unlimited">Bez limitu</string>
+    <string name="video_search_number_range">Liczba od 1 do %1$d</string>
+    <string name="video_search_status_loading_unlimited">Strona %1$d · znaleziono %2$d</string>
 </resources>

@@ -52,7 +52,8 @@ internal class VideoSearchController(
     private var hashes: Map<String, Long> = emptyMap()
     private val hashAttempted = HashSet<String>()
     private var hashRecomputeQueued = false
-    private var generation = 0
+    private var computing = false
+    private var recomputeAgain = false
     private var activeRuns = 0
     private var lastQuery = ""
     /** Log diagnostyczny ostatniego wyszukiwania (do skopiowania), osobno dla każdej strony. */
@@ -154,6 +155,8 @@ internal class VideoSearchController(
         history = VideoSearchPrefs.history(prefs)
         results = emptyList()
         detached = emptySet()
+        hashes = emptyMap()
+        hashAttempted.clear()
         expanded = emptySet()
         lastQuery = q
         progress = chosen.associate { it.id to SourceProgress() }
@@ -275,19 +278,28 @@ internal class VideoSearchController(
      */
     private fun recompute() {
         requestHashes(results)
-        val snapshot = visible(results)
-        val cfg = mergeConfig
-        val det = detached
-        val known = hashes
-        val mode = sort
-        val live = searching
-        val gen = ++generation
+        // Jedno przeliczenie naraz: zmiany w trakcie zbierają się w jedno kolejne, więc przy tysiącach wyników praca się nie piętrzy.
+        if (computing) { recomputeAgain = true; return }
+        computing = true
         scope.launch {
-            val built = withContext(Dispatchers.Default) {
-                val grouped = ResultAggregator.rows(snapshot, cfg, det, known)
-                if (live) grouped else ResultAggregator.sort(grouped, mode)
+            try {
+                do {
+                    recomputeAgain = false
+                    val snapshot = visible(results)
+                    val cfg = mergeConfig
+                    val det = detached
+                    val known = hashes
+                    val mode = sort
+                    val live = searching
+                    val built = withContext(Dispatchers.Default) {
+                        val grouped = ResultAggregator.rows(snapshot, cfg, det, known)
+                        if (live) grouped else ResultAggregator.sort(grouped, mode)
+                    }
+                    if (!recomputeAgain || live) rows = built
+                } while (recomputeAgain)
+            } finally {
+                computing = false
             }
-            if (gen == generation) rows = built
         }
     }
 
@@ -300,6 +312,7 @@ internal class VideoSearchController(
         if (!cfg.enabled || cfg.criterion == MergeCriterion.DURATION) return
         for (r in list) {
             val thumb = r.thumbUrl
+            if (hashAttempted.size >= MAX_HASHES) return
             if (thumb.isEmpty() || !hashAttempted.add(thumb)) continue
             scope.launch {
                 val h = VideoSearchThumbs.hash(thumb, VideoSearchThumbs.refererOf(r.url)) ?: return@launch
@@ -363,6 +376,8 @@ internal class VideoSearchController(
         scope.launch(Dispatchers.IO) { VideoSearchPrefs.clearLast(context) }
         results = emptyList()
         detached = emptySet()
+        hashes = emptyMap()
+        hashAttempted.clear()
         searched = false
         moreAvailable = false
         progress = emptyMap()
@@ -377,5 +392,7 @@ internal class VideoSearchController(
     private companion object {
         const val MAX_LOG_LINES = 200
         const val HASH_RECOMPUTE_DELAY_MS = 600L
+        /** Najwyżej tyle miniatur na wyszukiwanie pobieramy do porównań; przy wynikach bez limitu chroni transfer. */
+        const val MAX_HASHES = 1000
     }
 }

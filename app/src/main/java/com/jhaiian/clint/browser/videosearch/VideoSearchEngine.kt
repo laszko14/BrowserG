@@ -152,7 +152,7 @@ internal class VideoSearchEngine(
         val gate = gate ?: Semaphore(VideoSearchPrefs.parallel(prefs)).also { gate = it }
         open.forEach { listener.onProgress(it.source.id, SourceProgress(SourceStatus.WAITING, it.page, it.page + 1, it.found)) }
         launchRun(listener) {
-            open.map { c -> async { gate.withPermit { readSource(c, c.page + 1, c.found + limit, threshold(), listener) } } }.awaitAll()
+            open.map { c -> async { gate.withPermit { readSource(c, c.page + 1, if (limit == Int.MAX_VALUE) limit else c.found + limit, threshold(), listener) } } }.awaitAll()
         }
         return true
     }

@@ -54,7 +54,10 @@ internal data class SearchResult(
  * [key] jest stały w trakcie wyszukiwania (adres pierwszego wyniku grupy), dzięki czemu lista nie skacze przy dokładaniu wyników.
  */
 internal data class ResultRow(val primary: SearchResult, val alternates: List<SearchResult> = emptyList(), val key: String = primary.url) {
+    /** Liczba pozycji w grupie; ta sama strona może mieć w niej dwie (powtórzone nagranie). */
     val sources: Int get() = 1 + alternates.size
+    /** Liczba różnych stron w grupie. */
+    val sites: Int get() = members.distinctBy { it.sourceId }.size
     val members: List<SearchResult> get() = listOf(primary) + alternates
 }
 
@@ -69,7 +72,7 @@ internal object ResultAggregator {
         ResultSort.RELEVANCE -> rows.sortedByDescending { r -> r.members.maxOf { it.score } }
         ResultSort.DURATION_DESC -> rows.sortedByDescending { it.primary.durationSec }
         ResultSort.DURATION_ASC -> rows.sortedWith(compareBy<ResultRow> { it.primary.durationSec == 0 }.thenBy { it.primary.durationSec })
-        ResultSort.SOURCES_DESC -> rows.sortedWith(compareByDescending<ResultRow> { it.sources }.thenByDescending { it.primary.score })
+        ResultSort.SOURCES_DESC -> rows.sortedWith(compareByDescending<ResultRow> { it.sites }.thenByDescending { it.primary.score })
         ResultSort.SOURCE -> rows.sortedWith(compareBy<ResultRow> { it.primary.sourceName.lowercase() }.thenByDescending { it.primary.score })
     }
 }
@@ -97,7 +100,12 @@ internal object VideoSearchPrefs {
 
     const val DEFAULT_LIMIT = 30
     const val DEFAULT_PAGES = 1
-    const val MAX_PAGES = 10
+    /** Wartość 0 w ustawieniach limitu i liczby stron oznacza „bez limitu”. */
+    const val UNLIMITED = 0
+    const val MAX_LIMIT = 100_000
+    const val MAX_PAGES = 999
+    /** Bezpiecznik przy „bez limitu” stron: zwykle wcześniej kończy koniec wyników. */
+    const val UNLIMITED_PAGES = 1000
     const val DEFAULT_PARALLEL = 2
     const val MAX_HISTORY = 30
     const val MAX_SOURCES = 40
@@ -106,8 +114,13 @@ internal object VideoSearchPrefs {
     const val DEFAULT_SENSITIVITY = 1
 
     fun isEnabled(prefs: SharedPreferences) = prefs.getBoolean(PREF_ENABLED, true)
-    fun limit(prefs: SharedPreferences) = prefs.getInt(PREF_LIMIT, DEFAULT_LIMIT).coerceIn(5, 100)
-    fun pages(prefs: SharedPreferences) = prefs.getInt(PREF_PAGES, DEFAULT_PAGES).coerceIn(1, MAX_PAGES)
+    /** Ustawienie wpisane przez użytkownika (0 = bez limitu). */
+    fun limitSetting(prefs: SharedPreferences) = prefs.getInt(PREF_LIMIT, DEFAULT_LIMIT).coerceIn(UNLIMITED, MAX_LIMIT)
+    fun pagesSetting(prefs: SharedPreferences) = prefs.getInt(PREF_PAGES, DEFAULT_PAGES).coerceIn(UNLIMITED, MAX_PAGES)
+
+    /** Wartości dla silnika: „bez limitu” zamienione na bardzo dużą liczbę. */
+    fun limit(prefs: SharedPreferences) = limitSetting(prefs).let { if (it == UNLIMITED) Int.MAX_VALUE else it }
+    fun pages(prefs: SharedPreferences) = pagesSetting(prefs).let { if (it == UNLIMITED) UNLIMITED_PAGES else it }
     fun sensitivity(prefs: SharedPreferences) = prefs.getInt(PREF_SENSITIVITY, DEFAULT_SENSITIVITY).coerceIn(0, 2)
     fun parallel(prefs: SharedPreferences) = prefs.getInt(PREF_PARALLEL, DEFAULT_PARALLEL).coerceIn(1, 4)
 
@@ -115,8 +128,8 @@ internal object VideoSearchPrefs {
     fun mergeConfig(prefs: SharedPreferences) = MergeConfig(
         enabled = prefs.getBoolean(PREF_MERGE_ENABLED, false),
         criterion = MergeCriterion.fromIndex(prefs.getInt(PREF_MERGE_CRITERION, MergeCriterion.BOTH.ordinal)),
-        titleLevel = prefs.getInt(PREF_MERGE_TITLE_LEVEL, 1).coerceIn(0, 2),
-        durationLevel = prefs.getInt(PREF_MERGE_DURATION_LEVEL, 1).coerceIn(0, 2),
+        titleLevel = prefs.getInt(PREF_MERGE_TITLE_LEVEL, 1).coerceIn(0, 3),
+        durationLevel = prefs.getInt(PREF_MERGE_DURATION_LEVEL, 1).coerceIn(0, 3),
         preferredSourceId = prefs.getString(PREF_MERGE_PREFERRED, "").orEmpty()
     )
 

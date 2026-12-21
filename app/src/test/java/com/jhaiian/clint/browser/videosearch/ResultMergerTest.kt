@@ -78,9 +78,43 @@ class ResultMergerTest {
         assertEquals(listOf(1, 1), sizes(parts))
     }
 
-    @Test fun sameSourceIsNotMergedIntoOneGroup() {
-        val rows = ResultMerger.group(listOf(r("Ten sam tytuł", 600, "a"), r("Ten sam tytuł", 600, "a")), both)
-        assertEquals(listOf(1, 1), sizes(rows))
+    @Test fun sameSourceJoinsOnlyAsRepeatedVideo() {
+        // Ta sama strona pokazuje to samo nagranie dwa razy: jedna grupa.
+        val repeated = ResultMerger.group(listOf(r("Lani – Cool Mom", 1978, "a"), r("Lani - Cool Mom", 1978, "a")), both)
+        assertEquals(1, repeated.size)
+        // Podobne, ale różne filmy z jednej strony zostają osobno, także przy scalaniu po samej długości.
+        val other = listOf(r("Lani cool mom kitchen", 1978, "a"), r("Lani cool mom garden", 1978, "a"))
+        listOf(both, name, length, both.copy(titleLevel = 3)).forEach { assertEquals(2, ResultMerger.group(other, it).size) }
+    }
+
+    @Test fun pairsFromUserScreenshotsMerge() {
+        val five = listOf("a", "b", "c", "d", "e").map { r("Lani Lust – Threesome With Mom", 1978, it) }
+        assertEquals(1, ResultMerger.group(five + r("Lani Lust - Threesome With Mom", 1978, "c"), both).size)
+        val cool = listOf(
+            r("Lani Lust / Jasjaede – The Cool Mom", 1581, "a"), r("Lani Lust / Jasjaede – The Cool Mom", 1581, "b"),
+            r("Lani Lust - The Cool Mom", 1581, "a"), r("Lani Lust - The Cool Mom", 1581, "b"), r("Lani Lust - The Cool Mom", 1581, "c")
+        )
+        assertEquals(1, ResultMerger.group(cool, both).size)
+        assertEquals(1, ResultMerger.group(cool.reversed(), both).size)
+    }
+
+    @Test fun fourTitleLevelsGoFromStrictToVeryLoose() {
+        val a = r("red car mountain road", 0, "a")
+        val b = r("red car river bridge", 0, "b")
+        assertEquals(listOf(2, 2, 2, 1), (0..3).map { ResultMerger.group(listOf(a, b), name.copy(titleLevel = it)).size })
+    }
+
+    @Test fun thousandsOfResultsStayFast() {
+        val w = listOf("river", "garden", "kitchen", "summer", "night", "party", "secret", "window", "doctor", "teacher", "beach", "winter")
+        val rnd = java.util.Random(7)
+        val list = (0 until 4000).map { r("mom " + (0 until 5).joinToString(" ") { w[rnd.nextInt(w.size)] + rnd.nextInt(40).let { n -> ('a' + n % 26).toString() + ('a' + n / 26) } }, 300 + rnd.nextInt(3000), "s${it % 10}") }
+        val start = System.nanoTime()
+        ResultMerger.group(list, name)
+        val nameMs = (System.nanoTime() - start) / 1_000_000
+        val t2 = System.nanoTime()
+        ResultMerger.group(list, both)
+        println("4000: name=$nameMs ms both=${(System.nanoTime() - t2) / 1_000_000} ms")
+        assertTrue(nameMs < 20_000)
     }
 
     @Test fun noChainEffect() {

@@ -21,7 +21,7 @@ internal enum class MergeCriterion {
 }
 
 /**
- * Ustawienia scalania. [titleLevel] i [durationLevel] to poziomy 0 (ścisły) .. 2 (tolerancyjny); progi są w [titleThreshold]
+ * Ustawienia scalania. [titleLevel] i [durationLevel] to poziomy 0 (sztywny) .. 3 (bardzo luźny); progi są w [titleThreshold]
  * i [durationTolerance], żeby dało się je później dopracować pod dane konkretnych stron.
  */
 internal data class MergeConfig(
@@ -31,12 +31,12 @@ internal data class MergeConfig(
     val durationLevel: Int = 1,
     val preferredSourceId: String = ""
 ) {
-    val titleThreshold: Float get() = when (titleLevel) { 0 -> 0.9f; 2 -> 0.65f; else -> 0.8f }
+    val titleThreshold: Float get() = when (titleLevel) { 0 -> 0.9f; 2 -> 0.65f; 3 -> 0.5f; else -> 0.8f }
 
     /** Dopuszczalna różnica długości: większa z wartości w sekundach i procentu dłuższego filmu. */
     fun durationTolerance(a: Int, b: Int): Int {
-        val absolute = when (durationLevel) { 0 -> 3; 2 -> 15; else -> 5 }
-        val percent = when (durationLevel) { 0 -> 0.0; 2 -> 0.05; else -> 0.02 }
+        val absolute = when (durationLevel) { 0 -> 3; 2 -> 15; 3 -> 30; else -> 5 }
+        val percent = when (durationLevel) { 0 -> 0.0; 2 -> 0.05; 3 -> 0.10; else -> 0.02 }
         return max(absolute, (max(a, b) * percent).toInt())
     }
 }
@@ -75,6 +75,8 @@ internal object ResultMerger {
     /** Ile poniżej progu może być wynik porównania z kotwicą grupy, gdy pasuje do innego członka. */
     private const val CHAIN_SLACK = 0.1f
     private const val MIN_THRESHOLD = 0.35f
+    /** Najwyżej tyle słów tytułu: użyte słowa pary są bitami liczby 64-bitowej. */
+    private const val MAX_WORDS = 60
     /** Od tylu wyników wagi słów liczą się z rzadkości; przy mniejszej liczbie każde słowo waży tyle samo. */
     private const val IDF_MIN_RESULTS = 20
 
@@ -91,6 +93,17 @@ internal object ResultMerger {
         val hash: Long?
     ) {
         var weights: FloatArray = factors
+            set(value) { field = value; total = value.sum() }
+        /** Suma wag wszystkich słów. */
+        var total: Float = factors.sum()
+            private set
+
+        // Dane policzone raz na tytuł, żeby porównanie pary (miliony par przy wynikach bez limitu) nie tworzyło obiektów.
+        val stems: Array<String> = Array(words.size) { stem(words[it]) }
+        /** Sąsiednie słowa sklejone w jedno („step” + „mom”), do porównania z [stems]. */
+        val joined: Array<String> = Array((words.size - 1).coerceAtLeast(0)) { stem(words[it] + words[it + 1]) }
+        /** Zbiór liter słowa jako bity: literówka zmienia najwyżej dwa bity, więc większość par odpada bez liczenia odległości. */
+        val letters: LongArray = LongArray(words.size) { i -> words[i].fold(0L) { m, ch -> m or (1L shl (ch.code and 63)) } }
     }
 
     /** Wynik oceny pary: podobieństwo tytułów i próg obniżony o zgodną długość lub miniaturę. */
@@ -128,6 +141,7 @@ internal object ResultMerger {
         val years = LinkedHashSet<String>()
         fun take(text: String, factor: Float) {
             for (t in VideoSearchMatcher.tokens(text)) {
+                if (words.size >= MAX_WORDS) return
                 if (t.any { it.isDigit() }) {
                     val (isYear, value) = number(t) ?: continue
                     if (isYear) years += value else parts += value
@@ -145,7 +159,7 @@ internal object ResultMerger {
         if (words.isNotEmpty() && factors.all { it < 1f }) factors.indices.forEach { factors[it] = 1f }
         if (words.isEmpty() && parts.isEmpty() && years.isEmpty()) {
             // Sam szum: porównujemy surowe słowa, żeby tytuł „HD Video” nie pasował do wszystkiego.
-            VideoSearchMatcher.tokens(raw).distinct().forEach { words += it; factors += 1f }
+            VideoSearchMatcher.tokens(raw).distinct().take(MAX_WORDS).forEach { words += it; factors += 1f }
         }
         return Prepared(result, words, factors.toFloatArray(), parts, years, hash)
     }
@@ -168,38 +182,46 @@ internal object ResultMerger {
      */
     internal fun titleScore(a: Prepared, b: Prepared, allowShortContainment: Boolean = false): Float {
         if (a.words.isEmpty() || b.words.isEmpty()) return if (a.words.isEmpty() && b.words.isEmpty() && a.parts.isNotEmpty() && a.parts == b.parts) 1f else 0f
-        val usedA = BooleanArray(a.words.size)
-        val usedB = BooleanArray(b.words.size)
+        val na = a.words.size
+        val nb = b.words.size
+        var usedA = 0L
+        var usedB = 0L
         var ma = 0f
         var mb = 0f
-        fun pair(i: Int, j: Int) { usedA[i] = true; usedB[j] = true; ma += a.weights[i]; mb += b.weights[j] }
         // 1. Dokładnie te same słowa.
-        val indexB = HashMap<String, Int>()
-        b.words.forEachIndexed { j, w -> indexB.putIfAbsent(w, j) }
-        for (i in a.words.indices) indexB[a.words[i]]?.let { j -> if (!usedB[j]) pair(i, j) }
+        for (i in 0 until na) for (j in 0 until nb) {
+            if (usedB and (1L shl j) != 0L || a.words[i] != b.words[j]) continue
+            usedA = usedA or (1L shl i); usedB = usedB or (1L shl j); ma += a.weights[i]; mb += b.weights[j]
+            break
+        }
         // 2. Słowa sklejone po jednej stronie („step mom” = „stepmom”).
-        fun compounds(x: Prepared, y: Prepared, usedX: BooleanArray, usedY: BooleanArray, xIsA: Boolean) {
-            for (i in 0 until x.words.size - 1) {
-                if (usedX[i] || usedX[i + 1]) continue
-                val joined = x.words[i] + x.words[i + 1]
-                for (j in y.words.indices) {
-                    if (usedY[j] || (y.words[j] != joined && stem(y.words[j]) != stem(joined))) continue
-                    usedX[i] = true; usedX[i + 1] = true; usedY[j] = true
-                    val wx = x.weights[i] + x.weights[i + 1]
-                    if (xIsA) { ma += wx; mb += y.weights[j] } else { mb += wx; ma += y.weights[j] }
-                    break
-                }
+        for (i in 0 until na - 1) {
+            if (usedA and (3L shl i) != 0L) continue
+            for (j in 0 until nb) {
+                if (usedB and (1L shl j) != 0L || a.joined[i] != b.stems[j]) continue
+                usedA = usedA or (3L shl i); usedB = usedB or (1L shl j); ma += a.weights[i] + a.weights[i + 1]; mb += b.weights[j]
+                break
             }
         }
-        compounds(a, b, usedA, usedB, true)
-        compounds(b, a, usedB, usedA, false)
-        // 3. Literówki.
-        for (i in a.words.indices) {
-            if (usedA[i]) continue
-            for (j in b.words.indices) if (!usedB[j] && closeWords(a.words[i], b.words[j])) { pair(i, j); break }
+        for (j in 0 until nb - 1) {
+            if (usedB and (3L shl j) != 0L) continue
+            for (i in 0 until na) {
+                if (usedA and (1L shl i) != 0L || b.joined[j] != a.stems[i]) continue
+                usedB = usedB or (3L shl j); usedA = usedA or (1L shl i); mb += b.weights[j] + b.weights[j + 1]; ma += a.weights[i]
+                break
+            }
         }
-        val wa = a.weights.sum()
-        val wb = b.weights.sum()
+        // 3. Literówki.
+        for (i in 0 until na) {
+            if (usedA and (1L shl i) != 0L) continue
+            for (j in 0 until nb) {
+                if (usedB and (1L shl j) != 0L || java.lang.Long.bitCount(a.letters[i] xor b.letters[j]) > 4 || !closeWords(a.words[i], b.words[j])) continue
+                usedA = usedA or (1L shl i); usedB = usedB or (1L shl j); ma += a.weights[i]; mb += b.weights[j]
+                break
+            }
+        }
+        val wa = a.total
+        val wb = b.total
         if (wa <= 0f || wb <= 0f) return 0f
         val dice = (ma + mb) / (wa + wb)
         // Zawieranie: jaka część krótszego tytułu (mniej słów) znalazła się w dłuższym.
@@ -256,6 +278,15 @@ internal object ResultMerger {
         return Verdict(titleScore(a, b, allowShortContainment = useDuration), max(threshold, MIN_THRESHOLD))
     }
 
+    /** Powtórzone nagranie na jednej stronie: prawie ten sam tytuł i ta sama długość (bez długości tytuł musi być identyczny). */
+    private fun sameVideo(a: Prepared, b: Prepared): Boolean {
+        if (a.parts != b.parts) return false
+        val da = a.result.durationSec
+        val db = b.result.durationSec
+        val score = titleScore(a, b, allowShortContainment = true)
+        return if (da > 0 && db > 0) abs(da - db) <= 2 && score >= 0.9f else score >= 0.98f
+    }
+
     private class Group(val anchor: Prepared, val closed: Boolean) {
         val members = ArrayList<SearchResult>()
         val prepared = ArrayList<Prepared>()
@@ -268,7 +299,9 @@ internal object ResultMerger {
         var best: Group? = null
         var bestMargin = Float.NEGATIVE_INFINITY
         for (g in groups) {
-            if (g.closed || p.result.sourceId in g.sourceIds) continue
+            if (g.closed) continue
+            // Ta sama strona bywa w grupie tylko wtedy, gdy pokazuje to samo nagranie dwa razy.
+            if (p.result.sourceId in g.sourceIds && g.prepared.any { it.result.sourceId == p.result.sourceId && !sameVideo(it, p) }) continue
             val anchor = evaluate(g.anchor, p, cfg) ?: continue
             if (anchor.score < anchor.threshold - CHAIN_SLACK) continue
             var margin = if (anchor.accepted) anchor.margin else Float.NEGATIVE_INFINITY
@@ -307,7 +340,7 @@ internal object ResultMerger {
 
     /**
      * Dzieli [results] na wiersze. [detached] to adresy wyników wyłączonych ze scalania („rozdziel grupę”): zostają osobno
-     * i nie przyjmują innych. Wynik z tej samej strony co członek grupy nie wchodzi do niej. [hashes]: odciski miniatur
+     * i nie przyjmują innych. Wynik z tej samej strony co członek grupy wchodzi do niej tylko jako powtórka ([sameVideo]). [hashes]: odciski miniatur
      * (adres miniatury → dHash), jeśli już policzone.
      */
     fun group(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap()): List<ResultRow> =

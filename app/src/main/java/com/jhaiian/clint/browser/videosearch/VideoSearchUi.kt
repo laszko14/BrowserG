@@ -216,7 +216,8 @@ private fun ProgressList(c: VideoSearchController) {
                 Text(
                     when (p.status) {
                         SourceStatus.WAITING -> stringResource(R.string.video_search_status_waiting)
-                        SourceStatus.LOADING -> if (p.page > 1) stringResource(R.string.video_search_status_loading_added, p.page, p.pages, p.added, p.found)
+                        SourceStatus.LOADING -> if (p.pages >= VideoSearchPrefs.UNLIMITED_PAGES) stringResource(R.string.video_search_status_loading_unlimited, p.page, p.found)
+                            else if (p.page > 1) stringResource(R.string.video_search_status_loading_added, p.page, p.pages, p.added, p.found)
                             else stringResource(R.string.video_search_status_loading, p.page, p.pages, p.found)
                         SourceStatus.DONE -> reasonLabel(p.reason)?.let { stringResource(R.string.video_search_status_done_reason, p.found, it) }
                             ?: stringResource(R.string.video_search_status_done, p.found)
@@ -235,7 +236,7 @@ private fun ProgressList(c: VideoSearchController) {
                     modifier = Modifier.padding(start = 24.dp, bottom = 2.dp))
             }
             if (p.status == SourceStatus.LOADING || p.status == SourceStatus.WAITING) {
-                val fraction = if (p.status == SourceStatus.WAITING) 0f else ((p.page - 1).coerceAtLeast(0) + 0.5f) / p.pages.coerceAtLeast(1)
+                val fraction = if (p.status == SourceStatus.WAITING) 0f else if (p.pages >= VideoSearchPrefs.UNLIMITED_PAGES) 0.5f else ((p.page - 1).coerceAtLeast(0) + 0.5f) / p.pages.coerceAtLeast(1)
                 LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, color = colors.primary, trackColor = colors.divider,
                     modifier = Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 2.dp).height(2.dp))
             }
@@ -328,7 +329,7 @@ private fun ResultList(c: VideoSearchController) {
                 ResultItem(row.primary, badge = 0, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
             } else {
                 val open = row.key in c.expanded
-                ResultItem(row.primary, badge = row.sources, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
+                ResultItem(row.primary, badge = row.sources, sites = row.sites, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
                 if (open) GroupSources(c, row)
             }
         }
@@ -370,7 +371,7 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1) {
     val colors = LocalClintColors.current
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -396,7 +397,7 @@ private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongC
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(r.title, color = colors.onSurface, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                if (badge > 1) stringResource(R.string.video_search_group_sources, badge) else r.sourceName,
+                if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName,
                 color = colors.secondaryText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
             )
         }

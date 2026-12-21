@@ -12,6 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,8 +74,8 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(VideoSearchPrefs.isEnabled(prefs)) }
     var sources by remember { mutableStateOf(VideoSearchPrefs.sources(prefs)) }
-    var limit by remember { mutableStateOf(VideoSearchPrefs.limit(prefs)) }
-    var pages by remember { mutableStateOf(VideoSearchPrefs.pages(prefs)) }
+    var limit by remember { mutableStateOf(VideoSearchPrefs.limitSetting(prefs)) }
+    var pages by remember { mutableStateOf(VideoSearchPrefs.pagesSetting(prefs)) }
     var parallel by remember { mutableStateOf(VideoSearchPrefs.parallel(prefs)) }
     var sensitivity by remember { mutableStateOf(VideoSearchPrefs.sensitivity(prefs)) }
     var merge by remember { mutableStateOf(VideoSearchPrefs.mergeConfig(prefs)) }
@@ -170,15 +172,13 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
             }
             item { SectionTitle(stringResource(R.string.video_search_matching_title)) }
             item {
-                SettingRow(stringResource(R.string.video_search_limit_title), stringResource(R.string.video_search_limit_summary)) {
-                    Stepper(limit.toString(), { limit = (limit - 5).coerceAtLeast(5); prefs.edit().putInt(VideoSearchPrefs.PREF_LIMIT, limit).apply() },
-                        { limit = (limit + 5).coerceAtMost(100); prefs.edit().putInt(VideoSearchPrefs.PREF_LIMIT, limit).apply() })
+                NumberSetting(stringResource(R.string.video_search_limit_title), stringResource(R.string.video_search_limit_summary), limit, VideoSearchPrefs.MAX_LIMIT) {
+                    limit = it; prefs.edit().putInt(VideoSearchPrefs.PREF_LIMIT, it).apply()
                 }
             }
             item {
-                SettingRow(stringResource(R.string.video_search_pages_title), stringResource(R.string.video_search_pages_summary)) {
-                    Stepper(pages.toString(), { pages = (pages - 1).coerceAtLeast(1); prefs.edit().putInt(VideoSearchPrefs.PREF_PAGES, pages).apply() },
-                        { pages = (pages + 1).coerceAtMost(VideoSearchPrefs.MAX_PAGES); prefs.edit().putInt(VideoSearchPrefs.PREF_PAGES, pages).apply() })
+                NumberSetting(stringResource(R.string.video_search_pages_title), stringResource(R.string.video_search_pages_summary), pages, VideoSearchPrefs.MAX_PAGES) {
+                    pages = it; prefs.edit().putInt(VideoSearchPrefs.PREF_PAGES, it).apply()
                 }
             }
             item {
@@ -222,13 +222,13 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
             item {
                 ChipChoice(
                     stringResource(R.string.video_search_merge_title_level_title), stringResource(R.string.video_search_merge_title_level_summary),
-                    listOf(0 to R.string.video_search_level_strict, 1 to R.string.video_search_level_normal, 2 to R.string.video_search_level_loose), merge.titleLevel
+                    MERGE_LEVELS, merge.titleLevel
                 ) { prefs.edit().putInt(VideoSearchPrefs.PREF_MERGE_TITLE_LEVEL, it).apply(); merge = VideoSearchPrefs.mergeConfig(prefs) }
             }
             item {
                 ChipChoice(
                     stringResource(R.string.video_search_merge_duration_level_title), stringResource(R.string.video_search_merge_duration_level_summary),
-                    listOf(0 to R.string.video_search_level_strict, 1 to R.string.video_search_level_normal, 2 to R.string.video_search_level_loose), merge.durationLevel
+                    MERGE_LEVELS, merge.durationLevel
                 ) { prefs.edit().putInt(VideoSearchPrefs.PREF_MERGE_DURATION_LEVEL, it).apply(); merge = VideoSearchPrefs.mergeConfig(prefs) }
             }
             item {
@@ -308,13 +308,14 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
 }
 
 /** Wybór jednej z kilku opcji w rzędzie przycisków; [options] to pary (wartość, napis). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipChoice(title: String, summary: String, options: List<Pair<Int, Int>>, current: Int, onPick: (Int) -> Unit) {
     val colors = LocalClintColors.current
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(title, color = colors.onSurface, fontSize = 15.sp)
         Text(summary, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (value, label) ->
                 val selected = current == value
                 val shape = RoundedCornerShape(50)
@@ -448,7 +449,7 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
     val reports = remember { mutableStateListOf<PageReport>() }
     val log = remember { mutableStateListOf<String>() }
     var state by remember { mutableStateOf<SourceProgress?>(null) }
-    val pages = VideoSearchPrefs.pages(prefs).coerceAtLeast(3)
+    val pages = VideoSearchPrefs.pages(prefs).coerceIn(3, 10)
 
     fun start() {
         if (query.isBlank()) return
@@ -525,7 +526,7 @@ private fun TestAllDialog(list: List<SearchSource>, prefs: SharedPreferences, en
     var runQuery by remember { mutableStateOf("") }
     val results = remember { mutableStateListOf<Pair<SearchSource, SourceProgress?>>() }
     val logs = remember { HashMap<String, MutableList<String>>() }
-    val pages = VideoSearchPrefs.pages(prefs).coerceAtLeast(3)
+    val pages = VideoSearchPrefs.pages(prefs).coerceIn(3, 10)
 
     fun runAt(i: Int) {
         if (i >= list.size) { running = false; index = list.size; return }
@@ -624,4 +625,52 @@ private fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
         Text(value, color = colors.onSurface, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
         IconButton(onClick = onPlus, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Add, null, tint = colors.iconTint) }
     }
+}
+
+/** Stopnie łączenia tytułów i długości: od sztywnego do bardzo luźnego. */
+private val MERGE_LEVELS = listOf(
+    0 to R.string.video_search_level_strict, 1 to R.string.video_search_level_normal,
+    2 to R.string.video_search_level_loose, 3 to R.string.video_search_level_very_loose
+)
+
+/** Liczba wpisywana ręcznie; 0 = bez limitu. Dotknięcie wiersza otwiera okno z polem i przełącznikiem „Bez limitu”. */
+@Composable
+private fun NumberSetting(title: String, summary: String, value: Int, max: Int, onChange: (Int) -> Unit) {
+    val colors = LocalClintColors.current
+    var open by remember { mutableStateOf(false) }
+    val unlimitedLabel = stringResource(R.string.video_search_unlimited)
+    Box(Modifier.clickable { open = true }) {
+        SettingRow(title, summary) {
+            Text(if (value == VideoSearchPrefs.UNLIMITED) unlimitedLabel else value.toString(), color = colors.primary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+    if (!open) return
+    var unlimited by remember { mutableStateOf(value == VideoSearchPrefs.UNLIMITED) }
+    var text by remember { mutableStateOf(if (value == VideoSearchPrefs.UNLIMITED) "" else value.toString()) }
+    val number = text.toIntOrNull()
+    val valid = unlimited || (number != null && number in 1..max)
+    AlertDialog(
+        onDismissRequest = { open = false },
+        containerColor = colors.popupBackground,
+        title = { Text(title, color = colors.popupText, fontSize = 18.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = text, onValueChange = { t -> text = t.filter { it.isDigit() }.take(6) }, singleLine = true, enabled = !unlimited,
+                    isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text(stringResource(R.string.video_search_number_range, max)) }, modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth().clickable { unlimited = !unlimited }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(unlimitedLabel, color = colors.popupText, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = unlimited, onCheckedChange = { unlimited = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = {
+                onChange(if (unlimited) VideoSearchPrefs.UNLIMITED else number ?: value)
+                open = false
+            }) { Text(stringResource(R.string.video_search_ok), color = if (valid) colors.primary else colors.secondaryText) }
+        }
+    )
 }

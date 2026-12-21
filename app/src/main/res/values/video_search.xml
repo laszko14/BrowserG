@@ -88,13 +88,13 @@
     <string name="video_search_merge_title_level_title">Title similarity</string>
     <string name="video_search_merge_title_level_summary">Different episode numbers, parts and years never merge.</string>
     <string name="video_search_merge_duration_level_title">Length tolerance</string>
-    <string name="video_search_merge_duration_level_summary">Strict: 3 s. Medium: 5 s or 2%. Large: 15 s or 5%.</string>
+    <string name="video_search_merge_duration_level_summary">Strict: 3 s. Normal: 5 s or 2%. Loose: 15 s or 5%. Very loose: 30 s or 10%.</string>
     <string name="video_search_merge_preferred_title">Preferred site for the group representative</string>
     <string name="video_search_merge_preferred_none">Best match</string>
     <string name="video_search_default_sort_title">Default sorting</string>
     <string name="video_search_level_strict">Strict</string>
     <string name="video_search_level_normal">Medium</string>
-    <string name="video_search_level_loose">Large</string>
+    <string name="video_search_level_loose">Loose</string>
     <string name="video_search_open_short">Open</string>
     <string name="video_search_status_loading_added">Page %1$d of %2$d · +%3$d · %4$d total</string>
     <string name="video_search_status_done_reason">Done · %1$d · %2$s</string>
@@ -142,4 +142,8 @@
     <string name="video_search_test_all">Test all sites</string>
     <string name="video_search_test_all_row">%1$s: %2$d results, %3$d pages, end: %4$s</string>
     <string name="video_search_test_all_running">Site %1$d of %2$d: %3$s…</string>
+    <string name="video_search_level_very_loose">Very loose</string>
+    <string name="video_search_unlimited">No limit</string>
+    <string name="video_search_number_range">Number from 1 to %1$d</string>
+    <string name="video_search_status_loading_unlimited">Page %1$d · found %2$d</string>
 </resources>
