@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -84,6 +90,7 @@ internal object PageMarkers {
  * domyślnie zaznaczone (można je odznaczyć), nowy tag tworzy pole z ikoną +. Dla już oznaczonej strony zaznacza obecny
  * kolor i daje „Usuń znacznik” ([onRemove] != null).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PageMarkDialog(
     currentSlot: Int?, onPick: (Int, List<Long>) -> Unit, onRemove: (() -> Unit)?, onCancel: () -> Unit, titleRes: Int? = null
@@ -95,6 +102,7 @@ internal fun PageMarkDialog(
     var tags by remember { mutableStateOf<List<MarkerTag>>(emptyList()) }
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var newName by remember { mutableStateOf("") }
+    var reorder by remember { mutableStateOf(false) }
     val withTags = currentSlot == null
     LaunchedEffect(withTags) {
         if (!withTags) return@LaunchedEffect
@@ -115,41 +123,54 @@ internal fun PageMarkDialog(
             Column {
                 if (withTags) Text(stringResource(R.string.video_markers_color_title), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
                 MarkerPalette.count(prefs)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (rowStart in 0 until MarkerPalette.SLOTS step 4) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            for (slot in rowStart until minOf(rowStart + 4, MarkerPalette.SLOTS)) {
-                                val current = currentSlot != null && MarkerPalette.slot(currentSlot) == slot
-                                Box(
-                                    Modifier.clip(CircleShape).clickable {
-                                        if (withTags) MarkedVideosPrefs.saveDefaultTags(prefs, selected)
-                                        onPick(slot, if (withTags) selected.toList() else emptyList())
-                                    }.padding(4.dp)
-                                        .size(48.dp).clip(CircleShape).background(MarkerPalette.color(prefs, slot))
-                                        .border(BorderStroke(if (current) 4.dp else 2.dp, if (current) colors.popupText else colors.popupStroke), CircleShape)
-                                )
-                            }
+                // Małe kółka (30 dp) w jednym zawijanym rzędzie, wyrównane do lewej; 12 kolorów mieści się w 2 rzędach.
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (slot in 0 until MarkerPalette.SLOTS) {
+                        val current = currentSlot != null && MarkerPalette.slot(currentSlot) == slot
+                        val fill = MarkerPalette.color(prefs, slot)
+                        Box(
+                            Modifier.clip(CircleShape).clickable {
+                                if (withTags) MarkedVideosPrefs.saveDefaultTags(prefs, selected)
+                                onPick(slot, if (withTags) selected.toList() else emptyList())
+                            }.padding(3.dp)
+                                .size(30.dp).clip(CircleShape).background(fill)
+                                .border(BorderStroke(if (current) 3.dp else 1.5.dp, if (current) colors.popupText else colors.popupStroke), CircleShape),
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) {
+                            if (current) Icon(Icons.Filled.Check, null, tint = if (fill.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
                 if (withTags) {
-                    Text(stringResource(R.string.marked_videos_tags), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-                    if (tags.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            tags.forEach { tag ->
-                                val on = tag.id in selected
-                                val tint = if (tag.color != 0) Color(tag.color) else colors.primary
-                                Box(
-                                    Modifier.clip(RoundedCornerShape(16.dp))
-                                        .background(if (on) tint.copy(alpha = 0.3f) else colors.surfaceVariant)
-                                        .border(1.5.dp, if (on) tint else Color.Transparent, RoundedCornerShape(16.dp))
-                                        .clickable { selected = if (on) selected - tag.id else selected + tag.id }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) { Text("#" + tag.name, color = if (on) tint else colors.popupText, fontSize = 13.sp, maxLines = 1) }
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(stringResource(R.string.marked_videos_tags), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        if (reorder) {
+                            TextButton(onClick = { tags = tags.sortedBy { it.name.lowercase() } }) {
+                                Text(stringResource(R.string.marked_videos_tags_sort_az), color = colors.primary, fontSize = 13.sp)
+                            }
+                            TextButton(onClick = {
+                                val ids = tags.map { it.id }
+                                reorder = false
+                                scope.launch { withContext(Dispatchers.IO) { MarkedVideos.setTagOrder(context.applicationContext, ids) } }
+                            }) { Text(stringResource(R.string.marked_videos_done), color = colors.primary, fontSize = 13.sp) }
+                        } else if (tags.size > 1) {
+                            IconButton(onClick = { reorder = true }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Filled.SwapVert, stringResource(R.string.marked_videos_tags_reorder), tint = colors.secondaryText, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (reorder) Text(stringResource(R.string.marked_videos_tags_reorder_hint), color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+                    if (tags.isNotEmpty()) {
+                        // Wszystkie tagi naraz; przy bardzo dużej liczbie sama lista ma własne przewijanie w pionie.
+                        Box(Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState())) {
+                            TagChipFlow(
+                                tags = tags, selected = selected, reorder = reorder,
+                                onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
+                                onMove = { tags = it }
+                            )
+                        }
+                    }
+                    if (!reorder) Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = newName, onValueChange = { newName = it.take(MarkedVideos.MAX_TAG_LENGTH) }, singleLine = true,
                             placeholder = { Text(stringResource(R.string.marked_videos_tag_new)) }, modifier = Modifier.weight(1f)

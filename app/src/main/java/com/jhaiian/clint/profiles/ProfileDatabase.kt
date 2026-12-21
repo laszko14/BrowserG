@@ -28,11 +28,20 @@ internal class ProfileDatabase(context: Context) :
         if (oldVersion < 5) createTagTables(db)
         // Od wersji 6 tag ma kolor (0 = brak); tabela utworzona wyżej (<5) ma już kolumnę.
         if (oldVersion == 5) db.execSQL("ALTER TABLE $TAGS_TABLE ADD COLUMN color INTEGER NOT NULL DEFAULT 0")
+        // Od wersji 8 tag ma własną pozycję (kolejność wybrana przez użytkownika). Istniejące tagi dostają pozycje
+        // według dotychczasowej kolejności alfabetycznej; tabela utworzona wyżej (<5) ma już kolumnę.
+        if (oldVersion in 5..7) {
+            db.execSQL("ALTER TABLE $TAGS_TABLE ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "UPDATE $TAGS_TABLE SET sort_order = (SELECT COUNT(*) FROM $TAGS_TABLE t2 " +
+                    "WHERE t2.name COLLATE NOCASE < $TAGS_TABLE.name COLLATE NOCASE) + 1"
+            )
+        }
     }
 
     companion object {
         const val DB_NAME      = "clint_profiles.db"
-        const val DB_VERSION   = 7
+        const val DB_VERSION   = 8
         const val TABLE        = "profiles"
         const val MARKERS_TABLE = "video_thumbnail_markers"
         const val COL_POSITION = "position"
@@ -78,7 +87,8 @@ internal class ProfileDatabase(context: Context) :
                 """CREATE TABLE IF NOT EXISTS $TAGS_TABLE (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                    color INTEGER NOT NULL DEFAULT 0
+                    color INTEGER NOT NULL DEFAULT 0,
+                    sort_order INTEGER NOT NULL DEFAULT 0
                 )"""
             )
             db.execSQL(

@@ -97,7 +97,7 @@ internal object MarkedVideos {
         val tagsByKey = mutableMapOf<String, MutableList<MarkerTag>>()
         database.rawQuery(
             "SELECT l.material_key, t.id, t.name, t.color FROM ${ProfileDatabase.TAG_LINKS_TABLE} l " +
-                "JOIN ${ProfileDatabase.TAGS_TABLE} t ON t.id = l.tag_id WHERE l.profile_id = ? ORDER BY t.name COLLATE NOCASE",
+                "JOIN ${ProfileDatabase.TAGS_TABLE} t ON t.id = l.tag_id WHERE l.profile_id = ? ORDER BY t.sort_order, t.id",
             arrayOf(profile)
         ).use { c -> while (c.moveToNext()) tagsByKey.getOrPut(c.getString(0)) { mutableListOf() }.add(MarkerTag(c.getLong(1), c.getString(2), c.getInt(3))) }
         return database.query(
@@ -116,14 +116,31 @@ internal object MarkedVideos {
 
     fun allTags(context: Context): List<MarkerTag> =
         db(context).readableDatabase.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name", "color"), null, null, null, null,
-            "name COLLATE NOCASE").use { c -> buildList { while (c.moveToNext()) add(MarkerTag(c.getLong(0), c.getString(1), c.getInt(2))) } }
+            "sort_order, id").use { c -> buildList { while (c.moveToNext()) add(MarkerTag(c.getLong(0), c.getString(1), c.getInt(2))) } }
+
+    /** Zapisuje kolejność tagów: pozycja = miejsce na liście [orderedIds]; tagi spoza listy zostają na końcu. */
+    fun setTagOrder(context: Context, orderedIds: List<Long>) {
+        val database = db(context).writableDatabase
+        database.beginTransaction()
+        try {
+            orderedIds.forEachIndexed { index, id ->
+                database.update(ProfileDatabase.TAGS_TABLE, ContentValues().apply { put("sort_order", index + 1) }, "id = ?", arrayOf(id.toString()))
+            }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
 
     /** Tworzy tag (nazwa unikalna bez względu na wielkość liter); przy istniejącej nazwie zwraca istniejący tag. */
     fun createTag(context: Context, rawName: String): MarkerTag? {
         val name = rawName.trim().replace(Regex("\\s+"), " ").take(MAX_TAG_LENGTH)
         if (name.isEmpty()) return null
         val database = db(context).writableDatabase
-        database.insertWithOnConflict(ProfileDatabase.TAGS_TABLE, null, ContentValues().apply { put("name", name) },
+        // Nowy tag trafia na koniec listy.
+        val last = database.rawQuery("SELECT COALESCE(MAX(sort_order), 0) FROM ${ProfileDatabase.TAGS_TABLE}", null)
+            .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        database.insertWithOnConflict(ProfileDatabase.TAGS_TABLE, null, ContentValues().apply { put("name", name); put("sort_order", last + 1) },
             android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
         return database.query(ProfileDatabase.TAGS_TABLE, arrayOf("id", "name", "color"), "name = ? COLLATE NOCASE", arrayOf(name),
             null, null, null).use { c -> if (c.moveToFirst()) MarkerTag(c.getLong(0), c.getString(1), c.getInt(2)) else null }

@@ -15,6 +15,9 @@
     <string name="marked_videos_change_color">Change color</string>
     <string name="marked_videos_add_tag">Add tag</string>
     <string name="marked_videos_send_mpv">Send to MPV</string>
+    <string name="marked_videos_tags_reorder">Reorder tags</string>
+    <string name="marked_videos_tags_sort_az">Sort A–Z</string>
+    <string name="marked_videos_tags_reorder_hint">Press and hold a tag, then drag it to a new place</string>
     <string name="marked_videos_tags">Tags</string>
     <string name="marked_videos_tags_none">No tags yet. Create the first one below.</string>
     <string name="marked_videos_tag_new">New tag</string>
