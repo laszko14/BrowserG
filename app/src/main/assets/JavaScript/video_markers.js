@@ -7,7 +7,7 @@ function createVideoMarkers() {
   const frameAttributes = [FRAME, "aria-hidden", "inert", "tabindex", "style"];
   const LIMIT = 8192;
   // Kolor i grubość poświaty są kodowane w wartości atrybutu ATTRIBUTE ("green-3"); reguły CSS są w background.js.
-  // Kolor to numer slotu 0-3; odcień slotu przychodzi w READY ("palette") i trafia do elementu jako zmienna CSS.
+  // Kolor to numer slotu 0..N-1 (N = długość palety, 2-12); odcień slotu przychodzi w READY ("palette") i trafia do elementu jako zmienna CSS.
   const COLOR_VAR = "--clint-marker-color";
   let frameWidth = 3;
   let palette = ["#20be62", "#e5393b", "#ff8a00", "#2f80ed"];
@@ -1328,7 +1328,7 @@ function createVideoMarkers() {
         if (message.documentInstance !== documentInstance ||
             (!knownRevision(message.dbRevision) && message.dbRevision !== UNKNOWN_REVISION)) return;
         if (Number.isInteger(message.frameWidth)) frameWidth = Math.min(8, Math.max(2, message.frameWidth));
-        if (Array.isArray(message.palette) && message.palette.length === 4 &&
+        if (Array.isArray(message.palette) && message.palette.length >= 2 && message.palette.length <= 12 &&
             message.palette.every(c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c))) palette = message.palette.slice();
         if (observer) confirmReady();
         else if (!waitingForBody) {
