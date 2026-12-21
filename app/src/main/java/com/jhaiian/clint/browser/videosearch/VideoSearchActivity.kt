@@ -12,19 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.Composable
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,6 +23,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.base.ClintActivity
+import com.jhaiian.clint.ui.safeTopBarPadding
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.profiles.ActiveProfile
 import com.jhaiian.clint.ui.rememberMaxContentWidth
@@ -74,7 +63,7 @@ internal class VideoSearchActivity : ClintActivity() {
                     Box(Modifier.fillMaxSize().background(LocalClintColors.current.background), contentAlignment = Alignment.TopCenter) {
                         Box(
                             Modifier.widthIn(max = maxWidth ?: androidx.compose.ui.unit.Dp.Unspecified)
-                                .fillMaxWidth().fillMaxHeight().windowInsetsPadding(topSafeInsets()).navigationBarsPadding().imePadding()
+                                .fillMaxWidth().fillMaxHeight().safeTopBarPadding().navigationBarsPadding().imePadding()
                         ) {
                             VideoSearchContent(c, onBack = { finish() }, onSettings = {
                                 startActivity(Intent(this@VideoSearchActivity, VideoSearchSettingsActivity::class.java))
@@ -110,21 +99,4 @@ internal class VideoSearchActivity : ClintActivity() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName))
         finish()
     }
-}
-
-/**
- * Górny bezpieczny odstęp: pasek stanu, wycięcie na aparat albo (przy otwartej klawiaturze) pełna wysokość paska stanu,
- * zależnie co większe.
- * - Przy schowanym pasku stanu sam `statusBarsPadding()` daje 0 i górny pasek ekranu wchodzi pod otwór aparatu.
- * - Gdy klawiatura jest otwarta, system wymusza widoczność pasków (paska nawigacji, a na części telefonów też paska stanu)
- *   i rysuje je nad aplikacją, choć aplikacja dalej dostaje „pasek schowany” (odstęp 0). Tak powstawał jasny pas
- *   zasłaniający tytuł, historię i ustawienia. Na czas klawiatury rezerwujemy więc wysokość paska stanu.
- * Boki: wycięcie przy obróconym telefonie.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun topSafeInsets(): WindowInsets {
-    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val bar = if (imeOpen) WindowInsets.statusBarsIgnoringVisibility else WindowInsets.statusBars
-    return bar.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
 }

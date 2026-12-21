@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.jhaiian.clint.ui.safeTopBarPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -57,7 +57,7 @@ internal class MarkedVideosActivity : ClintActivity() {
                 Box(Modifier.fillMaxSize().background(LocalClintColors.current.background), contentAlignment = Alignment.TopCenter) {
                     Box(
                         Modifier.widthIn(max = maxWidth ?: androidx.compose.ui.unit.Dp.Unspecified)
-                            .fillMaxWidth().fillMaxHeight().statusBarsPadding().navigationBarsPadding()
+                            .fillMaxWidth().fillMaxHeight().safeTopBarPadding().navigationBarsPadding()
                     ) { MarkedVideosContent(c, onBack = { finish() }) }
                 }
             }

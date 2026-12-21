@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.jhaiian.clint.ui.safeTopBarPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,7 +87,7 @@ fun DeleteBrowsingDataScreen(
 
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Surface(color = colors.background, modifier = Modifier.statusBarsPadding()) {
+            Surface(color = colors.background, modifier = Modifier.safeTopBarPadding()) {
                 Row(
                     Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically

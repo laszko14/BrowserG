@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import com.jhaiian.clint.ui.safeTopBarPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,7 +69,7 @@ internal fun ThemeTopBar(
     Surface(
         color = colors.surface,
         shadowElevation = 4.dp,
-        modifier = Modifier.statusBarsPadding()
+        modifier = Modifier.safeTopBarPadding()
     ) {
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 8.dp),

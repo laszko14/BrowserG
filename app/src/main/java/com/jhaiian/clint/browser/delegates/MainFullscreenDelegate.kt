@@ -59,10 +59,13 @@ internal fun MainActivity.exitFullscreen() {
 internal fun MainActivity.applySystemUiVisibility() {
     val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
     val hideSystemNavigation = prefs.getBoolean("hide_system_navigation", false)
-    uiState.hideStatusBar = hideStatusBar
+    // Przy otwartej klawiaturze pasek stanu zostaje widoczny: inaczej klawiatura maluje w jego miejscu jasny pas
+    // nad paskiem adresu, a aplikacja dostaje odstęp 0 (patrz syncStatusBarWithIme).
+    val hideForSettings = hideStatusBar && !imeVisible
+    uiState.hideStatusBar = hideForSettings
     val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
     controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    if (hideStatusBar || uiState.isFullscreen) {
+    if (hideForSettings || uiState.isFullscreen) {
         controller.hide(WindowInsetsCompat.Type.statusBars())
     } else {
         controller.show(WindowInsetsCompat.Type.statusBars())

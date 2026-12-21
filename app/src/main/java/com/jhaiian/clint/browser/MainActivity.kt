@@ -119,6 +119,10 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override val managesSystemBarVisibility: Boolean get() = true
 
+    override fun onImeVisibilityChanged() {
+        if (::prefs.isInitialized) applySystemUiVisibility()
+    }
+
     override fun applyNavigationBarChrome(chrome: ThemeChrome) {
         browserNavigationColor = Color(chrome.navigationBar).compositeOver(Color(chrome.background).copy(alpha = 1f))
         configureBrowserNavigationWindow(window, browserNavigationColor)

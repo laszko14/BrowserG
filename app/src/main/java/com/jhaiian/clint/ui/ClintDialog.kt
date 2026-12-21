@@ -73,6 +73,8 @@ internal fun ClintDialogStatusBarEffect(hideStatusBar: Boolean, hideSystemNaviga
             } else {
                 controller.show(WindowInsetsCompat.Type.navigationBars())
             }
+            // Pole tekstowe w oknie: na czas klawiatury pokaż pasek stanu (patrz syncStatusBarWithIme).
+            if (hideStatusBar) window.syncStatusBarWithIme { true }
         }
         onDispose {}
     }

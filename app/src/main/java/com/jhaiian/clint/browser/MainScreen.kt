@@ -139,10 +139,12 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         state.imeInsetPx = if (state.searchOverlayOpen) 0 else imeTargetPx
         activity.updateMainContentInsets()
     }
+    // Przy schowanym pasku stanu górny pasek i tak nie może wejść pod otwór aparatu (wycięcie ekranu).
+    val cutoutTopPx = WindowInsets.displayCutout.getTop(density)
     val effectiveStatusBarPx = if (hideStatusBar) {
-        0
+        cutoutTopPx
     } else {
-        rawStatusBarPx.takeIf { it > 0 } ?: state.cachedStatusBarInsetPx
+        maxOf(rawStatusBarPx.takeIf { it > 0 } ?: state.cachedStatusBarInsetPx, cutoutTopPx)
     }
     LaunchedEffect(effectiveStatusBarPx) {
         state.statusBarInsetPx = effectiveStatusBarPx

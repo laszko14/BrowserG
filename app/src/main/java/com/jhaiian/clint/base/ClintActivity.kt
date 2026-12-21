@@ -35,6 +35,8 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.app.ClintApplication
 import com.jhaiian.clint.ui.ThemeRevealHolder
 import com.jhaiian.clint.ui.ThemeRevealOverlay
+import com.jhaiian.clint.ui.observeImeVisibility
+import com.jhaiian.clint.ui.syncStatusBarWithIme
 import com.jhaiian.clint.ui.theme.ThemeMode
 import com.jhaiian.clint.customtheme.CUSTOM_THEME_REVISION_PREF
 import com.jhaiian.clint.customtheme.ThemeChrome
@@ -115,6 +117,19 @@ abstract class ClintActivity : AppCompatActivity() {
         appliedSystemDark = ThemeMode.isSystemDark()
         applyWindowChrome()
         super.onCreate(savedInstanceState)
+        window.observeImeVisibility { visible ->
+            imeVisible = visible
+            if (!isFinishing && !isDestroyed) onImeVisibilityChanged()
+        }
+    }
+
+    /** Czy w oknie tej aktywności jest teraz otwarta klawiatura (na ten czas pasek stanu nie jest chowany). */
+    var imeVisible = false
+        private set
+
+    /** Po pokazaniu/schowaniu klawiatury: ustaw paski od nowa (patrz [syncStatusBarWithIme]). */
+    protected open fun onImeVisibilityChanged() {
+        applyStatusBarVisibility()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -320,6 +335,7 @@ abstract class ClintActivity : AppCompatActivity() {
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 if (hideStatusBar) dialogController.hide(WindowInsetsCompat.Type.statusBars())
                 if (hideSystemNavigation) dialogController.hide(WindowInsetsCompat.Type.navigationBars())
+                if (hideStatusBar) dialogWindow.syncStatusBarWithIme { true }
             }
         }
         trackDialogShown()
@@ -334,7 +350,9 @@ abstract class ClintActivity : AppCompatActivity() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hideStatusBar) {
+        // Przy otwartej klawiaturze pasek stanu zostaje widoczny: inaczej klawiatura maluje w jego miejscu jasny pas
+        // nad treścią, a aplikacja dostaje odstęp 0.
+        if (hideStatusBar && !imeVisible) {
             controller.hide(WindowInsetsCompat.Type.statusBars())
         } else {
             controller.show(WindowInsetsCompat.Type.statusBars())
