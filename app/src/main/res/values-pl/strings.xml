@@ -3017,4 +3017,9 @@
     <string name="random_order_summary">Na stronach z listą filmów pokazuje przycisk, który doładowuje kolejne strony i miesza listę losowo</string>
     <string name="random_order_button">🔀 Losowo</string>
     <string name="random_order_loading">Ładuję</string>
+    <string name="random_order_hidden">Ukryto na tej stronie</string>
+    <string name="random_order_hosts_title">Serwisy bez losowej kolejności</string>
+    <string name="random_order_hosts_none">Brak wyjątków. Przycisk pojawia się na każdej liście filmów</string>
+    <string name="random_order_hosts_count">Wyłączone na %1$d serwisach</string>
+    <string name="random_order_hosts_hint">Jeden serwis w linii, np. example.com</string>
 </resources>

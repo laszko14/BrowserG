@@ -3090,4 +3090,9 @@
     <string name="random_order_summary">On pages with a list of videos, shows a button that loads more pages and shuffles the list randomly</string>
     <string name="random_order_button">🔀 Random</string>
     <string name="random_order_loading">Loading</string>
+    <string name="random_order_hidden">Hidden on this site</string>
+    <string name="random_order_hosts_title">Sites without random order</string>
+    <string name="random_order_hosts_none">No exceptions. The button appears on every list of videos</string>
+    <string name="random_order_hosts_count">Disabled on %1$d sites</string>
+    <string name="random_order_hosts_hint">One site per line, e.g. example.com</string>
 </resources>

@@ -379,7 +379,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             "javascript_enabled" -> applyJavaScript()
-            com.jhaiian.clint.browser.delegates.PREF_RANDOM_ORDER_ENABLED -> {
+            com.jhaiian.clint.browser.delegates.PREF_RANDOM_ORDER_ENABLED,
+            com.jhaiian.clint.browser.delegates.RandomOrderHosts.PREF -> {
                 addRandomOrderScript()
                 tabManager.activeTab?.webView?.reload()
             }

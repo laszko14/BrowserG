@@ -219,6 +219,7 @@ fun BrowserSettingsScreen(
                 onClick = onRandomOrderRowClicked,
                 trailing = { ClintSwitch(checked = randomOrderEnabled) }
             )
+            RandomOrderHostsRow()
             MarkerFrameWidthRow(
                 width = markerFrameWidth,
                 onWidthChange = {},

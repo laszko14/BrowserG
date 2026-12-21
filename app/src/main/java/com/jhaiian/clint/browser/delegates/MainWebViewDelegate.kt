@@ -340,12 +340,25 @@ internal fun MainActivity.addBackgroundPlaybackScript() {
 
 internal const val PREF_RANDOM_ORDER_ENABLED = "random_order_enabled"
 
+/** Serwisy, na których losowa kolejność jest wyłączona (jeden host na linię). */
+internal object RandomOrderHosts {
+    const val PREF = "random_order_disabled_hosts"
+
+    fun parse(raw: String?): List<String> = (raw ?: "")
+        .split('\n', ',', ';', ' ')
+        .map { it.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/').removePrefix("www.") }
+        .filter { it.isNotEmpty() }
+        .distinct()
+}
+
 internal fun MainActivity.addRandomOrderScript() {
     val enabled = prefs.getBoolean(PREF_RANDOM_ORDER_ENABLED, true)
     val code = if (enabled) {
         val labels = org.json.JSONObject()
             .put("random", getString(com.jhaiian.clint.R.string.random_order_button))
             .put("loading", getString(com.jhaiian.clint.R.string.random_order_loading))
+            .put("hidden", getString(com.jhaiian.clint.R.string.random_order_hidden))
+            .put("hosts", org.json.JSONArray(RandomOrderHosts.parse(prefs.getString(RandomOrderHosts.PREF, ""))))
         loadJsAsset("random_order.js").replace("__CLINT_RO_LABELS__", labels.toString())
     } else null
     ClintGecko.setScript("randomOrder", code, topOnly = true)
