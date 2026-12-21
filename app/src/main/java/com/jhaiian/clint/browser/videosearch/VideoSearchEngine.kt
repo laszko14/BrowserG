@@ -63,6 +63,8 @@ private class SourceCursor(val source: SearchSource, val query: String) {
     var found = 0
     var mode: PagingMode? = null
     var pattern: PagePattern? = null
+    /** Wzorzec pochodzi tylko z pamięci (bez paginacji na stronie): sprawdzamy go jak zgadnięty. */
+    var patternUnverified = false
     var firstUrl = ""
     var goodUrl = ""
     /** Liczba kliknięć „Pokaż więcej” albo przewinięć wykonanych na pierwszej stronie (do odtworzenia przy dociąganiu). */
@@ -328,6 +330,8 @@ internal class VideoSearchEngine(
                 continue
             }
             current = attempt
+            val unverified = known == null || (c.patternUnverified && next == 2)
+            if (mode == PagingMode.URL && unverified && stepPattern != null && !verifyGuess(v, c, listener, stepPattern, next, attempt)) continue
             val (fresh, accepted) = take(c, attempt, threshold, limitTotal, listener)
             log(c, listener, "p$next $mode items=${attempt.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted")
             if (fresh == 0) continue
@@ -349,6 +353,31 @@ internal class VideoSearchEngine(
         }
         c.reason = if (applicable) StopReason.NO_NEW else StopReason.NO_PAGINATION
         return false
+    }
+
+    /** Klucze ([PagePatterns.canonical]) pozycji z odczytu strony. */
+    private fun itemKeys(data: JSONObject): Set<String> {
+        val items = data.optJSONArray("items") ?: return emptySet()
+        val out = HashSet<String>()
+        for (i in 0 until items.length()) items.optJSONObject(i)?.optString("u")?.takeIf { it.isNotEmpty() }?.let { out += PagePatterns.canonical(it) }
+        return out
+    }
+
+    /**
+     * Sprawdza zgadnięty wzorzec, zanim jego wyniki trafią na listę: strona [next] musi mieć nowe pozycje, a strona
+     * [next]+1 inne niż [next]. Gdy serwer ignoruje numer (np. `/page/2/` i `/page/3/` dają to samo), wzorzec odpada.
+     */
+    private suspend fun verifyGuess(v: ClintWebView, c: SourceCursor, listener: SearchListener, pattern: PagePattern, next: Int, page: JSONObject): Boolean {
+        val keys = itemKeys(page)
+        if (keys.none { it !in c.seen }) {
+            log(c, listener, "p$next URL guess items=${keys.size} new=0")
+            return false
+        }
+        val check = navigate(v, pattern.urlFor(next + 1, c.query), page)?.let { prepare(v, c, listener, it) }
+        val checkKeys = check?.let { itemKeys(it) }.orEmpty()
+        val ok = checkKeys.isNotEmpty() && checkKeys != keys && checkKeys.any { it !in keys && it !in c.seen }
+        log(c, listener, "p$next URL guess check p${next + 1} items=${checkKeys.size} ${if (ok) "ok" else "rejected (page number ignored)"}")
+        return ok
     }
 
     /**
@@ -373,7 +402,7 @@ internal class VideoSearchEngine(
             shapes[shape] = (shapes[shape] ?: 0) + 1
         }
         log(c, listener, "p1 items: thumbs=$thumbs/$n durations=$durations/$n side=$side avgTitle=${if (n > 0) titleLen / n else 0} " +
-            "shapes=${shapes.entries.sortedByDescending { it.value }.take(4).joinToString(",") { "${it.key}x${it.value}" }}")
+            "shapes=${shapes.entries.sortedByDescending { it.value }.take(4).joinToString(",") { "${it.key.take(60)}x${it.value}" }}")
         log(c, listener, "p1 doc: rs=${data.optString("rs")} h=${data.optInt("h")} lazy=${data.optInt("lz")} cur=${data.optInt("cur", 0)} " +
             "titleLen=${data.optString("title").length} sameUrl=${PagePatterns.canonical(data.optString("url")) == PagePatterns.canonical(c.firstUrl)}")
         val p = act(v, "probe") ?: return
@@ -405,6 +434,7 @@ internal class VideoSearchEngine(
         data.optString("next").takeIf { it.startsWith("http") }?.let { links += it to cur + 1 }
         // Numery w linkach paginacji są bezwzględne, więc wzorzec nie zależy od tego, z której strony go liczymy.
         val derived = PagePatterns.derive(data.optString("url"), links)
+        if (derived == null) c.patternUnverified = true
         return (derived ?: learned?.pattern?.takeIf { it.template.contains("{q") })?.also { c.pattern = it }
     }
 

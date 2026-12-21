@@ -261,6 +261,38 @@
     }
 
     // Paginacja: bieżący numer strony i linki z numerami (do wyznaczania wzorca adresu po stronie aplikacji).
+    /**
+     * Adres linku paginacji. Część silników (np. KVS) ma w href tylko „#…”, a numer strony w data-parameters
+     * („q:kot;from_videos+from_albums:2”), i doładowuje listę skryptem. Wtedy budujemy zwykły adres: bieżący adres
+     * plus brakujące parametry, który serwer też rozumie. Obsługujemy też data-href / data-url.
+     */
+    function hrefOf(a) {
+        var u = sameOrigin(a.getAttribute('href'));
+        if (u && u !== here() && !/^\s*(#|javascript:)/i.test(a.getAttribute('href') || '')) return u;
+        var alt = a.getAttribute('data-href') || a.getAttribute('data-url');
+        if (alt && sameOrigin(alt)) return sameOrigin(alt);
+        var params = a.getAttribute('data-parameters');
+        if (!params) return u;
+        try {
+            var url = new URL(location.href);
+            url.hash = '';
+            var added = false;
+            params.split(';').forEach(function (pair) {
+                var i = pair.indexOf(':');
+                if (i < 1) return;
+                var value = pair.slice(i + 1).trim();
+                if (!value) return;
+                pair.slice(0, i).split('+').forEach(function (key) {
+                    key = key.trim();
+                    if (!key || url.searchParams.has(key)) return;
+                    url.searchParams.set(key, value);
+                    added = true;
+                });
+            });
+            return added ? url.href : u;
+        } catch (e) { return u; }
+    }
+
     function pager() {
         var links = [];
         var urls = {};
@@ -274,7 +306,7 @@
         }
         numbered.forEach(function (a) {
             var n = parseInt(clean(a.textContent), 10);
-            var u = sameOrigin(a.getAttribute('href'));
+            var u = hrefOf(a);
             if (!u || n < 1) return;
             // Liczby poza blokiem paginacji (np. licznik komentarzy) liczą się tylko, gdy numer jest w samym adresie.
             if (!inPager(a) && u.indexOf(String(n)) < 0) return;
@@ -307,7 +339,7 @@
                 if (NEXT_TEXT.test(label) || /(^|\s|-|_)next(\s|-|_|$)/i.test(cls) || /^(next|następna|nastepna)( page| strona)?$/i.test(clean(el.getAttribute('aria-label') || ''))) { a = el; break; }
             }
         }
-        var u = a ? sameOrigin(a.getAttribute('href')) : '';
+        var u = a ? hrefOf(a) : '';
         if (!u || u === here()) {
             // Blok z numerami: link o numerze o 1 większym niż bieżący.
             u = '';

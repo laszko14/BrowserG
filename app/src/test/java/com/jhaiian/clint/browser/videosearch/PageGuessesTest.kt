@@ -30,4 +30,11 @@ class PageGuessesTest {
         val t = PagePatterns.guesses("https://example.com/search/?q=kot+w+butach", 24).first().template
         assertEquals("https://example.com/search/?q={q}&page={page}", PagePatterns.generalize(t, "kot w butach"))
     }
+
+    @Test fun derivesKvsStylePaginationFromDataParameters() {
+        val base = "https://example.com/search/?q=kot"
+        val links = (2..4).map { "$base&from_videos=$it&from_albums=$it" to it }
+        val p = PagePatterns.derive(base, links)!!
+        assertEquals("https://example.com/search/?q=kot&from_videos=3&from_albums=4", p.urlFor(3))
+    }
 }
