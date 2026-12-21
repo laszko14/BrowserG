@@ -131,4 +131,9 @@
     <string name="video_search_test_page">Strona %1$d: +%2$d nowych (%3$s)</string>
     <string name="video_search_test_summary">Tryb: %1$s · koniec: %2$s</string>
     <string name="video_search_test_none">brak</string>
+    <string name="video_search_clear">Wyczyść wyszukiwanie</string>
+    <string name="video_search_view_title">Widok wyników</string>
+    <string name="video_search_merge_label_off">Scalanie: wył.</string>
+    <string name="video_search_merge_label_on">Scalanie: %1$s</string>
+    <string name="video_search_progress_summary">Strony: %1$d · wyniki: %2$d</string>
 </resources>

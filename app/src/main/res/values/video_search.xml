@@ -131,4 +131,9 @@
     <string name="video_search_test_page">Page %1$d: +%2$d new (%3$s)</string>
     <string name="video_search_test_summary">Mode: %1$s · stopped: %2$s</string>
     <string name="video_search_test_none">none</string>
+    <string name="video_search_clear">Clear search</string>
+    <string name="video_search_view_title">Results view</string>
+    <string name="video_search_merge_label_off">Merging: off</string>
+    <string name="video_search_merge_label_on">Merging: %1$s</string>
+    <string name="video_search_progress_summary">Sites: %1$d · results: %2$d</string>
 </resources>

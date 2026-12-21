@@ -67,6 +67,7 @@ internal class VideoSearchController(
                 val last = withContext(Dispatchers.IO) { VideoSearchPrefs.loadLast(context) }
                 if (last != null && results.isEmpty() && !searching) {
                     if (query.isEmpty()) query = last.first
+                    lastQuery = last.first
                     results = last.second
                     searched = true
                     recompute()
@@ -81,18 +82,57 @@ internal class VideoSearchController(
         return sources.filter { it.enabled && (sel == null || sel.isEmpty() || it.id in sel) }
     }
 
+    /**
+     * Chip strony działa jak filtr: przy „Wszystkich” dotknięcie strony pokazuje tylko ją, kolejne dotknięcia dokładają
+     * lub zdejmują strony, a zdjęcie ostatniej (albo zaznaczenie wszystkich) wraca do „Wszystkich”. Ten sam wybór
+     * decyduje, gdzie ruszy następne wyszukiwanie.
+     */
     fun toggleSource(id: String) {
         val enabledIds = sources.filter { it.enabled }.map { it.id }.toSet()
-        val current = selected?.takeIf { it.isNotEmpty() } ?: enabledIds
-        var next = if (id in current) current - id else current + id
-        if (next.isEmpty()) next = current // przynajmniej jedna strona
-        selected = if (next == enabledIds) null else next
+        val current = selected?.takeIf { it.isNotEmpty() }
+        val next = when {
+            current == null -> setOf(id)
+            id in current -> current - id
+            else -> current + id
+        }
+        selected = if (next.isEmpty() || next == enabledIds) null else next
         VideoSearchPrefs.saveSelected(prefs, selected)
+        selectionChanged()
     }
 
     fun selectAllSources() {
         selected = null
         VideoSearchPrefs.saveSelected(prefs, null)
+        selectionChanged()
+    }
+
+    /** Odświeża widok pod nowy wybór stron; strony wybrane, a nieprzeszukane dla bieżącego zapytania, dociąga od razu. */
+    private fun selectionChanged() {
+        expanded = emptySet()
+        recompute()
+        if (!searched || lastQuery.isEmpty() || engine == null) return
+        val covered = progress.keys + results.mapTo(HashSet()) { it.sourceId }
+        chosenSources().filter { it.id !in covered }.forEach { retry(it.id) }
+    }
+
+    /** Wyniki ze stron wybranych chipami (brak wyboru = wszystkie). */
+    private fun visible(list: List<SearchResult>): List<SearchResult> {
+        val sel = selected?.takeIf { it.isNotEmpty() } ?: return list
+        return list.filter { it.sourceId in sel }
+    }
+
+    /** Liczba wyników każdej strony (do chipów). */
+    fun countsBySource(): Map<String, Int> = results.groupingBy { it.sourceId }.eachCount()
+
+    /** „Wyczyść wyszukiwanie”: zatrzymuje szukanie i wraca do pustego ekranu, bez zapisanych ostatnich wyników. */
+    fun clearSearch() {
+        if (searching || engine?.running == true) engine?.cancel()
+        activeRuns = 0
+        searching = false
+        query = ""
+        lastQuery = ""
+        expanded = emptySet()
+        clearLastResults()
     }
 
     fun search(text: String = query) {
@@ -209,7 +249,7 @@ internal class VideoSearchController(
      * zastosuje się po zakończeniu, żeby lista nie skakała pod palcem.
      */
     private fun recompute() {
-        val snapshot = results
+        val snapshot = visible(results)
         val cfg = mergeConfig
         val det = detached
         val mode = sort

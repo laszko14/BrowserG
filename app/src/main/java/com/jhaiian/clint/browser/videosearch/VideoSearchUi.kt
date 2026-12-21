@@ -22,22 +22,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,41 +75,54 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
     val focus = LocalFocusManager.current
     var showHistory by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        Row(Modifier.fillMaxWidth().height(52.dp).background(colors.surface).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(48.dp).background(colors.surface).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colors.onSurface) }
-            Text(stringResource(R.string.video_search_title), color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+            Text(stringResource(R.string.video_search_title), color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (c.searched && c.results.isNotEmpty() && !c.searching) {
-                IconButton(onClick = { c.sortDialog = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.Sort, stringResource(R.string.video_search_sort_title), tint = colors.iconTint)
+            if (c.searched || c.query.isNotEmpty()) {
+                IconButton(onClick = { focus.clearFocus(); showHistory = false; c.clearSearch() }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.DeleteSweep, stringResource(R.string.video_search_clear), tint = colors.iconTint, modifier = Modifier.size(22.dp))
                 }
             }
             IconButton(onClick = { showHistory = !showHistory }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.History, stringResource(R.string.video_search_history), tint = if (showHistory) colors.primary else colors.iconTint)
+                Icon(Icons.Filled.History, stringResource(R.string.video_search_history), tint = if (showHistory) colors.primary else colors.iconTint, modifier = Modifier.size(22.dp))
             }
             IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Settings, stringResource(R.string.video_search_settings), tint = colors.iconTint)
+                Icon(Icons.Filled.Settings, stringResource(R.string.video_search_settings), tint = colors.iconTint, modifier = Modifier.size(22.dp))
             }
         }
         val requester = remember { FocusRequester() }
         LaunchedEffect(Unit) { if (c.results.isEmpty()) runCatching { requester.requestFocus() } }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = c.query, onValueChange = { c.query = it.take(200) }, singleLine = true,
-                modifier = Modifier.weight(1f).focusRequester(requester),
-                placeholder = { Text(stringResource(R.string.video_search_hint)) },
-                trailingIcon = {
-                    if (c.query.isNotEmpty()) IconButton(onClick = { c.query = "" }) { Icon(Icons.Filled.Close, null, tint = colors.secondaryText) }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); showHistory = false; c.search() })
-            )
+        val submit = { focus.clearFocus(); showHistory = false; c.search() }
+        // Pole wyszukiwania w formie „pigułki”: ikona, tekst, czyszczenie i przycisk szukaj/zatrzymaj w jednej linii.
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp).height(44.dp)
+                .clip(RoundedCornerShape(22.dp)).background(colors.surface).border(1.dp, colors.divider, RoundedCornerShape(22.dp))
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Search, null, tint = colors.secondaryText, modifier = Modifier.size(20.dp))
+            Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                if (c.query.isEmpty()) Text(stringResource(R.string.video_search_hint), color = colors.secondaryText, fontSize = 15.sp, maxLines = 1)
+                BasicTextField(
+                    value = c.query, onValueChange = { c.query = it.take(200) }, singleLine = true,
+                    textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp), cursorBrush = SolidColor(colors.primary),
+                    modifier = Modifier.fillMaxWidth().focusRequester(requester),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submit() })
+                )
+            }
+            if (c.query.isNotEmpty() && !c.searching) {
+                IconButton(onClick = { c.query = "" }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.Close, null, tint = colors.secondaryText, modifier = Modifier.size(18.dp))
+                }
+            }
             IconButton(
-                onClick = { if (c.searching) c.stop() else { focus.clearFocus(); showHistory = false; c.search() } },
-                modifier = Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape).background(colors.primary)
+                onClick = { if (c.searching) c.stop() else submit() },
+                modifier = Modifier.padding(start = 2.dp).size(36.dp).clip(CircleShape).background(colors.primary)
             ) {
-                Icon(if (c.searching) Icons.Filled.Stop else Icons.Filled.Search,
-                    stringResource(if (c.searching) R.string.video_search_stop else R.string.video_search_button), tint = colors.onPrimary)
+                Icon(if (c.searching) Icons.Filled.Stop else Icons.AutoMirrored.Filled.ArrowForward,
+                    stringResource(if (c.searching) R.string.video_search_stop else R.string.video_search_button), tint = colors.onPrimary, modifier = Modifier.size(20.dp))
             }
         }
         SourceChips(c)
@@ -144,9 +162,9 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(shape).background(if (selected) colors.primary.copy(alpha = 0.18f) else Color.Transparent)
             .border(1.dp, if (selected) colors.primary else colors.divider, shape).clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text, color = if (selected) colors.primary else colors.onSurface, fontSize = 13.sp, maxLines = 1)
+        Text(text, color = if (selected) colors.primary else colors.onSurface, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -156,20 +174,32 @@ private fun SourceChips(c: VideoSearchController) {
     if (enabled.isEmpty()) return
     val sel = c.selected
     val all = sel == null || sel.isEmpty()
+    val counts = remember(c.results) { c.countsBySource() }
+    fun label(name: String, n: Int?) = if (c.searched && n != null) "$name · $n" else name
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
     ) {
-        Chip(stringResource(R.string.video_search_all_sources), all) { c.selectAllSources() }
-        enabled.forEach { s -> Chip(s.name, !all && s.id in sel!!) { c.toggleSource(s.id) } }
+        Chip(label(stringResource(R.string.video_search_all_sources), c.results.size.takeIf { it > 0 }), all) { c.selectAllSources() }
+        enabled.forEach { s -> Chip(label(s.name, counts[s.id]), !all && s.id in sel!!) { c.toggleSource(s.id) } }
     }
 }
 
 @Composable
 private fun ProgressList(c: VideoSearchController) {
     val colors = LocalClintColors.current
-    val shown = c.chosenSources().filter { it.id in c.progress }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val chosen = c.chosenSources().filter { it.id in c.progress }
+    var open by remember { mutableStateOf(false) }
+    // Po zakończeniu postęp zwija się do jednej linii; strony z błędem zostają widoczne z „Ponów”.
+    val failed = { s: SearchSource -> c.progress[s.id]?.status.let { it == SourceStatus.FAILED || it == SourceStatus.TIMEOUT } }
+    val shown = if (c.searching || open) chosen else chosen.filter(failed)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (!c.searching) {
+            Text(
+                stringResource(R.string.video_search_progress_summary, chosen.size, c.results.size) + if (open) "  ▴" else "  ▾",
+                color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.clickable { open = !open }.padding(vertical = 2.dp)
+            )
+        }
         shown.forEach { s ->
             val p = c.progress[s.id] ?: return@forEach
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +236,7 @@ private fun ProgressList(c: VideoSearchController) {
                     modifier = Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 2.dp).height(2.dp))
             }
         }
-        if (!c.searching && c.hasLog) {
+        if (!c.searching && open && c.hasLog) {
             Text(stringResource(R.string.video_search_copy_log), color = colors.primary, fontSize = 12.sp,
                 modifier = Modifier.clickable { c.copyLog() }.padding(start = 24.dp, top = 2.dp, bottom = 2.dp))
         }
@@ -263,33 +293,30 @@ private fun HistoryList(c: VideoSearchController, onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun MergeBar(c: VideoSearchController) {
-    val cfg = c.mergeConfig
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
-    ) {
-        Chip(stringResource(R.string.video_search_merge_toggle), cfg.enabled) { c.setMergeEnabled(!cfg.enabled) }
-        if (cfg.enabled) {
-            Chip(stringResource(R.string.video_search_merge_name), cfg.criterion == MergeCriterion.NAME) { c.setMergeCriterion(MergeCriterion.NAME) }
-            Chip(stringResource(R.string.video_search_merge_duration), cfg.criterion == MergeCriterion.DURATION) { c.setMergeCriterion(MergeCriterion.DURATION) }
-            Chip(stringResource(R.string.video_search_merge_both), cfg.criterion == MergeCriterion.BOTH) { c.setMergeCriterion(MergeCriterion.BOTH) }
-        }
-    }
-}
-
-@Composable
 private fun ResultList(c: VideoSearchController) {
     val colors = LocalClintColors.current
     val rows = c.rows
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "merge-bar") { MergeBar(c) }
         item(key = "count") {
             val groups = rows.count { it.sources > 1 }
-            Text(
-                if (groups > 0) stringResource(R.string.video_search_results_count_groups, rows.size, groups) else stringResource(R.string.video_search_results_count, rows.size),
-                color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-            )
+            val cfg = c.mergeConfig
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (groups > 0) stringResource(R.string.video_search_results_count_groups, rows.size, groups) else stringResource(R.string.video_search_results_count, rows.size),
+                    color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                // Sortowanie i scalanie w jednym, małym przycisku: zmienia się rzadko, więc nie zajmuje osobnego paska.
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).clickable { c.sortDialog = true }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Tune, null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                    Text(
+                        if (cfg.enabled) stringResource(R.string.video_search_merge_label_on, criterionLabel(cfg.criterion)) else stringResource(R.string.video_search_merge_label_off),
+                        color = colors.primary, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+            }
         }
         items(rows, key = { it.key }) { row ->
             if (row.sources == 1) {
@@ -342,9 +369,9 @@ private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongC
     val colors = LocalClintColors.current
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
     ) {
-        Box(Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(8.dp))) {
+        Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(10.dp)).background(colors.surface)) {
             RemoteThumbnail(r.thumbUrl, r.url, Modifier.fillMaxSize())
             if (r.durationSec > 0) {
                 Text(
@@ -361,15 +388,24 @@ private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongC
                 )
             }
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(r.title, color = colors.onSurface, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(r.title, color = colors.onSurface, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 if (badge > 1) stringResource(R.string.video_search_group_sources, badge) else r.sourceName,
-                color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                color = colors.secondaryText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
             )
         }
     }
 }
+
+@Composable
+private fun criterionLabel(m: MergeCriterion): String = stringResource(
+    when (m) {
+        MergeCriterion.NAME -> R.string.video_search_merge_name
+        MergeCriterion.DURATION -> R.string.video_search_merge_duration
+        MergeCriterion.BOTH -> R.string.video_search_merge_both
+    }
+)
 
 internal fun formatDuration(sec: Int): String {
     val h = sec / 3600
@@ -402,9 +438,20 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
         AlertDialog(
             onDismissRequest = { c.sortDialog = false },
             containerColor = colors.popupBackground,
-            title = { Text(stringResource(R.string.video_search_sort_title), color = colors.popupText, fontSize = 18.sp) },
+            title = { Text(stringResource(R.string.video_search_view_title), color = colors.popupText, fontSize = 18.sp) },
             text = {
                 Column {
+                    val cfg = c.mergeConfig
+                    Row(Modifier.fillMaxWidth().clickable { c.setMergeEnabled(!cfg.enabled) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.video_search_merge_toggle), color = colors.popupText, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = cfg.enabled, onCheckedChange = { c.setMergeEnabled(it) })
+                    }
+                    if (cfg.enabled) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MergeCriterion.entries.forEach { m -> Chip(criterionLabel(m), cfg.criterion == m) { c.setMergeCriterion(m) } }
+                        }
+                    }
+                    Text(stringResource(R.string.video_search_sort_title), color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
                     listOf(
                         ResultSort.RELEVANCE to R.string.video_search_sort_relevance,
                         ResultSort.DURATION_DESC to R.string.video_search_sort_longest,
@@ -415,12 +462,12 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
                         Text(
                             stringResource(label), color = if (c.sort == mode) colors.primary else colors.popupText, fontSize = 15.sp,
                             fontWeight = if (c.sort == mode) FontWeight.Medium else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth().clickable { c.applySort(mode); c.sortDialog = false }.padding(vertical = 12.dp)
+                            modifier = Modifier.fillMaxWidth().clickable { c.applySort(mode); c.sortDialog = false }.padding(vertical = 10.dp)
                         )
                     }
                 }
             },
-            confirmButton = {}
+            confirmButton = { TextButton(onClick = { c.sortDialog = false }) { Text(stringResource(R.string.video_search_ok), color = colors.primary) } }
         )
     }
     if (c.clearHistoryDialog) {
