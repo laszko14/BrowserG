@@ -35,6 +35,9 @@ internal class VideoSearchController(
     var sort by mutableStateOf(VideoSearchPrefs.defaultSort(prefs))
     var history by mutableStateOf<List<SearchHistoryEntry>>(emptyList())
     var expanded by mutableStateOf<Set<String>>(emptySet())
+    /** Czy po zakończeniu któraś strona ma jeszcze kolejne strony wyników („Załaduj więcej” na końcu listy). */
+    var moreAvailable by mutableStateOf(false)
+        private set
 
     /** Ustawienia scalania (zapamiętane w preferencjach) i wiersze listy: grupy albo pojedyncze wyniki. */
     var mergeConfig by mutableStateOf(VideoSearchPrefs.mergeConfig(prefs))
@@ -47,6 +50,9 @@ internal class VideoSearchController(
     private var generation = 0
     private var activeRuns = 0
     private var lastQuery = ""
+    /** Log diagnostyczny ostatniego wyszukiwania (do skopiowania), osobno dla każdej strony. */
+    private val log = LinkedHashMap<String, MutableList<String>>()
+    private val listener = SearchListener(onProgress = ::onProgress, onBatch = ::onBatch, onFinished = ::runFinished, onLog = ::onLog)
 
     var menuTarget by mutableStateOf<SearchResult?>(null)
     var sortDialog by mutableStateOf(false)
@@ -106,17 +112,27 @@ internal class VideoSearchController(
         expanded = emptySet()
         lastQuery = q
         progress = chosen.associate { it.id to SourceProgress() }
+        log.clear()
         activeRuns = 1
         searching = true
         searched = true
+        moreAvailable = false
         recompute()
-        engine.search(
-            query = q,
-            sources = chosen,
-            onProgress = ::onProgress,
-            onBatch = ::onBatch,
-            onFinished = ::runFinished
-        )
+        engine.search(q, chosen, listener)
+    }
+
+    /** Dociąga kolejną stronę wyników ze stron, które jeszcze je mają. */
+    fun loadMore() {
+        val engine = engine ?: return
+        if (searching) return
+        activeRuns++
+        searching = true
+        moreAvailable = false
+        if (!engine.loadMore(listener)) {
+            activeRuns--
+            searching = false
+            moreAvailable = engine.hasMore()
+        }
     }
 
     /** Ponawia jedną stronę, która zgłosiła błąd albo nie odpowiedziała; reszta wyników zostaje. */
@@ -126,14 +142,42 @@ internal class VideoSearchController(
         if (lastQuery.isEmpty()) return
         activeRuns++
         searching = true
-        engine.retry(lastQuery, source, ::onProgress, ::onBatch, ::runFinished)
+        moreAvailable = false
+        log[sourceId]?.clear()
+        engine.retry(lastQuery, source, listener)
     }
 
     private fun onProgress(id: String, state: SourceProgress) { progress = progress + (id to state) }
 
+    private fun onLog(id: String, line: String) {
+        val list = log.getOrPut(id) { ArrayList() }
+        if (list.size < MAX_LOG_LINES) list += line
+    }
+
+    /** Log diagnostyczny do schowka: zapytanie, ustawienia i przebieg każdej strony. */
+    fun copyLog() {
+        val text = buildString {
+            append("BrowserG video search log\nquery: ").append(lastQuery).append('\n')
+            append("pages=").append(VideoSearchPrefs.pages(prefs)).append(" limit=").append(VideoSearchPrefs.limit(prefs))
+                .append(" sensitivity=").append(VideoSearchPrefs.sensitivity(prefs)).append('\n')
+            log.forEach { (id, lines) ->
+                val s = sources.firstOrNull { it.id == id }
+                append("\n[").append(s?.name ?: id).append("] ").append(s?.template.orEmpty())
+                    .append(" mode=").append(s?.mode ?: "-").append('\n')
+                progress[id]?.let { append("status=").append(it.status).append(" reason=").append(it.reason).append(" found=").append(it.found).append('\n') }
+                lines.forEach { append("  ").append(it).append('\n') }
+            }
+        }
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText("BrowserG log", text))
+        Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    val hasLog: Boolean get() = log.isNotEmpty()
+
     private fun onBatch(batch: List<SearchResult>) {
-        val known = results.mapTo(HashSet()) { it.sourceId + "\n" + it.url }
-        val fresh = batch.filter { known.add(it.sourceId + "\n" + it.url) }
+        val known = results.mapTo(HashSet()) { it.sourceId + "\n" + PagePatterns.canonical(it.url) }
+        val fresh = batch.filter { known.add(it.sourceId + "\n" + PagePatterns.canonical(it.url)) }
         if (fresh.isEmpty()) return
         results = results + fresh
         recompute()
@@ -143,6 +187,7 @@ internal class VideoSearchController(
         activeRuns = (activeRuns - 1).coerceAtLeast(0)
         if (activeRuns > 0) return
         searching = false
+        moreAvailable = engine?.hasMore() == true
         recompute()
         val snapshot = results
         val q = lastQuery
@@ -153,6 +198,7 @@ internal class VideoSearchController(
         engine?.cancel()
         activeRuns = 0
         searching = false
+        moreAvailable = engine?.hasMore() == true
         progress = progress.mapValues { (_, v) -> if (v.status == SourceStatus.WAITING || v.status == SourceStatus.LOADING) v.copy(status = SourceStatus.TIMEOUT) else v }
         recompute()
     }
@@ -229,11 +275,17 @@ internal class VideoSearchController(
         results = emptyList()
         detached = emptySet()
         searched = false
+        moreAvailable = false
         progress = emptyMap()
+        log.clear()
         recompute()
     }
 
     fun toggleExpanded(url: String) {
         expanded = if (url in expanded) expanded - url else expanded + url
+    }
+
+    private companion object {
+        const val MAX_LOG_LINES = 200
     }
 }

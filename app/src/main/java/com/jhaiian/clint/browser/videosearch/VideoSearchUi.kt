@@ -186,8 +186,10 @@ private fun ProgressList(c: VideoSearchController) {
                 Text(
                     when (p.status) {
                         SourceStatus.WAITING -> stringResource(R.string.video_search_status_waiting)
-                        SourceStatus.LOADING -> stringResource(R.string.video_search_status_loading, p.page, p.pages, p.found)
-                        SourceStatus.DONE -> stringResource(R.string.video_search_status_done, p.found)
+                        SourceStatus.LOADING -> if (p.page > 1) stringResource(R.string.video_search_status_loading_added, p.page, p.pages, p.added, p.found)
+                            else stringResource(R.string.video_search_status_loading, p.page, p.pages, p.found)
+                        SourceStatus.DONE -> reasonLabel(p.reason)?.let { stringResource(R.string.video_search_status_done_reason, p.found, it) }
+                            ?: stringResource(R.string.video_search_status_done, p.found)
                         SourceStatus.FAILED -> stringResource(R.string.video_search_status_failed)
                         SourceStatus.TIMEOUT -> stringResource(R.string.video_search_status_timeout)
                     },
@@ -204,8 +206,35 @@ private fun ProgressList(c: VideoSearchController) {
                     modifier = Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 2.dp).height(2.dp))
             }
         }
+        if (!c.searching && c.hasLog) {
+            Text(stringResource(R.string.video_search_copy_log), color = colors.primary, fontSize = 12.sp,
+                modifier = Modifier.clickable { c.copyLog() }.padding(start = 24.dp, top = 2.dp, bottom = 2.dp))
+        }
     }
 }
+
+/** Krótki powód zatrzymania strony (przy postępie i w teście); null, gdy nie ma czego pokazać. */
+@Composable
+internal fun reasonLabel(reason: StopReason): String? = when (reason) {
+    StopReason.NONE -> null
+    StopReason.PAGES -> stringResource(R.string.video_search_reason_pages)
+    StopReason.LIMIT -> stringResource(R.string.video_search_reason_limit)
+    StopReason.NO_PAGINATION -> stringResource(R.string.video_search_reason_no_pagination)
+    StopReason.NO_NEW -> stringResource(R.string.video_search_reason_no_new)
+    StopReason.TIMEOUT -> stringResource(R.string.video_search_reason_timeout)
+    StopReason.ERROR -> stringResource(R.string.video_search_reason_error)
+}
+
+@Composable
+internal fun modeLabel(mode: PagingMode): String = stringResource(
+    when (mode) {
+        PagingMode.AUTO -> R.string.video_search_mode_auto
+        PagingMode.URL -> R.string.video_search_mode_url
+        PagingMode.NEXT -> R.string.video_search_mode_next
+        PagingMode.BUTTON -> R.string.video_search_mode_button
+        PagingMode.SCROLL -> R.string.video_search_mode_scroll
+    }
+)
 
 @Composable
 private fun HistoryList(c: VideoSearchController, onPick: (String) -> Unit) {
@@ -269,6 +298,15 @@ private fun ResultList(c: VideoSearchController) {
                 val open = row.key in c.expanded
                 ResultItem(row.primary, badge = row.sources, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
                 if (open) GroupSources(c, row)
+            }
+        }
+        if (c.moreAvailable && !c.searching) {
+            item(key = "load-more") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { c.loadMore() }) {
+                        Text(stringResource(R.string.video_search_load_more), color = colors.primary, fontWeight = FontWeight.Medium)
+                    }
+                }
             }
         }
     }

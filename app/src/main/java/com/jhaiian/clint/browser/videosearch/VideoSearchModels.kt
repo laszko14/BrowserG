@@ -5,20 +5,31 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URLEncoder
 import java.util.UUID
 
-/** Strona, na której szukamy filmów. [template] to adres wyszukiwania z `{q}` (i opcjonalnie `{page}`). */
-internal data class SearchSource(val id: String, val name: String, val template: String, val enabled: Boolean = true) {
+/**
+ * Strona, na której szukamy filmów. [template] to adres wyszukiwania z `{q}` (i opcjonalnie `{page}`).
+ * [mode] to sposób przechodzenia do kolejnych stron wyników (domyślnie automatyczny), [pageStart] to wartość `{page}`
+ * dla pierwszej strony (0 albo 1), [pageStep] to przyrost `{page}` na stronę (1 dla numerów, np. 24 dla przesunięcia).
+ */
+internal data class SearchSource(
+    val id: String,
+    val name: String,
+    val template: String,
+    val enabled: Boolean = true,
+    val mode: PagingMode = PagingMode.AUTO,
+    val pageStart: Int = 1,
+    val pageStep: Int = 1
+) {
     val host: String
         get() = runCatching { android.net.Uri.parse(template.replace("{q}", "x").replace("{page}", "1")).host }.getOrNull()
             ?.removePrefix("www.").orEmpty()
 
     /** Adres wyszukiwania dla [query] i numeru strony wyników [page] (od 1). */
-    fun urlFor(query: String, page: Int): String {
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        return template.replace("{q}", encoded).replace("{page}", page.toString())
-    }
+    fun urlFor(query: String, page: Int): String = pattern.urlFor(page, query)
+
+    /** Szablon jako wzorzec stron (z wartością początkową i krokiem `{page}`). */
+    val pattern: PagePattern get() = PagePattern(template, pageStart, pageStep.coerceAtLeast(1))
 
     val hasPagePlaceholder: Boolean get() = template.contains("{page}")
 }
@@ -81,10 +92,12 @@ internal object VideoSearchPrefs {
     const val PREF_MERGE_DURATION_LEVEL = "video_search_merge_duration_level"
     const val PREF_MERGE_PREFERRED = "video_search_merge_preferred_source"
     const val PREF_DEFAULT_SORT = "video_search_default_sort"
+    const val PREF_LEARNED_PAGING = "video_search_learned_paging"
     private const val LAST_FILE = "video_search_last.json"
 
     const val DEFAULT_LIMIT = 30
     const val DEFAULT_PAGES = 1
+    const val MAX_PAGES = 10
     const val DEFAULT_PARALLEL = 2
     const val MAX_HISTORY = 30
     const val MAX_SOURCES = 40
@@ -94,7 +107,7 @@ internal object VideoSearchPrefs {
 
     fun isEnabled(prefs: SharedPreferences) = prefs.getBoolean(PREF_ENABLED, true)
     fun limit(prefs: SharedPreferences) = prefs.getInt(PREF_LIMIT, DEFAULT_LIMIT).coerceIn(5, 100)
-    fun pages(prefs: SharedPreferences) = prefs.getInt(PREF_PAGES, DEFAULT_PAGES).coerceIn(1, 5)
+    fun pages(prefs: SharedPreferences) = prefs.getInt(PREF_PAGES, DEFAULT_PAGES).coerceIn(1, MAX_PAGES)
     fun sensitivity(prefs: SharedPreferences) = prefs.getInt(PREF_SENSITIVITY, DEFAULT_SENSITIVITY).coerceIn(0, 2)
     fun parallel(prefs: SharedPreferences) = prefs.getInt(PREF_PARALLEL, DEFAULT_PARALLEL).coerceIn(1, 4)
 
@@ -129,7 +142,12 @@ internal object VideoSearchPrefs {
                     val o = array.optJSONObject(i) ?: continue
                     val template = o.optString("template")
                     if (!isValidTemplate(template)) continue
-                    add(SearchSource(o.optString("id").ifEmpty { newId() }, o.optString("name").ifBlank { template }, template, o.optBoolean("enabled", true)))
+                    add(
+                        SearchSource(
+                            o.optString("id").ifEmpty { newId() }, o.optString("name").ifBlank { template }, template, o.optBoolean("enabled", true),
+                            PagingMode.parse(o.optString("mode")), o.optInt("start", 1).coerceIn(0, 1), o.optInt("step", 1).coerceIn(1, 1000)
+                        )
+                    )
                 }
             }
         }.getOrDefault(emptyList())
@@ -138,9 +156,30 @@ internal object VideoSearchPrefs {
     fun saveSources(prefs: SharedPreferences, list: List<SearchSource>) {
         val array = JSONArray()
         list.take(MAX_SOURCES).forEach {
-            array.put(JSONObject().put("id", it.id).put("name", it.name).put("template", it.template).put("enabled", it.enabled))
+            array.put(
+                JSONObject().put("id", it.id).put("name", it.name).put("template", it.template).put("enabled", it.enabled)
+                    .put("mode", it.mode.name).put("start", it.pageStart).put("step", it.pageStep)
+            )
         }
         prefs.edit().putString(PREF_SOURCES, array.toString()).apply()
+    }
+
+    /** Sposoby paginacji wykryte automatycznie, osobno od listy stron (edycja strony ich nie nadpisuje). */
+    fun learnedPaging(prefs: SharedPreferences, id: String): LearnedPaging? = runCatching {
+        val o = JSONObject(prefs.getString(PREF_LEARNED_PAGING, null) ?: return null).optJSONObject(id) ?: return null
+        val mode = PagingMode.parse(o.optString("mode"))
+        if (mode == PagingMode.AUTO) return null
+        val template = o.optString("pattern")
+        LearnedPaging(mode, if (template.contains("{page}")) PagePattern(template, o.optInt("start", 1), o.optInt("step", 1).coerceAtLeast(1)) else null)
+    }.getOrNull()
+
+    fun saveLearnedPaging(prefs: SharedPreferences, id: String, learned: LearnedPaging?) {
+        val root = runCatching { JSONObject(prefs.getString(PREF_LEARNED_PAGING, null) ?: "{}") }.getOrDefault(JSONObject())
+        if (learned == null) root.remove(id)
+        else root.put(id, JSONObject().put("mode", learned.mode.name).apply {
+            learned.pattern?.let { put("pattern", it.template).put("start", it.start).put("step", it.step) }
+        })
+        prefs.edit().putString(PREF_LEARNED_PAGING, root.toString()).apply()
     }
 
     fun newId(): String = UUID.randomUUID().toString().take(8)

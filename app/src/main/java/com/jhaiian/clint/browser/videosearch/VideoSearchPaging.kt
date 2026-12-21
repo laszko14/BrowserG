@@ -1,0 +1,181 @@
+package com.jhaiian.clint.browser.videosearch
+
+import java.net.URI
+import java.net.URLEncoder
+
+/**
+ * Sposób przechodzenia do kolejnych stron wyników. [AUTO] próbuje po kolei: link „Następna”, wzorzec adresu,
+ * przycisk „Pokaż więcej”, przewijanie; pierwszy sposób, który dał nowe wyniki, wygrywa i zostaje zapamiętany.
+ */
+internal enum class PagingMode {
+    AUTO, URL, NEXT, BUTTON, SCROLL;
+
+    companion object {
+        fun parse(value: String?): PagingMode = entries.firstOrNull { it.name == value } ?: AUTO
+
+        /** Kolejność prób w trybie automatycznym. */
+        val AUTO_ORDER = listOf(NEXT, URL, BUTTON, SCROLL)
+    }
+}
+
+/** Powód zakończenia czytania jednej strony (pokazywany przy postępie i w teście). */
+internal enum class StopReason { NONE, PAGES, LIMIT, NO_PAGINATION, NO_NEW, TIMEOUT, ERROR }
+
+/**
+ * Wzorzec adresu kolejnych stron: [template] to pełny adres z `{page}` (opcjonalnie z `{q}`), [start] to wartość dla
+ * pierwszej strony, [step] to przyrost na stronę (1 dla numerów stron, np. 24 dla przesunięcia wyników).
+ */
+internal data class PagePattern(val template: String, val start: Int = 1, val step: Int = 1) {
+    fun value(page: Int): Int = start + (page - 1) * step
+
+    fun urlFor(page: Int, query: String = ""): String {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        return template.replace("{q:%20}", encoded.replace("+", "%20")).replace("{q:-}", encoded.replace("+", "-"))
+            .replace("{q}", encoded).replace("{page}", value(page).toString())
+    }
+}
+
+/** Zapamiętany dla danej strony sposób przechodzenia dalej (z trybu automatycznego). */
+internal data class LearnedPaging(val mode: PagingMode, val pattern: PagePattern? = null)
+
+/** Czyste funkcje paginacji: wyznaczanie wzorca adresu z linków paginacji i klucz deduplikacji adresów. */
+internal object PagePatterns {
+    private val NUMBER = Regex("^\\d{1,7}$")
+    private val SEGMENT = Regex("^(\\D*?)(\\d{1,7})(\\D*)$")
+
+    /**
+     * Wyznacza wzorzec z adresu bieżącej strony [current] i linków paginacji [links] (adres, numer strony z napisu linku).
+     * Szuka parametru albo fragmentu ścieżki, którego wartość rośnie liniowo z numerem strony. Null, gdy nic pasującego.
+     */
+    fun derive(current: String, links: List<Pair<String, Int>>): PagePattern? {
+        val base = parse(current) ?: return null
+        val baseHost = base.host?.removePrefix("www.")?.lowercase() ?: return null
+        // Miejsce wartości -> lista (numer strony, wartość, adres linku)
+        val found = LinkedHashMap<String, MutableList<Triple<Int, Long, String>>>()
+        for ((href, n) in links) {
+            if (n < 2 || n > 999) continue
+            val link = parse(href) ?: continue
+            if (link.host?.removePrefix("www.")?.lowercase() != baseHost) continue
+            val baseQuery = queryMap(base.rawQuery)
+            val linkQuery = queryMap(link.rawQuery)
+            for ((name, value) in linkQuery) {
+                if (!NUMBER.matches(value)) continue
+                if (baseQuery[name] == value) continue
+                found.getOrPut("q:$name") { ArrayList() }.add(Triple(n, value.toLong(), href))
+            }
+            val bp = segments(base.rawPath)
+            val lp = segments(link.rawPath)
+            if (bp.size == lp.size) {
+                val diff = bp.indices.filter { bp[it] != lp[it] }
+                if (diff.size == 1) {
+                    val i = diff[0]
+                    val m = SEGMENT.find(lp[i])
+                    val bm = SEGMENT.find(bp[i])
+                    // Fragment ścieżki z numerem: /page/2/ wobec /page/1/, /strona-2 wobec /strona-1.
+                    if (m != null && (bm == null || (bm.groupValues[1] == m.groupValues[1] && bm.groupValues[3] == m.groupValues[3]))) {
+                        found.getOrPut("p:$i:${m.groupValues[1]}:${m.groupValues[3]}") { ArrayList() }.add(Triple(n, m.groupValues[2].toLong(), href))
+                    }
+                }
+            } else if (lp.size in bp.size + 1..bp.size + 2 && lp.subList(0, bp.size) == bp) {
+                // Numer dopisany na końcu ścieżki: /szukaj/kot -> /szukaj/kot/2 albo /szukaj/kot/page/2.
+                val i = lp.size - 1
+                val m = SEGMENT.find(lp[i])
+                if (m != null) found.getOrPut("p:$i:${m.groupValues[1]}:${m.groupValues[3]}") { ArrayList() }.add(Triple(n, m.groupValues[2].toLong(), href))
+            }
+        }
+        val best = found.entries
+            .mapNotNull { (key, list) -> fit(list.distinctBy { it.first })?.let { Triple(key, list, it) } }
+            .maxByOrNull { it.second.size } ?: return null
+        val (key, list, fitted) = best
+        val sample = list.maxBy { it.first }
+        val template = substitute(sample.third, key, sample.second) ?: return null
+        return PagePattern(template, fitted.first, fitted.second)
+    }
+
+    /** Dopasowanie wartość = start + (n-1)*step; zwraca (start, step) albo null. */
+    private fun fit(points: List<Triple<Int, Long, String>>): Pair<Int, Int>? {
+        if (points.isEmpty()) return null
+        if (points.size == 1) {
+            val (n, v) = points[0].let { it.first to it.second }
+            return when {
+                v == n.toLong() -> 1 to 1
+                v == (n - 1).toLong() -> 0 to 1
+                v > n && v % (n - 1) == 0L -> 0 to (v / (n - 1)).toInt()
+                else -> null
+            }
+        }
+        val sorted = points.sortedBy { it.first }
+        val (n1, v1) = sorted[0].first to sorted[0].second
+        val (n2, v2) = sorted[1].first to sorted[1].second
+        val dv = v2 - v1
+        val dn = n2 - n1
+        if (dn <= 0 || dv <= 0 || dv % dn != 0L) return null
+        val step = dv / dn
+        val start = v1 - step * (n1 - 1)
+        if (start < 0 || step > 10_000) return null
+        if (sorted.any { it.second != start + step * (it.first - 1) }) return null
+        return start.toInt() to step.toInt()
+    }
+
+    private fun substitute(href: String, key: String, value: Long): String? {
+        val clean = href.substringBefore('#')
+        return if (key.startsWith("q:")) {
+            val name = Regex.escape(key.removePrefix("q:"))
+            val re = Regex("([?&]$name=)$value(?=&|$)")
+            if (re.containsMatchIn(clean)) re.replace(clean) { it.groupValues[1] + "{page}" } else null
+        } else {
+            val parts = key.split(':')
+            val index = parts[1].toInt()
+            val uri = parse(clean) ?: return null
+            val segs = segments(uri.rawPath).toMutableList()
+            if (index !in segs.indices) return null
+            segs[index] = parts[2] + "{page}" + parts[3]
+            val trailing = if (uri.rawPath.endsWith("/")) "/" else ""
+            val path = "/" + segs.joinToString("/") + trailing
+            val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+            "${uri.scheme}://${uri.rawAuthority}$path$query"
+        }
+    }
+
+    private fun parse(url: String): URI? = runCatching { URI(url.trim().replace(" ", "%20")) }.getOrNull()?.takeIf { it.host != null }
+
+    private fun segments(path: String?): List<String> = path.orEmpty().split('/').filter { it.isNotEmpty() }
+
+    private fun queryMap(raw: String?): Map<String, String> = raw.orEmpty().split('&').filter { it.isNotEmpty() }
+        .associate { it.substringBefore('=') to it.substringAfter('=', "") }
+
+    /** Parametry śledzące, pomijane przy porównywaniu adresów wyników (powtórka z innym `utm_` to ten sam film). */
+    private val TRACKING = setOf(
+        "fbclid", "gclid", "dclid", "yclid", "msclkid", "mc_cid", "mc_eid", "igshid", "_ga", "_gl", "ref", "ref_src",
+        "referrer", "spm", "si", "pos", "position", "rank", "qid", "search_id", "query_id"
+    )
+
+    /** Klucz deduplikacji: bez fragmentu, bez `www.`, bez parametrów śledzących, z posortowanymi parametrami. */
+    fun canonical(url: String): String {
+        val uri = parse(url) ?: return url.substringBefore('#')
+        val host = uri.host.removePrefix("www.").lowercase()
+        val path = uri.rawPath.orEmpty().trimEnd('/')
+        val params = uri.rawQuery.orEmpty().split('&').filter { it.isNotEmpty() }
+            .filterNot { p -> val name = p.substringBefore('=').lowercase(); name.startsWith("utm_") || name in TRACKING }
+            .sorted()
+        val port = if (uri.port > 0) ":${uri.port}" else ""
+        return host + port + path + if (params.isEmpty()) "" else "?" + params.joinToString("&")
+    }
+
+    /**
+     * Zamienia zakodowany tekst wyszukiwania w adresie na `{q}`, żeby wzorzec dało się zapamiętać dla kolejnych wyszukiwań.
+     * Null, gdy tekstu nie widać w adresie.
+     */
+    fun generalize(template: String, query: String): String? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val plus = URLEncoder.encode(q, "UTF-8")
+        // Wariant zapisu spacji zostaje w znaczniku, żeby kolejne wyszukiwanie zbudowało adres tak samo.
+        val variants = linkedMapOf(plus to "{q}", plus.replace("+", "%20") to "{q:%20}", plus.replace("+", "-") to "{q:-}")
+        for ((v, token) in variants) {
+            val re = Regex("(?<=[=/])" + Regex.escape(v) + "(?=[&/?#.]|$)", RegexOption.IGNORE_CASE)
+            if (re.containsMatchIn(template)) return re.replace(template) { token }
+        }
+        return null
+    }
+}

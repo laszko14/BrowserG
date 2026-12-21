@@ -2,13 +2,15 @@
     'use strict';
     // Wyszukiwarka wideo: odczyt listy wyników z bieżącej strony (miniatura, tytuł, link, czas trwania).
     // Skrypt jest wykonywany na żądanie przez ClintWebView.evaluateJavascript i zwraca obiekt (serializowany do JSON).
-    var MAX_ITEMS = 200;
+    var MAX_ITEMS = 600;
     var MAX_THUMBS = 3000;
-    var THUMB = 'img, video[poster], [style*="background-image"]';
+    var THUMB = 'img, video[poster], [style*="background-image"], [data-bg], [data-background-image]';
     var EXCLUDE = 'nav, header, footer, aside, [role="navigation"], [role="complementary"], [id*="comment" i], [class*="comment" i], [class*="sidebar" i], [id*="sidebar" i]';
     var AD_RE = /(^|[\s_-])(ad|ads|adv|advert|advertisement|banner|sponsor|sponsored|promo|adsbygoogle)([\s_-]|$)/i;
     var BAD_IMG = /(logo|sprite|icon|avatar|favicon|emoji|spacer|blank|pixel|badge|flag)[^/]*\.(png|jpe?g|gif|svg|webp)|\.svg(\?|$)/i;
-    var NEXT_TEXT = /^\s*(next|next page|następna|nastepna|dalej|older|»|›|>|>>|→)\s*$/i;
+    var NEXT_TEXT = /^\s*(next|next page|następna|nastepna|następna strona|nastepna strona|dalej|starsze|older|weiter|nächste|suivant|siguiente|successivo|próxima|далее|следующая|»|›|>|>>|→|⟩|❯)\s*$/i;
+    var MORE_TEXT = /^\s*(\+\s*)?(pokaż więcej|pokaz wiecej|załaduj więcej|zaladuj wiecej|wczytaj więcej|więcej wyników|wiecej wynikow|więcej filmów|więcej|load more|show more|more results|see more|view more|more videos|load more videos|mehr laden|mehr anzeigen|plus de résultats|voir plus|cargar más|ver más|carica altri|mostra altri|carregar mais|ещё|показать ещё|загрузить ещё)\s*(…|\.\.\.)?\s*$/i;
+    var PAGER = /(pagination|paginat|pager|paging|page-numbers|pagenav|page-nav|pages|stronicow)/i;
     var CLOCK = /(?:^|[^\d:])((?:\d{1,2}:)?\d{1,2}:\d{2})(?!\d|:)/;
 
     function abs(u) {
@@ -54,11 +56,14 @@
     }
 
     function imageOf(node) {
-        if (node.tagName === 'VIDEO') return abs(node.getAttribute('poster'));
+        if (node.tagName === 'VIDEO') return abs(node.getAttribute('poster') || node.getAttribute('data-poster'));
         if (node.tagName === 'IMG') {
             var cands = [
                 node.getAttribute('data-src'), node.getAttribute('data-original'), node.getAttribute('data-lazy-src'),
                 node.getAttribute('data-thumb'), node.getAttribute('data-thumb_url'), node.getAttribute('data-image'),
+                node.getAttribute('data-lazy'), node.getAttribute('data-echo'), node.getAttribute('data-url'),
+                node.getAttribute('data-thumbnail'), node.getAttribute('data-mediumthumb'), node.getAttribute('data-preview'),
+                node.getAttribute('data-webp'), node.getAttribute('lazy-src'), node.getAttribute('data-poster'),
                 pickSrcset(node.getAttribute('data-srcset')), pickSrcset(node.getAttribute('srcset')),
                 node.currentSrc, node.getAttribute('src')
             ];
@@ -76,7 +81,7 @@
             }
             return '';
         }
-        return abs(bgUrl(node));
+        return abs(bgUrl(node) || node.getAttribute('data-bg') || node.getAttribute('data-background-image'));
     }
 
     function parseClock(text) {
@@ -224,24 +229,131 @@
         return out;
     }
 
-    function findNext() {
-        var a = document.querySelector('link[rel~="next"][href], a[rel~="next"][href]');
-        if (!a) {
-            var cands = document.querySelectorAll('a[href]');
-            for (var i = 0; i < cands.length && i < 1500; i++) {
-                var el = cands[i];
-                var label = (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '');
-                if (NEXT_TEXT.test(label) || /(^|\s)next(\s|$)/i.test(el.className || '')) { a = el; break; }
-            }
-        }
-        if (!a) return '';
+    function visible(el) {
+        if (!el || !el.getClientRects || el.getClientRects().length === 0) return false;
+        var st = getComputedStyle(el);
+        return st.visibility !== 'hidden' && st.display !== 'none' && st.pointerEvents !== 'none';
+    }
+
+    function disabled(el) {
+        return el.disabled || el.getAttribute('aria-disabled') === 'true' || /(^|\s|-)disabled(\s|$)/i.test(el.getAttribute('class') || '');
+    }
+
+    function sameOrigin(href) {
         try {
-            var u = new URL(a.getAttribute('href'), location.href);
-            if (u.origin !== location.origin) return '';
+            var u = new URL(href, location.href);
+            if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+            if (u.hostname.replace(/^www\./, '') !== location.hostname.replace(/^www\./, '')) return '';
             u.hash = '';
             return u.href;
         } catch (e) { return ''; }
     }
 
-    return { rs: document.readyState, url: location.href, title: document.title || '', items: extract(), next: findNext() };
+    function here() { return location.href.split('#')[0]; }
+
+    function inPager(el) {
+        for (var p = el, d = 0; p && d < 5; p = p.parentElement, d++) {
+            var s = (p.getAttribute && ((p.getAttribute('class') || '') + ' ' + (p.id || '') + ' ' + (p.getAttribute('aria-label') || '') + ' ' + (p.getAttribute('role') || ''))) || '';
+            if (PAGER.test(s) || p.tagName === 'NAV') return true;
+        }
+        return false;
+    }
+
+    // Paginacja: bieżący numer strony i linki z numerami (do wyznaczania wzorca adresu po stronie aplikacji).
+    function pager() {
+        var links = [];
+        var urls = {};
+        var cur = 0;
+        var as = document.querySelectorAll('a[href]');
+        var numbered = [];
+        for (var i = 0; i < as.length && i < 4000; i++) {
+            var text = clean(as[i].textContent);
+            if (!/^\d{1,3}$/.test(text)) continue;
+            numbered.push(as[i]);
+        }
+        numbered.forEach(function (a) {
+            var n = parseInt(clean(a.textContent), 10);
+            var u = sameOrigin(a.getAttribute('href'));
+            if (!u || n < 1) return;
+            // Liczby poza blokiem paginacji (np. licznik komentarzy) liczą się tylko, gdy numer jest w samym adresie.
+            if (!inPager(a) && u.indexOf(String(n)) < 0) return;
+            if (a.getAttribute('aria-current') === 'page' || /(^|\s|-)(active|current|selected)(\s|$)/i.test(a.getAttribute('class') || '')) { cur = n; return; }
+            if (u === here() || urls[u]) return;
+            urls[u] = 1;
+            if (links.length < 40) links.push({ u: u, n: n });
+        });
+        if (!cur) {
+            var marks = document.querySelectorAll('[aria-current="page"], .pagination .active, .pagination .current, .pager .active, .pager .current, span.current, li.active > span, li.current > span, .page-numbers.current');
+            for (var k = 0; k < marks.length; k++) {
+                var t = clean(marks[k].textContent);
+                if (/^\d{1,3}$/.test(t)) { cur = parseInt(t, 10); break; }
+            }
+        }
+        return { cur: cur || 1, links: links };
+    }
+
+    function findNext(pg) {
+        var a = null;
+        var cands = document.querySelectorAll('link[rel~="next"][href], a[rel~="next"][href]');
+        for (var c = 0; c < cands.length && !a; c++) if (sameOrigin(cands[c].getAttribute('href')) && !disabled(cands[c])) a = cands[c];
+        if (!a) {
+            var all = document.querySelectorAll('a[href]');
+            for (var i = 0; i < all.length && i < 4000; i++) {
+                var el = all[i];
+                if (disabled(el)) continue;
+                var label = clean(el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '');
+                var cls = (el.getAttribute('class') || '') + ' ' + (el.parentElement ? el.parentElement.getAttribute('class') || '' : '');
+                if (NEXT_TEXT.test(label) || /(^|\s|-|_)next(\s|-|_|$)/i.test(cls) || /^(next|następna|nastepna)( page| strona)?$/i.test(clean(el.getAttribute('aria-label') || ''))) { a = el; break; }
+            }
+        }
+        var u = a ? sameOrigin(a.getAttribute('href')) : '';
+        if (!u || u === here()) {
+            // Blok z numerami: link o numerze o 1 większym niż bieżący.
+            u = '';
+            for (var j = 0; j < pg.links.length; j++) if (pg.links[j].n === pg.cur + 1) { u = pg.links[j].u; break; }
+        }
+        return u === here() ? '' : u;
+    }
+
+    function findMore() {
+        var nodes = document.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"], [onclick], [class*="more" i]');
+        for (var i = 0; i < nodes.length && i < 3000; i++) {
+            var el = nodes[i];
+            var text = clean(el.tagName === 'INPUT' ? el.value : (el.textContent || el.getAttribute('aria-label') || ''));
+            if (text.length > 40 || !MORE_TEXT.test(text)) continue;
+            if (disabled(el) || !visible(el)) continue;
+            if (el.closest('header, footer, [class*="comment" i]')) continue;
+            return text;
+        }
+        return '';
+    }
+
+    // Obserwacja zmian DOM: aplikacja czeka, aż strona przestanie dokładać treść, zamiast stałego opóźnienia.
+    if (!window.__bgvsDoc) {
+        window.__bgvsDoc = String(Date.now()) + Math.random().toString(36).slice(2, 8);
+        window.__bgvsMut = Date.now();
+        try {
+            new MutationObserver(function () { window.__bgvsMut = Date.now(); })
+                .observe(document.documentElement, { childList: true, subtree: true });
+        } catch (e) {}
+    }
+
+    function lazyCount() {
+        var n = 0;
+        var imgs = document.images;
+        for (var i = 0; i < imgs.length && i < 3000; i++) {
+            var src = imgs[i].getAttribute('src') || '';
+            if (!src || src.indexOf('data:') === 0 || (imgs[i].loading === 'lazy' && !imgs[i].complete)) n++;
+        }
+        return n;
+    }
+
+    var pg = pager();
+    var items = extract();
+    var scroller = document.scrollingElement || document.documentElement;
+    return {
+        rs: document.readyState, url: location.href, title: document.title || '', items: items, next: findNext(pg),
+        pl: pg.links, cur: pg.cur, more: findMore(), doc: window.__bgvsDoc, quiet: Date.now() - (window.__bgvsMut || 0),
+        lz: lazyCount(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
+    };
 })()

@@ -676,6 +676,18 @@ class ClintWebView(
         deactivateSession()
     }
 
+    /**
+     * Karta bez ekranu (ukryta karta wyszukiwarki wideo): utrzymuje sesję aktywną, żeby strona renderowała się,
+     * przewijała i doładowywała treść, mimo że nigdy nie dostaje onResume.
+     */
+    internal fun keepRenderingHidden() {
+        if (destroyed || !session.isOpen) return
+        paused = false
+        sessionDeactivated = false
+        session.setActive(true)
+        session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+    }
+
     private fun activateSession() {
         sessionDeactivated = false
         session.setActive(true)
