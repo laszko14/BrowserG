@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -43,9 +47,13 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::Missing secret for $v"; exit 1; fi
           done
 
-      - name: Build release APK (unsigned)
+      - name: Unit tests
         run: |
           chmod +x gradlew
+          ./gradlew :app:testGithubDebugUnitTest -PonlyAbi=arm64-v8a
+
+      - name: Build release APK (unsigned)
+        run: |
           if [ "${{ inputs.abi }}" = "all" ]; then
             ./gradlew assembleGithubRelease
           else
@@ -93,3 +101,4 @@ jobs:
           name: ${{ steps.ver.outputs.tag }}-${{ inputs.abi }}
           path: signed/*.apk
           if-no-files-found: error
+          retention-days: 14

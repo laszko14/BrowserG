@@ -1,5 +1,7 @@
 # BrowserG — przekazanie projektu
 
+> **Stan historyczny (0.9.1, 8 grudnia 2026).** Aktualne informacje: [CLAUDE.md](CLAUDE.md) (mapa kodu i pułapki), [CHANGELOG.md](CHANGELOG.md) (zmiany) i [docs/kontrakt-mpvg.md](docs/kontrakt-mpvg.md) (przekazanie do MpvG).
+
 **Punkt odniesienia, 8 grudnia 2026:** `laszko14/BrowserG`, branch `codex/browserg-claude`, snapshot aplikacji `929ec34439e0c0c6e9dc247a8da4e45080e16353`. Wersja aplikacji `0.9.1` / `versionCode 10`. W tym dniu `main` wskazywał `658273ce55811817383f338d4adbec7a77d94a28` (V0.5). Przy wznowieniu sprawdź branch, pełny HEAD, stan katalogu roboczego i właściwe instrukcje. Lokalny worktree używany do wcześniejszego rozwoju nadal miał odłączony HEAD na V0.5 i własne zmiany.
 
 ## 1. Cel aplikacji

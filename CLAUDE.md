@@ -1,0 +1,52 @@
+# BrowserG: instrukcje dla Claude
+
+Przeglądarka Android na GeckoView, fork ClintGecko. Rozmowy po polsku. Gałąź robocza: `codex/browserg-claude` (na `main` jest stary kod).
+Zasady commitów, zgód, numerowania wersji i buildu APK są w instrukcjach projektu; ten plik opisuje tylko kod.
+
+## Źródło prawdy
+
+- Wersja, SDK i zależności: `app/build.gradle.kts` i `build.gradle.kts`. Workflow czyta `versionName` i `versionCode` przez `sed`, więc nie zmieniaj zapisu tych linii.
+- `HANDOFF.md` to stan historyczny (0.9.1). Sekcja 7 (konwencje i pułapki) nadal jest przydatna.
+- `CHANGELOG.md` (90 KB): czytaj tylko początek. Nowa wersja = wpis na górze, `# X.Y.Z (versionCode N)`.
+
+## Mapa kodu
+
+Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
+
+- `browser/MainActivity.kt`, `MainScreen.kt`, `MainUiState.kt`: ekran przeglądarki. Logika jest w `browser/delegates/` jako funkcje rozszerzające `MainActivity`.
+- `browser/webview/ClintWebView.kt`, `ClintGecko.kt`: sesje Gecko i most do stron.
+- `browser/markers/`: znaczniki filmów, tagi, lista oznaczonych, TestLab.
+- `browser/videosearch/`: wyszukiwarka wideo. Logika bez Androida (scalanie, paginacja, dopasowanie) ma testy w `app/src/test/`.
+- `mediacapture/`: wykrywanie strumieni. Przekazanie do MpvG: `browser/delegates/MainMediaCaptureDelegate.kt` i `PlayPlayerPrefs.kt`.
+- `tabs/`, `bookmarks/`, `downloads/`, `backup/`, `profiles/`, `settings/`, `blocker/`: według nazw.
+- `app/src/main/assets/JavaScript/`: skrypty stron (`video_markers.js`, `video_search_*.js`, `random_order.js`, `markers_testlab.js`).
+- `native/websiteblocker-cpp/`: bloker w C++ przez JNI.
+
+Pliki powyżej 1000 linii (m.in. `ClintThemeResolver.kt`, `MarkersTestLabController.kt`, `ClintWebView.kt`, `MainActivity.kt`, `SettingsPanes.kt`, `res/values*/strings.xml`): najpierw `grep -n`, potem odczyt potrzebnego zakresu.
+
+## Pułapki
+
+Te błędy już psuły buildy:
+
+- Nowa ikona Material lub funkcja z innego pakietu wymaga importu. Funkcje z `delegates/` też trzeba importować.
+- Nie twórz funkcji `setX(...)` w klasie, która ma właściwość `x` z setterem: ta sama sygnatura JVM. Użyj innej nazwy, np. `changeSort`.
+- Przed dodaniem tekstu wyszukaj jego nazwę w `res/values` i `res/values-pl`. Duplikat przerywa build.
+
+Pozostałe:
+
+- Nie zmieniaj nazwy ani pakietu `blocker/engine/WebsiteBlockerNative`: zerwie to JNI.
+- Nowe teksty dodawaj po angielsku (`values`) i po polsku (`values-pl`), do osobnego pliku funkcji, np. `video_search.xml`, a nie do `strings.xml`.
+- `tests/markers/verify-menu.ps1` wycina fragmenty kodu po nazwach funkcji, więc zmiana nazw w `MainLinkDelegate`, `ClintWebView` lub `VideoMarkerController` go psuje.
+- Incognito nie korzysta z magazynu znaczników. Klucze znaczników muszą zostać zgodne z już zapisanymi.
+- Nie zapisuj do logów ciasteczek, nagłówków ani adresów z tokenami. Log wyszukiwarki przechodzi przez `VideoSearchLogRedactor`.
+- Nowe funkcje umieszczaj w nowych plikach, a w plikach z upstreamu rób małe zmiany, bez formatowania i porządków przy okazji.
+
+## MpvG
+
+Przed zmianą intentu, extras, typu MIME lub listy odtwarzaczy przeczytaj `docs/kontrakt-mpvg.md`. Zmiana kontraktu wymaga zgody Łukasza i zwykle zmiany w MpvG; zaktualizuj ten plik w tym samym commicie.
+
+## Sprawdzenie przed commitem
+
+`bash tools/check.sh` kompiluje kod i uruchamia testy JUnit, bez budowania APK. W razie potrzeby doinstalowuje pakiety Android SDK. Pełny log trafia do pliku, a na ekran tylko błędy.
+
+Skrypt nie sprawdza R8, C++ ani działania na telefonie. Napisz wprost, czego nie sprawdzono.

@@ -4,11 +4,80 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.52 (versionCode 61)
+
+- Zmiana bez wpływu na działanie aplikacji: dodane CLAUDE.md, opis kontraktu z MpvG i skrypt `tools/check.sh`, odświeżone README, HANDOFF i CHANGELOG.
+- Build w GitHub Actions uruchamia testy jednostkowe przed złożeniem APK. APK jest przechowywane 14 dni, a nowszy build przerywa starszy na tej samej gałęzi.
+
+# 0.9.51 (versionCode 60)
+
+- Szukaj wideo: łączenie wpisów z tej samej strony przy tej samej długości, ignorowanie dopisanych numerów, formy słów (np. bro/brother) oraz różne tytuły tego samego filmu od stopnia „luźne”.
+
+# 0.9.50 (versionCode 59)
+
+- Szukaj wideo: powtórzone nagrania z tej samej strony wchodzą do grupy, 4 stopnie łączenia, limit wyników i stron wpisywany ręcznie lub bez limitu, szybsze scalanie.
+
+# 0.9.49 (versionCode 58)
+
+- Szukaj wideo: dokładniejsze scalanie wyników (wagi rzadkich słów, odmiana i sklejanie słów, długość, podobna miniatura).
+
+# 0.9.46 – 0.9.48 (versionCode 55–57)
+
+- Pasek stanu jest widoczny przy otwartej klawiaturze w całej aplikacji (poprawka białego pasa). Górny odstęp uwzględnia pasek stanu albo wycięcie aparatu na wszystkich ekranach.
+
+# 0.9.42 – 0.9.45 (versionCode 51–54)
+
+- Szukaj wideo: kolejne strony pobierane w tle, klikanie numerów stron, zapasowe sposoby stronicowania, odsiew reklam i rozpoznawanie końca wyników.
+- „Testuj wszystkie strony” oraz nauczony sposób stronicowania z przyciskiem „Zapomnij”.
+
+# 0.9.37 – 0.9.41 (versionCode 46–50)
+
+- Szukaj wideo: doładowanie kolejnych stron wyników, zgadywanie adresu następnej strony, kompaktowy wygląd, strony jako filtr wyników, „Wyczyść wyszukiwanie”.
+- Kopiowane logi wyszukiwarki nie zawierają domen, nazw stron ani zapytania.
+
+# 0.9.35 – 0.9.36 (versionCode 44–45)
+
+- Szukaj wideo: scalanie wyników z różnych stron, ponawianie strony, nowe sortowania, ustawienia scalania.
+
+# 0.9.33 – 0.9.34 (versionCode 42–43)
+
+- Nowa funkcja „Szukaj wideo”: akcja dolnego paska, wyszukiwanie na wybranych stronach, dopasowanie z tolerancją, osobne ustawienia.
+
+# 0.9.31 – 0.9.32 (versionCode 40–41)
+
+- Losowa kolejność działa na większej liczbie stron, także z własnym losowaniem. Wyjątki dla poszczególnych serwisów i lepsze mieszanie.
+
+# 0.9.30 (versionCode 39)
+
+- Okno oznaczania: kompaktowe kolory, tagi zawijane w liście, własna kolejność tagów.
+
+# 0.9.28 – 0.9.29 (versionCode 37–38)
+
+- Liczba kolorów znaczników do wyboru, od 2 do 12.
+
+# 0.9.26 – 0.9.27 (versionCode 35–36)
+
+- Losowa kolejność filmów na listach: przycisk, doładowanie stron, tasowanie, włącznik.
+
+# 0.9.23 – 0.9.25 (versionCode 32–34)
+
+- Wideo jest odtwarzane tylko w MPV (podgląd wideo Media3 wyłączony).
+- Przekazanie do odtwarzacza znajduje MpvG, zawsze wysyła tytuł i pełniejszy opis strumienia, a ciasteczka obejmują także partycjonowane.
+
 # 0.9.22 (versionCode 31)
 
 - Okno oznaczania (z miniatury i z pływającego Play) ma pod kolorami wiersz tagów: dotknięcie zaznacza kilka tagów naraz, pole z ikoną + tworzy nowy tag i od razu go zaznacza. Wybrane tagi zapisują się razem ze znacznikiem.
 - Ostatnio użyte tagi są domyślnie zaznaczone przy następnym oznaczeniu (można je odznaczyć).
 - Zmiana koloru już oznaczonej strony nie pokazuje tagów (te zmieniasz na liście).
+
+# 0.9.19 – 0.9.21 (versionCode 28–30)
+
+- Mniejsze opóźnienie po powrocie do aplikacji: łagodniejsze usypianie kart, lżejsze wznawianie, odczyt historii poza głównym wątkiem.
+- Ustawienia wydajności: sekcja kart w tle i pomiary.
+
+# 0.9.18 (versionCode 27)
+
+- Pełniejsze przekazanie strumienia do MpvG: cały Referer, nagłówki żądania, tytuł, adres po przekierowaniach, opis strumienia.
 
 # 0.9.17 (versionCode 26)
 
