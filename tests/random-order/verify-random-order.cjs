@@ -57,7 +57,12 @@ const ok = (name, cond, info = '') => { console.log((cond ? 'PASS ' : 'FAIL ') +
   ok('noimg: no button without thumbnails', !(await btn(page)));
 
   page = await open('/native');
-  ok('native: button hidden when site has Random', !(await btn(page)));
+  ok('native: button shown also when site has Random', !!(await btn(page)));
+
+  await (await btn(page)).click(); await page.waitForTimeout(6000);
+  const a1 = (await ids(page))[0];
+  await (await btn(page)).click(); await page.waitForTimeout(300);
+  ok('reshuffle: different first card', (await ids(page))[0] !== a1);
 
   page = await open('/ads');
   await (await btn(page)).click();

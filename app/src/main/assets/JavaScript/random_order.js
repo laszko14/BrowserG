@@ -18,6 +18,8 @@
     var NATIVE_RE = /^\s*(🔀\s*)?(random|shuffle|randomize|losowo|losowe|losuj|mieszaj|przetasuj)(\s+(video|videos|film|filmy|order|sort|play|mode|kolejność))?\s*[»›>]?\s*$/i;
     var NATIVE_HREF = /[?&](sort|order|orderby|sorting|sort_by)=(rand|random|shuffle)|\/(random|shuffle)(\/|$|\?)/i;
     var LOAD_MORE = /^\s*(load more|show more|more videos|more|więcej|załaduj więcej|pokaż więcej|wczytaj więcej)\s*$/i;
+    // false: przycisk pojawia się także na stronach z własnym losowaniem (decyzja 0.9.32).
+    var RESPECT_NATIVE = false;
     var HIDE_KEY = '__clintRandomOrderHidden';
 
     var button = null;
@@ -208,21 +210,47 @@
         return new Promise(function (r) { setTimeout(r, ms); });
     }
 
+    function randomInt(n) {
+        try {
+            var buf = new Uint32Array(1);
+            var limit = Math.floor(4294967296 / n) * n;
+            do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+            return buf[0] % n;
+        } catch (e) { return Math.floor(Math.random() * n); }
+    }
+
     function shuffle() {
         var container = state.container;
         var cards = currentCards();
         if (!container || cards.length < 2) return;
-        var order = cards.slice();
+        // Powtórzone filmy (ten sam link) zostają na swoich miejscach i nie biorą udziału w losowaniu.
+        var seen = new Set();
+        var movable = [];
+        cards.forEach(function (c) {
+            var key = hrefOf(c);
+            if (key && seen.has(key)) return;
+            if (key) seen.add(key);
+            movable.push(c);
+        });
+        if (movable.length < 2) return;
+        var first = movable[0];
+        var order = movable.slice();
         for (var i = order.length - 1; i > 0; i--) {
-            var j = Math.floor(Math.random() * (i + 1));
+            var j = randomInt(i + 1);
             var t = order[i]; order[i] = order[j]; order[j] = t;
         }
-        var cardSet = new Set(cards);
+        // Kolejne losowanie nie zaczyna od tego samego filmu, żeby było widać zmianę.
+        if (state.shuffled && order[0] === first) {
+            var k = 1 + randomInt(order.length - 1);
+            var tmp = order[0]; order[0] = order[k]; order[k] = tmp;
+        }
+        state.shuffled = true;
+        var cardSet = new Set(movable);
         var kids = Array.prototype.slice.call(container.children);
         var next = 0;
         var frag = document.createDocumentFragment();
-        kids.forEach(function (k) {
-            frag.appendChild(cardSet.has(k) ? order[next++] : k);
+        kids.forEach(function (k2) {
+            frag.appendChild(cardSet.has(k2) ? order[next++] : k2);
         });
         container.appendChild(frag);
     }
@@ -390,7 +418,7 @@
         var key = location.href.split('#')[0];
         if (state.key !== key) { resetForNewPage(); state.key = key; }
         var found = detect(document, state.signature);
-        if (!looksLikeVideoList(found) || hasNativeRandom()) {
+        if (!looksLikeVideoList(found) || (RESPECT_NATIVE && hasNativeRandom())) {
             if (button && button.isConnected) button.remove();
             state.container = null;
             return;
