@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.YoutubeSearchedFor
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -113,6 +114,7 @@ enum class BottomBarAction(val id: String) {
     FIND_IN_PAGE("find_in_page"),
     BOOKMARKS("bookmarks"),
     CLOSE_TAB("close_tab"),
+    SEARCH_VIDEO("search_video"),
     MENU("menu");
 
     val canLongPress: Boolean get() = this != MENU
@@ -137,6 +139,7 @@ fun BottomBarAction.icon(): ImageVector = when (this) {
     BottomBarAction.FIND_IN_PAGE -> Icons.Filled.FindInPage
     BottomBarAction.BOOKMARKS -> Icons.Outlined.CollectionsBookmark
     BottomBarAction.CLOSE_TAB -> CloseTabIcon
+    BottomBarAction.SEARCH_VIDEO -> Icons.Filled.YoutubeSearchedFor
     BottomBarAction.MENU -> Icons.Filled.MoreVert
 }
 
@@ -154,6 +157,7 @@ fun BottomBarAction.titleRes(): Int = when (this) {
     BottomBarAction.FIND_IN_PAGE -> R.string.menu_find_in_page
     BottomBarAction.BOOKMARKS -> R.string.menu_bookmarks
     BottomBarAction.CLOSE_TAB -> R.string.close_tab
+    BottomBarAction.SEARCH_VIDEO -> R.string.video_search_title
     BottomBarAction.MENU -> R.string.menu
 }
 

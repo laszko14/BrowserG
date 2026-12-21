@@ -433,6 +433,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
             return
         }
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        com.jhaiian.clint.browser.videosearch.VideoSearchBridge.activeView = { tabManager.activeTab?.webView }
         com.jhaiian.clint.media.MediaPlaybackController.tabIdResolver = { view -> tabManager.tabs.firstOrNull { it.webView === view }?.id }
         com.jhaiian.clint.media.MediaPlaybackController.onPlaybackChanged = { onVideoPlaybackChanged() }
         com.jhaiian.clint.media.MediaPlaybackController.pauseHandler = { view -> pauseVideoTakeover(view) }
@@ -822,6 +823,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     }
 
     override fun onDestroy() {
+        com.jhaiian.clint.browser.videosearch.VideoSearchBridge.activeView = null
         resetSideDrawer()
         markersSafely { markersTestLab.destroy() }
         markersSafely { videoMarkers.destroy() }
@@ -1224,6 +1226,13 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     fun onMenuDownloads() { startActivity(android.content.Intent(this, com.jhaiian.clint.downloads.DownloadsActivity::class.java)) }
     fun onMenuBookmarks() { startActivity(android.content.Intent(this, com.jhaiian.clint.bookmarks.BookmarksActivity::class.java)) }
     fun onMenuHistory() { startActivity(android.content.Intent(this, com.jhaiian.clint.history.HistoryActivity::class.java)) }
+    fun onMenuVideoSearch() {
+        if (!com.jhaiian.clint.browser.videosearch.VideoSearchPrefs.isEnabled(prefs)) {
+            android.widget.Toast.makeText(this, com.jhaiian.clint.R.string.video_search_disabled, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(android.content.Intent(this, com.jhaiian.clint.browser.videosearch.VideoSearchActivity::class.java))
+    }
     fun onMenuDesktopMode() {
         isDesktopMode = !isDesktopMode
 

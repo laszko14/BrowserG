@@ -168,32 +168,7 @@ internal class MarkedVideosController(
     /** Wysyła do MPV adres zwykłej strony z filmem (nie wykryty strumień). */
     fun sendToMpv(video: MarkedVideo) {
         if (video.url.isEmpty()) { toast(R.string.marked_videos_no_address); return }
-        fun view(component: ComponentName?) = Intent(Intent.ACTION_VIEW, Uri.parse(video.url)).apply {
-            if (component != null) setComponent(component)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val chosen = readPlayPlayerComponent(context)
-        try {
-            var started = false
-            for (candidate in if (chosen != null) listOf(chosen) else MPV_CANDIDATES) {
-                try {
-                    context.startActivity(view(candidate))
-                    started = true
-                    break
-                } catch (_: ActivityNotFoundException) {
-                }
-            }
-            if (!started) {
-                if (chosen != null) throw ActivityNotFoundException()
-                context.startActivity(Intent.createChooser(view(null), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        } catch (_: ActivityNotFoundException) {
-            toast(if (chosen != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing)
-        } catch (_: SecurityException) {
-            toast(if (chosen != null) R.string.media_capture_player_blocked else R.string.media_capture_mpv_blocked)
-        } catch (_: RuntimeException) {
-            toast(R.string.media_capture_play_unavailable)
-        }
+        sendPageUrlToMpv(context, video.url)
     }
 
     /** Zmiana koloru albo usunięcie idzie przez [VideoMarkerStorage], żeby karty w przeglądarce odświeżyły znaczniki. */
@@ -264,5 +239,36 @@ internal class MarkedVideosController(
             withContext(Dispatchers.IO) { MarkedVideos.deleteTag(context, tag.id) }
             reload()
         }
+    }
+}
+
+/** Wysyła do MPV (albo wybranego odtwarzacza) adres zwykłej strony z filmem; wspólne dla oznaczonych filmów i wyszukiwarki wideo. */
+internal fun sendPageUrlToMpv(context: Context, url: String) {
+    fun toast(res: Int) = Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
+    fun view(component: ComponentName?) = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        if (component != null) setComponent(component)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val chosen = readPlayPlayerComponent(context)
+    try {
+        var started = false
+        for (candidate in if (chosen != null) listOf(chosen) else MPV_CANDIDATES) {
+            try {
+                context.startActivity(view(candidate))
+                started = true
+                break
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+        if (!started) {
+            if (chosen != null) throw ActivityNotFoundException()
+            context.startActivity(Intent.createChooser(view(null), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    } catch (_: ActivityNotFoundException) {
+        toast(if (chosen != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing)
+    } catch (_: SecurityException) {
+        toast(if (chosen != null) R.string.media_capture_player_blocked else R.string.media_capture_mpv_blocked)
+    } catch (_: RuntimeException) {
+        toast(R.string.media_capture_play_unavailable)
     }
 }

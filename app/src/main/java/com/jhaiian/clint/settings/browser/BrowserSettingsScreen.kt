@@ -66,6 +66,7 @@ fun BrowserSettingsScreen(
     onMarkerFrameWidthCommitted: (Int) -> Unit,
     onClearMarkers: (() -> Unit)?,
     onMarkedVideosRowClicked: () -> Unit,
+    onVideoSearchRowClicked: () -> Unit,
     onAboutConfigRowClicked: () -> Unit,
     onShortcutManagerRowClicked: () -> Unit,
     onWebsiteBlockerRowClicked: () -> Unit,
@@ -231,6 +232,13 @@ fun BrowserSettingsScreen(
                 summary = stringResource(R.string.marked_videos_summary),
                 colors = colors,
                 onClick = onMarkedVideosRowClicked
+            )
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.YoutubeSearchedFor,
+                title = stringResource(R.string.video_search_settings_title),
+                summary = stringResource(R.string.video_search_settings_summary),
+                colors = colors,
+                onClick = onVideoSearchRowClicked
             )
             if (onClearMarkers != null) {
                 SettingsRow(

@@ -649,6 +649,9 @@ fun BrowserSettingsPane(activity: SettingsActivity, onTranslationsClick: () -> U
         onMarkedVideosRowClicked = {
             activity.startActivity(android.content.Intent(activity, com.jhaiian.clint.browser.markers.MarkedVideosActivity::class.java))
         },
+        onVideoSearchRowClicked = {
+            activity.startActivity(android.content.Intent(activity, com.jhaiian.clint.browser.videosearch.VideoSearchSettingsActivity::class.java))
+        },
         onAboutConfigRowClicked = ::onAboutConfigRowClicked,
         onShortcutManagerRowClicked = {
             activity.startActivity(android.content.Intent(activity, com.jhaiian.clint.settings.shortcutmanager.ShortcutManagerActivity::class.java))

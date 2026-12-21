@@ -982,6 +982,7 @@ private fun performBottomAction(activity: MainActivity, state: MainUiState, acti
         BottomBarAction.FIND_IN_PAGE -> activity.onMenuFindInPage()
         BottomBarAction.BOOKMARKS -> activity.onMenuBookmarks()
         BottomBarAction.CLOSE_TAB -> activity.closeCurrentTabFromToolbar(state.activeTabId)
+        BottomBarAction.SEARCH_VIDEO -> activity.onMenuVideoSearch()
         BottomBarAction.MENU -> Unit
     }
 }

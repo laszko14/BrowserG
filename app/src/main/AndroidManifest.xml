@@ -198,6 +198,17 @@
             android:parentActivityName=".settings.SettingsActivity" />
 
         <activity
+            android:name=".browser.videosearch.VideoSearchActivity"
+            android:exported="false"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation" />
+
+        <activity
+            android:name=".browser.videosearch.VideoSearchSettingsActivity"
+            android:exported="false"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:parentActivityName=".browser.videosearch.VideoSearchActivity" />
+
+        <activity
             android:name=".bookmarks.BookmarksActivity"
             android:exported="false"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
@@ -248,7 +259,6 @@
         <activity
             android:name=".settings.shortcutmanager.ShortcutSettingsActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
             android:parentActivityName=".settings.shortcutmanager.ShortcutManagerActivity" />
 
