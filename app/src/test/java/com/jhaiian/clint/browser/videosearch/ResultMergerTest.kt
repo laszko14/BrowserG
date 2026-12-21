@@ -84,11 +84,12 @@ class ResultMergerTest {
     }
 
     @Test fun noChainEffect() {
-        // A~B i B~C, ale A!~C: C nie może dołączyć przez B, bo porównuje się z kotwicą grupy (A).
+        // A~B i B~C, ale A!~C: C pasuje do B, lecz do kotwicy (A) za słabo, więc nie dołącza łańcuchem.
         val cfg = both.copy(titleLevel = 1)
-        val a = r("alfa beta gamma delta epsilon", 100, "a")
-        val b = r("alfa beta gamma delta zeta", 100, "b")
-        val c = r("alfa beta gamma eta zeta", 100, "c")
+        // Bez długości (0): sam tytuł, żeby zgodna długość nie obniżała progu.
+        val a = r("alfa beta gamma delta epsilon", 0, "a")
+        val b = r("alfa beta gamma delta zeta", 0, "b")
+        val c = r("alfa beta gamma eta zeta", 0, "c")
         val rows = ResultMerger.group(listOf(a, b, c), cfg)
         assertEquals(listOf(2, 1), sizes(rows))
     }
@@ -130,5 +131,81 @@ class ResultMergerTest {
         assertEquals(2, ResultAggregator.sort(rows, ResultSort.SOURCES_DESC).first().sources)
         assertEquals(900, ResultAggregator.sort(rows, ResultSort.DURATION_DESC).first().primary.durationSec)
         assertEquals(100, ResultAggregator.sort(rows, ResultSort.DURATION_ASC).first().primary.durationSec)
+    }
+
+    @Test fun extraWordsOnOneSiteStillMerge() {
+        val rows = ResultMerger.group(listOf(
+            r("Kelly Payne Stepmom Story", 1500, "a"),
+            r("Kelly Payne - Stepmom Story with her new friend [Big Studio] HD", 1502, "b")
+        ), both)
+        assertEquals(listOf(2), sizes(rows))
+    }
+
+    @Test fun containmentNeedsEnoughWordsWithoutDuration() {
+        // Samo „imię nazwisko” nie może łączyć wszystkich filmów tej osoby (bez potwierdzenia długością).
+        val rows = ResultMerger.group(listOf(r("Kelly Payne", 0, "a"), r("Kelly Payne in the kitchen again", 0, "b")), name)
+        assertEquals(listOf(1, 1), sizes(rows))
+    }
+
+    @Test fun compoundAndPluralWordsMerge() {
+        val rows = ResultMerger.group(listOf(r("Step Mom Stories at Night", 0, "a"), r("Stepmom story at night", 0, "b")), name)
+        assertEquals(listOf(2), sizes(rows))
+    }
+
+    @Test fun partPrefixesAndOneSidedYearMerge() {
+        val rows = ResultMerger.group(listOf(r("Great Escape Part 2", 900, "a"), r("Great Escape pt2 2024", 901, "b")), both)
+        assertEquals(listOf(2), sizes(rows))
+        val conflict = ResultMerger.group(listOf(r("Great Escape 2023", 900, "a"), r("Great Escape 2024", 900, "b")), both)
+        assertEquals(listOf(1, 1), sizes(conflict))
+        val resolution = ResultMerger.group(listOf(r("Great Escape 1080", 900, "a"), r("Great Escape 720p", 900, "b")), both)
+        assertEquals(listOf(2), sizes(resolution))
+    }
+
+    @Test fun exactDurationLowersTitleThreshold() {
+        val a = r("Night swim at the lake house", 1234, "a")
+        val b = r("Lake house swim party with friends", 1235, "b")
+        assertEquals(listOf(2), sizes(ResultMerger.group(listOf(a, b), both)))
+        // Ta sama para bez długości to już za mało podobne tytuły.
+        assertEquals(listOf(1, 1), sizes(ResultMerger.group(listOf(a.copy(durationSec = 0), b.copy(durationSec = 0)), both)))
+    }
+
+    @Test fun similarThumbnailLowersThreshold() {
+        val a = r("Morning walk in the city park", 0, "a").copy(thumbUrl = "t1")
+        val b = r("City park morning jog and coffee", 0, "b").copy(thumbUrl = "t2")
+        assertEquals(listOf(1, 1), sizes(ResultMerger.group(listOf(a, b), name)))
+        val hashes = mapOf("t1" to 0x0F0F_0F0F_0F0F_0F0FL, "t2" to 0x0F0F_0F0F_0F0F_0F0EL)
+        assertEquals(listOf(2), sizes(ResultMerger.group(listOf(a, b), name, hashes = hashes)))
+    }
+
+    @Test fun dHashIsStableAndComparable() {
+        val gray = IntArray(72) { (it * 37) % 255 }
+        val h1 = ResultMerger.dHash(gray)
+        val h2 = ResultMerger.dHash(IntArray(72) { gray[it] + 3 })
+        assertEquals(0, ResultMerger.hashDistance(h1, h2))
+        assertTrue(ResultMerger.hashDistance(h1, ResultMerger.dHash(IntArray(72) { 255 - gray[it] })) > 20)
+    }
+
+    @Test fun joinsBestMatchingMemberNotOnlyAnchor() {
+        val a = r("Summer road trip vlog", 0, "a")
+        val b = r("Summer road trip vlog with Anna and Tom", 0, "b")
+        val c = r("Road trip with Anna and Tom summer vlog", 0, "c")
+        assertEquals(listOf(3), sizes(ResultMerger.group(listOf(a, b, c), name)))
+    }
+
+    @Test fun rareWordsWeighMoreWithManyResults() {
+        // 30 wyników z pospolitym słowem zapytania; dwa różne filmy z tym słowem nie mogą się łączyć tylko przez nie.
+        val filler = (0 until 30).map { r("stepmom filler$it topic$it", 0, "f$it") }
+        val a = r("stepmom kitchen surprise morning", 0, "a")
+        val b = r("stepmom garden party evening", 0, "b")
+        val rows = ResultMerger.group(filler + listOf(a, b), name)
+        assertTrue(rows.none { row -> row.members.any { it === a } && row.members.any { it === b } })
+    }
+
+    @Test fun nearMissesListCloseButSeparatePairs() {
+        val a = r("Night swim at the lake house", 0, "a")
+        val b = r("Lake house swim party with friends", 0, "b")
+        val near = ResultMerger.nearMisses(listOf(a, b), name)
+        assertEquals(1, near.size)
+        assertTrue(near.single().contains("Lake house"))
     }
 }

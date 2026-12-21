@@ -69,6 +69,46 @@ internal object VideoSearchThumbs {
         }
     }
 
+    /**
+     * Odcisk dHash miniatury do scalania wyników ([ResultMerger.dHash]). Korzysta z obrazka w pamięci, a gdy go nie ma,
+     * pobiera miniaturę w bardzo małym rozmiarze bez zapisu do cache (nie wypycha miniatur widocznych na liście).
+     */
+    suspend fun hash(url: String, referer: String): Long? {
+        cache.get(url)?.let { return withContext(Dispatchers.Default) { hashOf(it) } }
+        return withContext(Dispatchers.IO) {
+            gate.withPermit {
+                runCatching {
+                    val request = Request.Builder().url(url)
+                        .header("User-Agent", ClintGecko.defaultUserAgent())
+                        .apply { if (referer.isNotEmpty()) header("Referer", referer) }
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@use null
+                        val bytes = response.body.bytes()
+                        if (bytes.isEmpty() || bytes.size > 6 * 1024 * 1024) return@use null
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        var sample = 1
+                        while (bounds.outWidth / (sample * 2) >= HASH_DECODE_WIDTH) sample *= 2
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                    }?.let { bmp -> hashOf(bmp).also { bmp.recycle() } }
+                }.getOrNull()
+            }
+        }
+    }
+
+    private fun hashOf(bitmap: Bitmap): Long? {
+        if (bitmap.width < 9 || bitmap.height < 8) return null
+        val small = Bitmap.createScaledBitmap(bitmap, 9, 8, true)
+        val px = IntArray(72)
+        small.getPixels(px, 0, 9, 0, 0, 9, 8)
+        if (small !== bitmap) small.recycle()
+        val gray = IntArray(72) { i -> val c = px[i]; (((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000 }
+        return ResultMerger.dHash(gray)
+    }
+
+    private const val HASH_DECODE_WIDTH = 64
+
     fun refererOf(pageUrl: String): String =
         runCatching { android.net.Uri.parse(pageUrl).let { "${it.scheme}://${it.host}/" } }.getOrDefault("")
 }

@@ -62,8 +62,8 @@ internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES
 
 /** Etap 2: scalanie wyników z różnych stron w grupy ([ResultMerger]) i sortowanie wierszy. */
 internal object ResultAggregator {
-    fun rows(results: List<SearchResult>, config: MergeConfig, detached: Set<String> = emptySet()): List<ResultRow> =
-        ResultMerger.group(results, config, detached)
+    fun rows(results: List<SearchResult>, config: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap()): List<ResultRow> =
+        ResultMerger.group(results, config, detached, hashes)
 
     fun sort(rows: List<ResultRow>, sort: ResultSort): List<ResultRow> = when (sort) {
         ResultSort.RELEVANCE -> rows.sortedByDescending { r -> r.members.maxOf { it.score } }

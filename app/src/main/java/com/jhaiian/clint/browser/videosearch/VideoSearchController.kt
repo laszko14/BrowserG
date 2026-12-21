@@ -12,6 +12,7 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.markers.sendPageUrlToMpv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -47,6 +48,10 @@ internal class VideoSearchController(
 
     /** Wyniki, które użytkownik rozdzielił ze scalonej grupy (do końca tego wyszukiwania). */
     private var detached: Set<String> = emptySet()
+    /** Odciski miniatur (adres miniatury → dHash) do scalania; liczone w tle, tylko przy włączonym scalaniu. */
+    private var hashes: Map<String, Long> = emptyMap()
+    private val hashAttempted = HashSet<String>()
+    private var hashRecomputeQueued = false
     private var generation = 0
     private var activeRuns = 0
     private var lastQuery = ""
@@ -197,6 +202,17 @@ internal class VideoSearchController(
     /** Log diagnostyczny do schowka: zapytanie, ustawienia i przebieg każdej strony. */
     fun copyLog() {
         val redactor = VideoSearchLogRedactor(lastQuery, sources.map { it.name to it.template })
+        val snapshot = visible(results)
+        val cfg = mergeConfig
+        val det = detached
+        val known = hashes
+        scope.launch {
+            val near = withContext(Dispatchers.Default) { ResultMerger.nearMisses(snapshot, cfg, det, known) }
+            copyLogText(redactor, cfg, snapshot.size, known.size, near)
+        }
+    }
+
+    private fun copyLogText(redactor: VideoSearchLogRedactor, cfg: MergeConfig, total: Int, hashed: Int, near: List<String>) {
         val raw = buildString {
             append("BrowserG video search log (adresy, nazwy stron i zapytanie ukryte)\nquery: {q} (").append(lastQuery.length).append(" znaków)\n")
             append("pages=").append(VideoSearchPrefs.pages(prefs)).append(" limit=").append(VideoSearchPrefs.limit(prefs))
@@ -207,6 +223,13 @@ internal class VideoSearchController(
                     .append(" mode=").append(s?.mode ?: "-").append('\n')
                 progress[id]?.let { append("status=").append(it.status).append(" reason=").append(it.reason).append(" found=").append(it.found).append('\n') }
                 lines.forEach { append("  ").append(it).append('\n') }
+            }
+            append("\n[merge] enabled=").append(cfg.enabled).append(" criterion=").append(cfg.criterion).append(" title=").append(cfg.titleLevel)
+                .append(" duration=").append(cfg.durationLevel).append(" results=").append(total).append(" rows=").append(rows.size)
+                .append(" thumbHashes=").append(hashed).append('\n')
+            if (cfg.enabled) {
+                append("  near misses (wynik<próg dług. miniatura strony | tytuł | tytuł): ").append(near.size).append('\n')
+                near.forEach { append("  ").append(it).append('\n') }
             }
         }
         val text = redactor.redact(raw)
@@ -251,18 +274,42 @@ internal class VideoSearchController(
      * zastosuje się po zakończeniu, żeby lista nie skakała pod palcem.
      */
     private fun recompute() {
+        requestHashes(results)
         val snapshot = visible(results)
         val cfg = mergeConfig
         val det = detached
+        val known = hashes
         val mode = sort
         val live = searching
         val gen = ++generation
         scope.launch {
             val built = withContext(Dispatchers.Default) {
-                val grouped = ResultAggregator.rows(snapshot, cfg, det)
+                val grouped = ResultAggregator.rows(snapshot, cfg, det, known)
                 if (live) grouped else ResultAggregator.sort(grouped, mode)
             }
             if (gen == generation) rows = built
+        }
+    }
+
+    /**
+     * Liczy w tle odciski miniatur nowych wyników (podobna miniatura obniża próg scalania). Po napływie odcisków wiersze
+     * przeliczają się raz na chwilę, nie po każdym obrazku.
+     */
+    private fun requestHashes(list: List<SearchResult>) {
+        val cfg = mergeConfig
+        if (!cfg.enabled || cfg.criterion == MergeCriterion.DURATION) return
+        for (r in list) {
+            val thumb = r.thumbUrl
+            if (thumb.isEmpty() || !hashAttempted.add(thumb)) continue
+            scope.launch {
+                val h = VideoSearchThumbs.hash(thumb, VideoSearchThumbs.refererOf(r.url)) ?: return@launch
+                hashes = hashes + (thumb to h)
+                if (hashRecomputeQueued) return@launch
+                hashRecomputeQueued = true
+                delay(HASH_RECOMPUTE_DELAY_MS)
+                hashRecomputeQueued = false
+                recompute()
+            }
         }
     }
 
@@ -329,5 +376,6 @@ internal class VideoSearchController(
 
     private companion object {
         const val MAX_LOG_LINES = 200
+        const val HASH_RECOMPUTE_DELAY_MS = 600L
     }
 }

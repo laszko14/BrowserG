@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser.videosearch
 
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.max
 
 /** Co decyduje o scaleniu dwóch wyników w jedną grupę. */
@@ -41,49 +42,173 @@ internal data class MergeConfig(
 }
 
 /**
- * Scalanie wyników z różnych stron. Każdy wynik porównuje się z pierwszym wynikiem grupy (kotwicą), nie z ostatnim
- * dodanym, więc grupy nie „rozciągają się” łańcuchem. Wyniki wchodzą w kolejności z listy, dzięki czemu dokładanie
- * wyników na bieżąco daje ten sam podział co przeliczenie całości. Funkcje są czyste i można je wołać poza głównym wątkiem.
+ * Scalanie wyników z różnych stron. Ocena pary:
+ * - tytuły: słowa po normalizacji (odmiana, słowa-wypełniacze, tagi w nawiasach z mniejszą wagą), ważone rzadkością
+ *   w bieżących wynikach (rzadkie słowo, np. nazwisko, waży więcej niż pospolite); wynik to większa z miar:
+ *   Dice (oba tytuły podobne) i zawieranie (krótszy tytuł prawie cały w dłuższym, gdy jedna strona dopisuje słowa);
+ *   zgodność słów dokładna, z literówką albo sklejona („step mom” = „stepmom”);
+ * - liczby: różne numery części/odcinka albo różne lata blokują scalenie; numer tylko po jednej stronie nie;
+ * - długość i miniatura obniżają próg: prawie identyczna długość albo bardzo podobna miniatura (odcisk dHash).
+ * Nowy wynik dołącza do grupy, gdy pasuje do któregokolwiek członka i co najmniej słabo do pierwszego (kotwicy), więc
+ * grupy nie rozciągają się łańcuchem. Funkcje są czyste i można je wołać poza głównym wątkiem.
  */
 internal object ResultMerger {
     private val noise = setOf(
         "hd", "fhd", "uhd", "hq", "4k", "8k", "full", "video", "wideo", "film", "movie", "online", "official",
-        "free", "watch", "new", "nowy", "caly", "cala", "calosc", "dvd", "dvdrip", "hdrip", "webrip", "mp4"
+        "free", "watch", "new", "nowy", "caly", "cala", "calosc", "dvd", "dvdrip", "hdrip", "webrip", "mp4", "porn", "xxx", "sex"
+    )
+    private val stopWords = setOf(
+        "the", "a", "an", "and", "with", "in", "on", "of", "to", "for", "by", "at", "from", "her", "his", "my", "is", "are",
+        "ft", "feat", "featuring", "vs", "z", "i", "w", "na", "do", "ze", "oraz", "the",
+        // Przedrostki numerów: liczba za nimi i tak trafia do numerów części.
+        "part", "pt", "vol", "volume", "ep", "episode", "odc", "odcinek", "czesc", "cz", "no", "nr", "scene", "sc"
     )
     private val resolution = Regex("^\\d{3,4}p$")
+    private val resolutionNumbers = setOf("240", "360", "480", "540", "720", "1080", "1440", "2160", "4320")
+    private val year = Regex("^(19|20)\\d\\d$")
+    private val prefixedNumber = Regex("^(?:part|pt|vol|ep|episode|e|odc|cz|no|nr|sc|scene|p)?0*(\\d{1,3})$")
+    private val seasonEpisode = Regex("^s0*(\\d{1,2})e0*(\\d{1,3})$")
+    private val bracket = Regex("[\\[(【{][^\\])】}]{0,80}[\\])】}]")
 
-    /** Tytuł rozbity na słowa (bez szumu) i tokeny z cyframi (numer odcinka, części, rok), które muszą się zgadzać co do znaku. */
-    internal class Prepared(val result: SearchResult, val words: List<String>, val numbers: Set<String>)
+    /** Waga słowa z nawiasu („[Studio]”, „(HD)”) względem słowa z głównej części tytułu. */
+    private const val BRACKET_FACTOR = 0.4f
+    /** Ile poniżej progu może być wynik porównania z kotwicą grupy, gdy pasuje do innego członka. */
+    private const val CHAIN_SLACK = 0.1f
+    private const val MIN_THRESHOLD = 0.35f
+    /** Od tylu wyników wagi słów liczą się z rzadkości; przy mniejszej liczbie każde słowo waży tyle samo. */
+    private const val IDF_MIN_RESULTS = 20
 
-    internal fun prepare(result: SearchResult, siteNoise: Set<String> = siteNoise(result.sourceName)): Prepared {
-        val all = VideoSearchMatcher.tokens(result.title)
-        fun keep(t: String) = (t.length > 1 || t[0].isDigit()) && t !in noise && t !in siteNoise && !resolution.matches(t)
-        val kept = all.filter(::keep).ifEmpty { all }
-        val numbers = LinkedHashSet<String>()
-        val words = LinkedHashSet<String>()
-        for (t in kept) if (t.any { it.isDigit() }) numbers.add(t) else words.add(t)
-        return Prepared(result, words.toList(), numbers)
+    /**
+     * Tytuł przygotowany do porównań: słowa (już po odmianie) z mnożnikiem wagi (1 albo [BRACKET_FACTOR]), numery części
+     * lub odcinka, lata i odcisk miniatury.
+     */
+    internal class Prepared(
+        val result: SearchResult,
+        val words: List<String>,
+        val factors: FloatArray,
+        val parts: Set<String>,
+        val years: Set<String>,
+        val hash: Long?
+    ) {
+        var weights: FloatArray = factors
+    }
+
+    /** Wynik oceny pary: podobieństwo tytułów i próg obniżony o zgodną długość lub miniaturę. */
+    internal class Verdict(val score: Float, val threshold: Float) {
+        val accepted: Boolean get() = score >= threshold
+        val margin: Float get() = score - threshold
+    }
+
+    /** Prosta odmiana (głównie angielska liczba mnoga i końcówki), żeby „stories” = „story”, „kissing” = „kiss”. */
+    internal fun stem(w: String): String = when {
+        w.length > 4 && w.endsWith("ies") -> w.dropLast(3) + "y"
+        w.length > 5 && w.endsWith("ing") -> w.dropLast(3)
+        w.length > 4 && (w.endsWith("ches") || w.endsWith("shes") || w.endsWith("xes") || w.endsWith("sses")) -> w.dropLast(2)
+        w.length > 4 && w.endsWith("ed") && !w.endsWith("eed") -> w.dropLast(2)
+        w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") -> w.dropLast(1)
+        else -> w
+    }
+
+    /** Klasyfikacja tokenu z cyframi: null = pomijamy (rozdzielczość), inaczej (czy rok, wartość). */
+    private fun number(t: String): Pair<Boolean, String>? {
+        if (resolution.matches(t) || t in resolutionNumbers) return null
+        if (year.matches(t)) return true to t
+        seasonEpisode.matchEntire(t)?.let { return false to "s${it.groupValues[1]}e${it.groupValues[2]}" }
+        prefixedNumber.matchEntire(t)?.let { return false to it.groupValues[1] }
+        return false to t
+    }
+
+    internal fun prepare(result: SearchResult, siteNoise: Set<String> = siteNoise(result.sourceName), hash: Long? = null): Prepared {
+        val raw = result.title
+        val inBrackets = bracket.findAll(raw).joinToString(" ") { it.value }
+        val main = bracket.replace(raw, " ")
+        val words = ArrayList<String>()
+        val factors = ArrayList<Float>()
+        val parts = LinkedHashSet<String>()
+        val years = LinkedHashSet<String>()
+        fun take(text: String, factor: Float) {
+            for (t in VideoSearchMatcher.tokens(text)) {
+                if (t.any { it.isDigit() }) {
+                    val (isYear, value) = number(t) ?: continue
+                    if (isYear) years += value else parts += value
+                    continue
+                }
+                if (t.length < 2 || t in noise || t in stopWords || t in siteNoise) continue
+                val w = stem(t)
+                if (w in words) continue
+                words += w
+                factors += factor
+            }
+        }
+        take(main, 1f)
+        take(inBrackets, BRACKET_FACTOR)
+        if (words.isNotEmpty() && factors.all { it < 1f }) factors.indices.forEach { factors[it] = 1f }
+        if (words.isEmpty() && parts.isEmpty() && years.isEmpty()) {
+            // Sam szum: porównujemy surowe słowa, żeby tytuł „HD Video” nie pasował do wszystkiego.
+            VideoSearchMatcher.tokens(raw).distinct().forEach { words += it; factors += 1f }
+        }
+        return Prepared(result, words, factors.toFloatArray(), parts, years, hash)
     }
 
     /** Tokeny nazwy strony (np. „xvideos”, „com”), które nie niosą treści tytułu. */
     fun siteNoise(sourceName: String): Set<String> = VideoSearchMatcher.tokens(sourceName).toSet()
 
-    /** Podobieństwo tytułów 0..1 (Dice na słowach z tolerancją literówek); 0, gdy numery/lata się różnią. */
-    internal fun titleSimilarity(a: Prepared, b: Prepared): Float {
-        if (a.numbers != b.numbers) return 0f
-        if (a.words.isEmpty() || b.words.isEmpty()) return if (a.words.isEmpty() && b.words.isEmpty() && a.numbers.isNotEmpty()) 1f else 0f
-        val used = BooleanArray(b.words.size)
-        var matched = 0
-        for (x in a.words) {
-            var pick = -1
-            for (j in b.words.indices) {
-                if (used[j]) continue
-                if (b.words[j] == x) { pick = j; break }
-                if (pick < 0 && closeWords(x, b.words[j])) pick = j
+    /** Ustawia wagi słów: rzadkość w bieżących wynikach razy mnożnik (nawias). */
+    internal fun applyWeights(all: List<Prepared>) {
+        if (all.size < IDF_MIN_RESULTS) { all.forEach { it.weights = it.factors }; return }
+        val df = HashMap<String, Int>()
+        for (p in all) for (w in p.words) df[w] = (df[w] ?: 0) + 1
+        val n = all.size.toFloat()
+        for (p in all) p.weights = FloatArray(p.words.size) { i -> p.factors[i] * max(0.3f, ln((n + 1f) / (df[p.words[i]] ?: 1))) }
+    }
+
+    /**
+     * Podobieństwo tytułów 0..1. [allowShortContainment]: zawieranie liczy się już od 2 słów krótszego tytułu (gdy długość
+     * filmu potwierdza parę); inaczej od 3, żeby samo „imię nazwisko” nie łączyło wszystkich filmów tej osoby.
+     */
+    internal fun titleScore(a: Prepared, b: Prepared, allowShortContainment: Boolean = false): Float {
+        if (a.words.isEmpty() || b.words.isEmpty()) return if (a.words.isEmpty() && b.words.isEmpty() && a.parts.isNotEmpty() && a.parts == b.parts) 1f else 0f
+        val usedA = BooleanArray(a.words.size)
+        val usedB = BooleanArray(b.words.size)
+        var ma = 0f
+        var mb = 0f
+        fun pair(i: Int, j: Int) { usedA[i] = true; usedB[j] = true; ma += a.weights[i]; mb += b.weights[j] }
+        // 1. Dokładnie te same słowa.
+        val indexB = HashMap<String, Int>()
+        b.words.forEachIndexed { j, w -> indexB.putIfAbsent(w, j) }
+        for (i in a.words.indices) indexB[a.words[i]]?.let { j -> if (!usedB[j]) pair(i, j) }
+        // 2. Słowa sklejone po jednej stronie („step mom” = „stepmom”).
+        fun compounds(x: Prepared, y: Prepared, usedX: BooleanArray, usedY: BooleanArray, xIsA: Boolean) {
+            for (i in 0 until x.words.size - 1) {
+                if (usedX[i] || usedX[i + 1]) continue
+                val joined = x.words[i] + x.words[i + 1]
+                for (j in y.words.indices) {
+                    if (usedY[j] || (y.words[j] != joined && stem(y.words[j]) != stem(joined))) continue
+                    usedX[i] = true; usedX[i + 1] = true; usedY[j] = true
+                    val wx = x.weights[i] + x.weights[i + 1]
+                    if (xIsA) { ma += wx; mb += y.weights[j] } else { mb += wx; ma += y.weights[j] }
+                    break
+                }
             }
-            if (pick >= 0) { used[pick] = true; matched++ }
         }
-        return 2f * matched / (a.words.size + b.words.size)
+        compounds(a, b, usedA, usedB, true)
+        compounds(b, a, usedB, usedA, false)
+        // 3. Literówki.
+        for (i in a.words.indices) {
+            if (usedA[i]) continue
+            for (j in b.words.indices) if (!usedB[j] && closeWords(a.words[i], b.words[j])) { pair(i, j); break }
+        }
+        val wa = a.weights.sum()
+        val wb = b.weights.sum()
+        if (wa <= 0f || wb <= 0f) return 0f
+        val dice = (ma + mb) / (wa + wb)
+        // Zawieranie: jaka część krótszego tytułu (mniej słów) znalazła się w dłuższym.
+        val shorterIsA = a.words.size <= b.words.size
+        val shortWords = if (shorterIsA) a.words.size else b.words.size
+        val coverage = if (shorterIsA) ma / wa else mb / wb
+        val minWords = if (allowShortContainment) 2 else 3
+        val contained = if (shortWords >= minWords) coverage * 0.95f else 0f
+        return max(dice, contained).coerceAtMost(1f)
     }
 
     /** Literówka: słowa min. 4-literowe, odległość 1 (do 7 liter) lub 2 (dłuższe). */
@@ -93,51 +218,129 @@ internal object ResultMerger {
         return VideoSearchMatcher.levenshtein(a, b) <= (if (longest <= 7) 1 else 2)
     }
 
-    /** Wynik bez wykrytej długości (0) porównuje się po samej nazwie, w każdym kryterium. */
-    internal fun similarity(a: Prepared, b: Prepared, cfg: MergeConfig): Float? {
+    /** Odległość Hamminga odcisków miniatur (0 = identyczne, 64 = zupełnie różne). */
+    fun hashDistance(a: Long, b: Long): Int = java.lang.Long.bitCount(a xor b)
+
+    /**
+     * Odcisk dHash miniatury z jasności 9×8 pikseli (wiersz po wierszu): bit = piksel jaśniejszy od prawego sąsiada.
+     * Odporny na skalowanie, kompresję i drobne zmiany jasności, więc ta sama klatka z dwóch stron daje bliskie odciski.
+     */
+    fun dHash(gray: IntArray): Long {
+        require(gray.size == 72)
+        var h = 0L
+        for (y in 0 until 8) for (x in 0 until 8) {
+            h = h shl 1
+            if (gray[y * 9 + x] > gray[y * 9 + x + 1]) h = h or 1L
+        }
+        return h
+    }
+
+    /** Ocena pary; null, gdy coś wyklucza scalenie (inne numery, lata albo zbyt różna długość). */
+    internal fun evaluate(a: Prepared, b: Prepared, cfg: MergeConfig): Verdict? {
         val da = a.result.durationSec
         val db = b.result.durationSec
         val known = da > 0 && db > 0
         val durationOk = known && abs(da - db) <= cfg.durationTolerance(da, db)
-        return when {
-            !known || cfg.criterion == MergeCriterion.NAME -> titleSimilarity(a, b).takeIf { it >= cfg.titleThreshold }
-            cfg.criterion == MergeCriterion.DURATION -> if (durationOk) 1f else null
-            else -> if (durationOk) titleSimilarity(a, b).takeIf { it >= cfg.titleThreshold } else null
+        if (cfg.criterion == MergeCriterion.DURATION && known) return if (durationOk) Verdict(1f, 0f) else null
+        if (a.parts.isNotEmpty() && b.parts.isNotEmpty() && a.parts != b.parts) return null
+        if (a.years.isNotEmpty() && b.years.isNotEmpty() && a.years.intersect(b.years).isEmpty()) return null
+        val useDuration = cfg.criterion == MergeCriterion.BOTH && known
+        if (useDuration && !durationOk) return null
+        var threshold = cfg.titleThreshold
+        // Prawie identyczna długość (±2 s lub 0,5%) to mocny sygnał: wystarczy słabiej podobny tytuł.
+        if (useDuration && abs(da - db) <= max(2, max(da, db) / 200)) threshold -= 0.15f
+        if (a.hash != null && b.hash != null) {
+            val d = hashDistance(a.hash, b.hash)
+            threshold -= when { d <= 6 -> 0.3f; d <= 10 -> 0.15f; else -> 0f }
         }
+        return Verdict(titleScore(a, b, allowShortContainment = useDuration), max(threshold, MIN_THRESHOLD))
     }
 
     private class Group(val anchor: Prepared, val closed: Boolean) {
         val members = ArrayList<SearchResult>()
+        val prepared = ArrayList<Prepared>()
         val sourceIds = HashSet<String>()
-        fun add(r: SearchResult) { members.add(r); sourceIds.add(r.sourceId) }
+        fun add(p: Prepared) { members.add(p.result); prepared.add(p); sourceIds.add(p.result.sourceId) }
+    }
+
+    /** Najlepsza grupa dla [p] albo null. Każdy członek musi dać się pogodzić z [p] (bez sprzecznych numerów i długości). */
+    private fun bestGroup(groups: List<Group>, p: Prepared, cfg: MergeConfig): Group? {
+        var best: Group? = null
+        var bestMargin = Float.NEGATIVE_INFINITY
+        for (g in groups) {
+            if (g.closed || p.result.sourceId in g.sourceIds) continue
+            val anchor = evaluate(g.anchor, p, cfg) ?: continue
+            if (anchor.score < anchor.threshold - CHAIN_SLACK) continue
+            var margin = if (anchor.accepted) anchor.margin else Float.NEGATIVE_INFINITY
+            var rejected = false
+            for (m in g.prepared) {
+                if (m === g.anchor) continue
+                val v = evaluate(m, p, cfg)
+                if (v == null) { rejected = true; break }
+                if (v.accepted && v.margin > margin) margin = v.margin
+            }
+            if (rejected || margin == Float.NEGATIVE_INFINITY) continue
+            if (margin > bestMargin) { best = g; bestMargin = margin }
+        }
+        return best
+    }
+
+    private fun build(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String>, hashes: Map<String, Long>): List<Group> {
+        val noiseBySource = HashMap<String, Set<String>>()
+        val prepared = results.map { r ->
+            if (!cfg.enabled || r.url in detached) null
+            else prepare(r, noiseBySource.getOrPut(r.sourceId) { siteNoise(r.sourceName) }, hashes[r.thumbUrl])
+        }
+        applyWeights(prepared.filterNotNull())
+        val groups = ArrayList<Group>()
+        results.forEachIndexed { i, r ->
+            val p = prepared[i]
+            if (p == null) {
+                groups.add(Group(Prepared(r, emptyList(), FloatArray(0), emptySet(), emptySet(), null), closed = true).also { it.members.add(r); it.sourceIds.add(r.sourceId) })
+                return@forEachIndexed
+            }
+            val best = bestGroup(groups, p, cfg)
+            if (best != null) best.add(p) else groups.add(Group(p, closed = false).also { it.add(p) })
+        }
+        return groups
     }
 
     /**
      * Dzieli [results] na wiersze. [detached] to adresy wyników wyłączonych ze scalania („rozdziel grupę”): zostają osobno
-     * i nie przyjmują innych. Wynik z tej samej strony co członek grupy nie wchodzi do niej.
+     * i nie przyjmują innych. Wynik z tej samej strony co członek grupy nie wchodzi do niej. [hashes]: odciski miniatur
+     * (adres miniatury → dHash), jeśli już policzone.
      */
-    fun group(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet()): List<ResultRow> {
-        val groups = ArrayList<Group>()
-        val noiseBySource = HashMap<String, Set<String>>()
-        for (r in results) {
-            if (!cfg.enabled || r.url in detached) {
-                groups.add(Group(Prepared(r, emptyList(), emptySet()), closed = true).also { it.add(r) })
-                continue
-            }
-            val p = prepare(r, noiseBySource.getOrPut(r.sourceId) { siteNoise(r.sourceName) })
-            var best: Group? = null
-            var bestScore = -1f
-            for (g in groups) {
-                if (g.closed || r.sourceId in g.sourceIds) continue
-                val s = similarity(g.anchor, p, cfg) ?: continue
-                if (s > bestScore) { best = g; bestScore = s }
-            }
-            if (best != null) best.add(r) else groups.add(Group(p, closed = false).also { it.add(r) })
-        }
-        return groups.map { g ->
+    fun group(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap()): List<ResultRow> =
+        build(results, cfg, detached, hashes).map { g ->
             val rep = representative(g.members, cfg.preferredSourceId)
             ResultRow(rep, g.members.filter { it !== rep }.sortedByDescending { it.score }, key = g.members.first().url)
         }
+
+    /**
+     * Pary z różnych stron, które nie trafiły do jednej grupy, choć były blisko progu (do logu, żeby dostroić progi).
+     * Linie bez adresów: wynik/próg, długości, odległość miniatur, strony i oba tytuły.
+     */
+    fun nearMisses(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap(), limit: Int = 40): List<String> {
+        if (!cfg.enabled) return emptyList()
+        val groups = build(results, cfg, detached, hashes)
+        val groupOf = HashMap<SearchResult, Int>()
+        val all = ArrayList<Prepared>()
+        groups.forEachIndexed { gi, g -> g.prepared.forEach { groupOf[it.result] = gi; all += it } }
+        val found = ArrayList<Pair<Float, String>>()
+        for (i in all.indices) for (j in i + 1 until all.size) {
+            val a = all[i]
+            val b = all[j]
+            if (a.result.sourceId == b.result.sourceId || groupOf[a.result] == groupOf[b.result]) continue
+            val v = evaluate(a, b, cfg) ?: continue
+            if (v.score < v.threshold - 0.2f) continue
+            val thumb = if (a.hash != null && b.hash != null) hashDistance(a.hash, b.hash).toString() else "-"
+            // „group”: para pasuje, ale grupa jej nie przyjęła (inny członek, kotwica albo ta sama strona już w grupie).
+            val why = if (v.accepted) "group" else "title"
+            found += abs(v.margin) to String.format(java.util.Locale.ROOT, "%.2f<%.2f dur=%d/%d thumb=%s %s/%s (%s) | %s | %s",
+                v.score, v.threshold, a.result.durationSec, b.result.durationSec, thumb, a.result.sourceName, b.result.sourceName, why,
+                a.result.title.take(70), b.result.title.take(70))
+        }
+        return found.sortedBy { it.first }.take(limit).map { it.second }
     }
 
     /** Reprezentant grupy: wynik z preferowanej strony, a w razie braku wynik o najlepszej trafności. */
