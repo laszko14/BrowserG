@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +48,7 @@ internal class VideoSearchSettingsActivity : ClintActivity() {
                     Box(Modifier.fillMaxSize().background(LocalClintColors.current.background), contentAlignment = Alignment.TopCenter) {
                         Box(
                             Modifier.widthIn(max = maxWidth ?: androidx.compose.ui.unit.Dp.Unspecified)
-                                .fillMaxWidth().fillMaxHeight().statusBarsPadding().navigationBarsPadding()
+                                .fillMaxWidth().fillMaxHeight().windowInsetsPadding(topSafeInsets()).navigationBarsPadding()
                         ) { VideoSearchSettingsContent(prefs, onBack = { finish() }, tester = engine) }
                     }
                 }

@@ -326,7 +326,7 @@ abstract class ClintActivity : AppCompatActivity() {
         dialog.setOnDismissListener { trackDialogDismissed() }
     }
 
-    protected fun applyStatusBarVisibility() {
+    private fun applyStatusBarVisibility() {
         if (managesSystemBarVisibility) return
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val hideStatusBar = prefs.getBoolean("hide_status_bar", false)
