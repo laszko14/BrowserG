@@ -135,7 +135,7 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                         if (learned != null && s.mode == PagingMode.AUTO) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val detail = learned.pattern?.template?.substringAfter("://")?.substringAfter('/', "")?.let { "/$it" }.orEmpty()
-                                Text(stringResource(R.string.video_search_learned, modeLabel(learned.mode) + if (detail.isNotEmpty()) " $detail" else ""),
+                                Text(stringResource(R.string.video_search_learned_method, modeLabel(learned.mode) + if (detail.isNotEmpty()) " $detail" else ""),
                                     color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 Text(stringResource(R.string.video_search_learned_forget), color = colors.primary, fontSize = 11.sp,
                                     modifier = Modifier.clickable { VideoSearchPrefs.saveLearnedPaging(prefs, s.id, null); learnedVersion++ }.padding(horizontal = 6.dp, vertical = 2.dp))
