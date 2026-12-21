@@ -331,7 +331,7 @@
             if (links.length < 40) links.push({ u: u, n: n });
         });
         if (!cur) {
-            var marks = document.querySelectorAll('[aria-current="page"], .pagination .active, .pagination .current, .pager .active, .pager .current, span.current, li.active > span, li.current > span, .page-numbers.current');
+            var marks = document.querySelectorAll('[aria-current="page"], .pagination .active, .pagination .current, .pager .active, .pager .current, span.current, li.active > span, li.current > span, .page-numbers.current, li.page-current, .pagination .page-current');
             for (var k = 0; k < marks.length; k++) {
                 var t = clean(marks[k].textContent);
                 if (/^\d{1,3}$/.test(t)) { cur = parseInt(t, 10); break; }
@@ -345,7 +345,8 @@
         var cands = document.querySelectorAll('link[rel~="next"][href], a[rel~="next"][href]');
         for (var c = 0; c < cands.length && !a; c++) if (sameOrigin(cands[c].getAttribute('href')) && !disabled(cands[c])) a = cands[c];
         if (!a) {
-            var all = document.querySelectorAll('a[href]');
+            // Także linki bez href (KVS: data-href="#" + data-parameters), które hrefOf zamienia na adres.
+            var all = document.querySelectorAll('a[href], a[data-href], a[data-parameters]');
             for (var i = 0; i < all.length && i < 4000; i++) {
                 var el = all[i];
                 if (disabled(el)) continue;

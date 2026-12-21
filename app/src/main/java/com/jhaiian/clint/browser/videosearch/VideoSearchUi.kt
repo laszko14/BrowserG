@@ -255,6 +255,7 @@ internal fun reasonLabel(reason: StopReason): String? = when (reason) {
     StopReason.LIMIT -> stringResource(R.string.video_search_reason_limit)
     StopReason.NO_PAGINATION -> stringResource(R.string.video_search_reason_no_pagination)
     StopReason.NO_NEW -> stringResource(R.string.video_search_reason_no_new)
+    StopReason.END -> stringResource(R.string.video_search_reason_end)
     StopReason.TIMEOUT -> stringResource(R.string.video_search_reason_timeout)
     StopReason.ERROR -> stringResource(R.string.video_search_reason_error)
 }

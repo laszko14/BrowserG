@@ -75,8 +75,12 @@ private class SourceCursor(val source: SearchSource, val query: String) {
     var viewStale = false
     /** Odsiane w ostatnim odczycie pozycje niebędące filmami (reklamy, działy, obce domeny). */
     var lastJunk = 0
+    /** Liczba kafelków na 1. stronie (do rozpoznania krótszej, ostatniej strony). */
+    var firstItems = 0
+    /** Kod HTTP ostatniego pobrania w tle (0, gdy nie doszło do odpowiedzi). */
+    var lastCode = 0
     var reason = StopReason.NONE
-    val exhausted: Boolean get() = reason == StopReason.NO_NEW || reason == StopReason.NO_PAGINATION || reason == StopReason.ERROR
+    val exhausted: Boolean get() = reason == StopReason.NO_NEW || reason == StopReason.NO_PAGINATION || reason == StopReason.END || reason == StopReason.ERROR
 }
 
 /**
@@ -232,15 +236,21 @@ internal class VideoSearchEngine(
                 c.goodUrl = data.optString("url").ifEmpty { url }
                 c.lastData = data
                 c.lastAdded = accepted
+                c.firstItems = data.optJSONArray("items")?.length() ?: 0
                 log(c, listener, "p1 items=${data.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted next=${data.optString("next").ifEmpty { "-" }} pager=${data.optJSONArray("pl")?.length() ?: 0} more='${data.optString("more")}'")
                 describe(v, c, listener, data)
                 listener.onPage(c.source.id, PageReport(1, null, fresh, accepted))
+                if (fresh > 0 && accepted == 0) {
+                    // Nic nie pasuje już na 1. stronie: strona pokazuje „brak wyników” i podsuwa inne filmy.
+                    c.reason = StopReason.END
+                    log(c, listener, "p1 no matches, end")
+                }
             } else if (!restore(v, c, listener)) {
                 c.reason = StopReason.TIMEOUT
                 progress(c, listener, SourceStatus.DONE, c.page, target)
                 return
             }
-            while (true) {
+            while (c.reason != StopReason.END) {
                 if (c.found >= limitTotal) { c.reason = StopReason.LIMIT; break }
                 if (c.page >= target) { c.reason = StopReason.PAGES; break }
                 if (SystemClock.elapsedRealtime() > deadline) { c.reason = StopReason.TIMEOUT; break }
@@ -287,6 +297,15 @@ internal class VideoSearchEngine(
         v: ClintWebView, c: SourceCursor, next: Int, threshold: Float, limitTotal: Int, listener: SearchListener, deadline: Long
     ): Boolean {
         val good = c.lastData ?: return false.also { c.reason = StopReason.ERROR }
+        // Ostatnia strona: po linku „Dalej” doszliśmy do strony z paginacją, ale bez „Dalej” i z wyraźnie mniejszą liczbą
+        // kafelków. Bloki doładowywane (KVS get_block) pomijamy, bo ich fragmenty mają mniej kafelków niż cała strona.
+        val goodItems = good.optJSONArray("items")?.length() ?: 0
+        if (next > 2 && c.mode == PagingMode.NEXT && !good.optString("next").startsWith("http") && (good.optJSONArray("pl")?.length() ?: 0) > 0 &&
+            !good.optString("url").contains("function=get_block") && goodItems * 4 < c.firstItems * 3) {
+            log(c, listener, "p$next last page (no next, items=$goodItems of ${c.firstItems}), end")
+            c.reason = StopReason.END
+            return false
+        }
         val learned = VideoSearchPrefs.learnedPaging(prefs, c.source.id)
         val base = if (c.source.hasPagePlaceholder) listOf(PagingMode.URL, PagingMode.NEXT, PagingMode.BUTTON, PagingMode.SCROLL) else PagingMode.AUTO_ORDER
         val order = when {
@@ -342,6 +361,13 @@ internal class VideoSearchEngine(
                 PagingMode.AUTO -> null
             }
             if (attempt == null) {
+                if (navigation && (c.lastCode == 404 || c.lastCode == 410)) {
+                    // Serwer mówi „nie ma takiej strony”: przy zgadywanym adresie próbujemy dalej, przy znanym to koniec wyników.
+                    if (known == null && stepPattern != null) { log(c, listener, "p$next $mode guess http ${c.lastCode}"); continue }
+                    log(c, listener, "p$next $mode http ${c.lastCode}, end")
+                    c.reason = StopReason.END
+                    return false
+                }
                 if (mode == PagingMode.BUTTON) log(c, listener, "p$next $mode no button or no change")
                 else if (mode == PagingMode.SCROLL) log(c, listener, "p$next $mode timeout")
                 if (mode == PagingMode.SCROLL && !diagnosed) { diagnosed = true; diagnose(v, c, listener, next) }
@@ -353,6 +379,13 @@ internal class VideoSearchEngine(
             val (fresh, accepted) = take(c, attempt, threshold, limitTotal, listener)
             log(c, listener, "p$next $mode${if (fetched) " bg" else ""} items=${attempt.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted junk=${c.lastJunk}")
             if (fresh == 0) continue
+            if (accepted == 0) {
+                // Same nowe, ale żaden nie pasuje: strona podsuwa inne filmy zamiast wyników (koniec wyników albo zły wzorzec).
+                if (mode == PagingMode.URL && known == null && stepPattern != null) { log(c, listener, "p$next URL guess no matches"); continue }
+                log(c, listener, "p$next $mode no matches, end")
+                c.reason = StopReason.END
+                return false
+            }
             if (mode == PagingMode.URL && known == null && stepPattern != null) c.pattern = stepPattern
             if (navigation) {
                 c.viewStale = fetched || (mode == PagingMode.URL && unverified)
@@ -382,7 +415,10 @@ internal class VideoSearchEngine(
     private suspend fun loadPage(
         v: ClintWebView, c: SourceCursor, listener: SearchListener, url: String, previous: JSONObject?, label: String, retry: Boolean
     ): Pair<JSONObject?, Boolean> {
+        c.lastCode = 0
         fetchPage(v, c, listener, url, label)?.let { return it to true }
+        // 404/410 przy pobraniu w tle: nie ma takiej strony, pełne wczytanie pokazałoby tylko stronę błędu z innymi filmami.
+        if (c.lastCode == 404 || c.lastCode == 410) return null to true
         var data = navigate(v, url, previous)
         if (data == null) {
             log(c, listener, "$label timeout ${navDiag[v].orEmpty()}")
@@ -419,6 +455,7 @@ internal class VideoSearchEngine(
             if (r.optBoolean("pending")) continue
             if (r.has("error")) { log(c, listener, "$label bg error ${r.optString("error").take(60)} ms=$waited"); return null }
             val n = r.optJSONArray("items")?.length() ?: 0
+            c.lastCode = r.optInt("code")
             log(c, listener, "$label bg code=${r.optInt("code")} len=${r.optInt("len")} items=$n next=${if (r.optString("next").startsWith("http")) "yes" else "-"} pager=${r.optJSONArray("pl")?.length() ?: 0} ms=$waited")
             return r.takeIf { r.optInt("code") in 200..299 && n > 0 }
         }
@@ -447,7 +484,8 @@ internal class VideoSearchEngine(
         val check = loadPage(v, c, listener, pattern.urlFor(next + 1, c.query), page, "p${next + 1}", retry = false).first
         val checkKeys = check?.let { itemKeys(it) }.orEmpty()
         val ok = checkKeys.isNotEmpty() && checkKeys != keys && checkKeys.any { it !in keys && it !in c.seen }
-        log(c, listener, "p$next URL guess check p${next + 1} items=${checkKeys.size} ${if (ok) "ok" else "rejected (page number ignored)"}")
+        val why = if (check == null && c.lastCode in 400..599) "rejected (http ${c.lastCode})" else "rejected (page number ignored)"
+        log(c, listener, "p$next URL guess check p${next + 1} items=${checkKeys.size} ${if (ok) "ok" else why}")
         return ok
     }
 

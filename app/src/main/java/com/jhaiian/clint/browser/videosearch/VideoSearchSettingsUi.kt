@@ -444,6 +444,7 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
     var query by remember { mutableStateOf(VideoSearchPrefs.history(prefs).firstOrNull()?.query ?: "video") }
     var running by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
+    var runQuery by remember { mutableStateOf("") }
     val reports = remember { mutableStateListOf<PageReport>() }
     val log = remember { mutableStateListOf<String>() }
     var state by remember { mutableStateOf<SourceProgress?>(null) }
@@ -452,8 +453,8 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
     fun start() {
         if (query.isBlank()) return
         reports.clear(); log.clear(); state = null
-        running = true; started = true
-        engine.test(source, query.trim(), pages, SearchListener(
+        running = true; started = true; runQuery = query.trim()
+        engine.test(source, runQuery, pages, SearchListener(
             onProgress = { _, p -> state = p },
             onBatch = {},
             onFinished = { running = false },
@@ -490,8 +491,8 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
                     Text(stringResource(R.string.video_search_test_summary, mode, reason), color = colors.popupText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     if (log.isNotEmpty()) {
                         Text(stringResource(R.string.video_search_copy_log), color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable {
-                            val raw = "BrowserG video search test (adresy, nazwa strony i zapytanie ukryte)\n[${source.name}] ${source.template} mode=${source.mode}\nquery: {q} (${query.trim().length} znaków)\n" + log.joinToString("\n") { "  $it" }
-                            val text = VideoSearchLogRedactor(query, listOf(source.name to source.template)).redact(raw)
+                            val raw = "BrowserG video search test (adresy, nazwa strony i zapytanie ukryte)\n[${source.name}] ${source.template} mode=${source.mode}\nquery: {q} (${runQuery.length} znaków)\n" + log.joinToString("\n") { "  $it" }
+                            val text = VideoSearchLogRedactor(runQuery, listOf(source.name to source.template)).redact(raw)
                             (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                                 .setPrimaryClip(android.content.ClipData.newPlainText("BrowserG log", text))
                             Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
@@ -520,6 +521,8 @@ private fun TestAllDialog(list: List<SearchSource>, prefs: SharedPreferences, en
     var query by remember { mutableStateOf(VideoSearchPrefs.history(prefs).firstOrNull()?.query ?: "video") }
     var index by remember { mutableStateOf(-1) }
     var running by remember { mutableStateOf(false) }
+    // Zapytanie, z którym naprawdę szukano: raport maskuje właśnie je, nawet gdy pole zmieniono po teście.
+    var runQuery by remember { mutableStateOf("") }
     val results = remember { mutableStateListOf<Pair<SearchSource, SourceProgress?>>() }
     val logs = remember { HashMap<String, MutableList<String>>() }
     val pages = VideoSearchPrefs.pages(prefs).coerceAtLeast(3)
@@ -530,7 +533,7 @@ private fun TestAllDialog(list: List<SearchSource>, prefs: SharedPreferences, en
         val source = list[i]
         var last: SourceProgress? = null
         val lines = ArrayList<String>().also { logs[source.id] = it }
-        engine.test(source, query.trim(), pages, SearchListener(
+        engine.test(source, runQuery, pages, SearchListener(
             onProgress = { _, p -> last = p },
             onBatch = {},
             onFinished = { results += source to last; runAt(i + 1) },
@@ -539,7 +542,7 @@ private fun TestAllDialog(list: List<SearchSource>, prefs: SharedPreferences, en
     }
 
     fun report(): String {
-        val q = query.trim()
+        val q = runQuery
         val raw = buildString {
             append("BrowserG video search test – wszystkie strony (adresy, nazwy stron i zapytanie ukryte)\nquery: {q} (").append(q.length).append(" znaków) pages=").append(pages).append('\n')
             results.forEach { (s, p) ->
@@ -582,7 +585,7 @@ private fun TestAllDialog(list: List<SearchSource>, prefs: SharedPreferences, en
         },
         confirmButton = {
             TextButton(enabled = !running && query.isNotBlank(), onClick = {
-                results.clear(); logs.clear(); running = true; runAt(0)
+                results.clear(); logs.clear(); runQuery = query.trim(); running = true; runAt(0)
             }) { Text(stringResource(R.string.video_search_test_start), color = if (!running) colors.primary else colors.secondaryText) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.video_search_test_close), color = colors.primary) } }

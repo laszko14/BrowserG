@@ -19,7 +19,8 @@ internal enum class PagingMode {
 }
 
 /** Powód zakończenia czytania jednej strony (pokazywany przy postępie i w teście). */
-internal enum class StopReason { NONE, PAGES, LIMIT, NO_PAGINATION, NO_NEW, TIMEOUT, ERROR }
+/** [END]: strona sama pokazała koniec wyników (404, strona bez trafień, ostatnia strona bez „Dalej”, „brak wyników”). */
+internal enum class StopReason { NONE, PAGES, LIMIT, NO_PAGINATION, NO_NEW, END, TIMEOUT, ERROR }
 
 /**
  * Wzorzec adresu kolejnych stron: [template] to pełny adres z `{page}` (opcjonalnie z `{q}`), [start] to wartość dla

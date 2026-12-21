@@ -102,6 +102,7 @@
     <string name="video_search_reason_limit">limit wyników</string>
     <string name="video_search_reason_no_pagination">brak paginacji</string>
     <string name="video_search_reason_no_new">brak nowych</string>
+    <string name="video_search_reason_end">koniec wyników</string>
     <string name="video_search_reason_timeout">limit czasu</string>
     <string name="video_search_reason_error">błąd</string>
     <string name="video_search_load_more">Załaduj więcej</string>

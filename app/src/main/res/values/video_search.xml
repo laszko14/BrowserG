@@ -102,6 +102,7 @@
     <string name="video_search_reason_limit">result limit</string>
     <string name="video_search_reason_no_pagination">no next page</string>
     <string name="video_search_reason_no_new">no new results</string>
+    <string name="video_search_reason_end">end of results</string>
     <string name="video_search_reason_timeout">time limit</string>
     <string name="video_search_reason_error">error</string>
     <string name="video_search_load_more">Load more</string>
