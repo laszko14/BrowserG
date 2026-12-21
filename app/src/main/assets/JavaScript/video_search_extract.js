@@ -15,7 +15,8 @@
 
     function abs(u) {
         if (!u) return '';
-        u = String(u).trim();
+        // Podwójnie zakodowane encje w atrybutach (`&amp;amp;`) dają w adresie dosłowne `&amp;`.
+        u = String(u).trim().replace(/&amp;/gi, '&');
         if (!u || u.indexOf('data:') === 0 || u.indexOf('javascript:') === 0 || u.charAt(0) === '#') return '';
         try { return new URL(u, location.href).href; } catch (e) { return ''; }
     }
@@ -241,7 +242,7 @@
 
     function sameOrigin(href) {
         try {
-            var u = new URL(href, location.href);
+            var u = new URL(String(href || '').trim().replace(/&amp;/gi, '&'), location.href);
             if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
             if (u.hostname.replace(/^www\./, '') !== location.hostname.replace(/^www\./, '')) return '';
             u.hash = '';

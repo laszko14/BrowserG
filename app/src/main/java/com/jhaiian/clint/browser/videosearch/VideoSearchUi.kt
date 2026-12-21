@@ -230,6 +230,10 @@ private fun ProgressList(c: VideoSearchController) {
                         modifier = Modifier.clickable { c.retry(s.id) }.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp))
                 }
             }
+            if (p.status == SourceStatus.DONE && (p.reason == StopReason.NO_PAGINATION || p.reason == StopReason.NO_NEW) && !s.hasPagePlaceholder) {
+                Text(stringResource(R.string.video_search_hint_page_placeholder), color = colors.secondaryText, fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 24.dp, bottom = 2.dp))
+            }
             if (p.status == SourceStatus.LOADING || p.status == SourceStatus.WAITING) {
                 val fraction = if (p.status == SourceStatus.WAITING) 0f else ((p.page - 1).coerceAtLeast(0) + 0.5f) / p.pages.coerceAtLeast(1)
                 LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, color = colors.primary, trackColor = colors.divider,

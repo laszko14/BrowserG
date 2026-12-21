@@ -220,6 +220,7 @@ internal class VideoSearchEngine(
                 c.lastData = data
                 c.lastAdded = accepted
                 log(c, listener, "p1 items=${data.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted next=${data.optString("next").ifEmpty { "-" }} pager=${data.optJSONArray("pl")?.length() ?: 0} more='${data.optString("more")}'")
+                describe(v, c, listener, data)
                 listener.onPage(c.source.id, PageReport(1, null, fresh, accepted))
             } else if (!restore(v, c, listener)) {
                 c.reason = StopReason.TIMEOUT
@@ -284,7 +285,15 @@ internal class VideoSearchEngine(
         var applicable = false
         var current = good
         var dirty = false
-        for (mode in order) {
+        // Bez paginacji na stronie tryb URL sprawdza kolejno zgadywane wzorce adresu (tylko przy przejściu na 2. stronę).
+        val known = if (PagingMode.URL in order) patternFor(c, good, learned) else null
+        val guesses = if (known == null && next == 2 && PagingMode.URL in order && c.source.mode == PagingMode.AUTO)
+            PagePatterns.guesses(good.optString("url"), good.optJSONArray("items")?.length() ?: 0).take(MAX_GUESSES) else emptyList()
+        val steps: List<Pair<PagingMode, PagePattern?>> = order.flatMap { m ->
+            if (m == PagingMode.URL && known == null && guesses.isNotEmpty()) guesses.map { m to it } else listOf(m to known)
+        }
+        var diagnosed = false
+        for ((mode, stepPattern) in steps) {
             if (SystemClock.elapsedRealtime() > deadline) { c.reason = StopReason.TIMEOUT; return false }
             val navigation = mode == PagingMode.NEXT || mode == PagingMode.URL
             if (!navigation && dirty) {
@@ -294,7 +303,7 @@ internal class VideoSearchEngine(
             }
             val target: String? = when (mode) {
                 PagingMode.NEXT -> good.optString("next").takeIf { it.startsWith("http") }
-                PagingMode.URL -> patternFor(c, good, learned)?.urlFor(next, c.query)
+                PagingMode.URL -> stepPattern?.urlFor(next, c.query)
                 else -> null
             }
             if (navigation && (target == null || PagePatterns.canonical(target) in c.visited)) {
@@ -305,7 +314,7 @@ internal class VideoSearchEngine(
                 PagingMode.NEXT, PagingMode.URL -> {
                     applicable = true
                     c.visited += PagePatterns.canonical(target!!)
-                    log(c, listener, "p$next $mode load $target")
+                    log(c, listener, "p$next $mode${if (known == null && stepPattern != null) " guess" else ""} load $target")
                     dirty = true
                     navigate(v, target, current)?.let { prepare(v, c, listener, it) }
                 }
@@ -315,12 +324,14 @@ internal class VideoSearchEngine(
             }
             if (attempt == null) {
                 log(c, listener, "p$next $mode ${if (mode == PagingMode.BUTTON) "no button" else "timeout"}")
+                if (mode == PagingMode.SCROLL && !diagnosed) { diagnosed = true; diagnose(v, c, listener, next) }
                 continue
             }
             current = attempt
             val (fresh, accepted) = take(c, attempt, threshold, limitTotal, listener)
             log(c, listener, "p$next $mode items=${attempt.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted")
             if (fresh == 0) continue
+            if (mode == PagingMode.URL && known == null && stepPattern != null) c.pattern = stepPattern
             if (navigation) {
                 c.goodUrl = attempt.optString("url").ifEmpty { target!! }
                 c.visited += PagePatterns.canonical(c.goodUrl)
@@ -338,6 +349,48 @@ internal class VideoSearchEngine(
         }
         c.reason = if (applicable) StopReason.NO_NEW else StopReason.NO_PAGINATION
         return false
+    }
+
+    /**
+     * Opis 1. strony wyników do logu (raz na stronę): budowa dokumentu, kafelki, miniatury, czasy, paginacja, nakładki
+     * i kształt adresów filmów. Bez adresów i tytułów; log przechodzi jeszcze przez anonimizację przy kopiowaniu.
+     */
+    private suspend fun describe(v: ClintWebView, c: SourceCursor, listener: SearchListener, data: JSONObject) {
+        val items = data.optJSONArray("items")
+        val n = items?.length() ?: 0
+        var thumbs = 0
+        var durations = 0
+        var side = 0
+        var titleLen = 0
+        val shapes = LinkedHashMap<String, Int>()
+        for (i in 0 until n) {
+            val o = items!!.optJSONObject(i) ?: continue
+            if (o.optString("i").isNotEmpty()) thumbs++
+            if (o.optInt("d") > 0) durations++
+            if (o.optInt("g") > 0) side++
+            titleLen += o.optString("t").length
+            val shape = VideoSearchLogRedactor.pathShape(o.optString("u"))
+            shapes[shape] = (shapes[shape] ?: 0) + 1
+        }
+        log(c, listener, "p1 items: thumbs=$thumbs/$n durations=$durations/$n side=$side avgTitle=${if (n > 0) titleLen / n else 0} " +
+            "shapes=${shapes.entries.sortedByDescending { it.value }.take(4).joinToString(",") { "${it.key}x${it.value}" }}")
+        log(c, listener, "p1 doc: rs=${data.optString("rs")} h=${data.optInt("h")} lazy=${data.optInt("lz")} cur=${data.optInt("cur", 0)} " +
+            "titleLen=${data.optString("title").length} sameUrl=${PagePatterns.canonical(data.optString("url")) == PagePatterns.canonical(c.firstUrl)}")
+        val p = act(v, "probe") ?: return
+        log(c, listener, "p1 page: lang=${p.optString("lang")} gen=${p.optString("gen").take(30)} fw=${p.optString("fw")} vw=${p.optInt("vw")} dpr=${p.optString("dpr")} " +
+            "iframes=${p.optInt("iframes")} videos=${p.optInt("videos")} forms=${p.optInt("forms")} inputs=${p.optInt("inputs")} noResults=${p.optBoolean("none")} " +
+            "age=${p.optBoolean("age")} fixed=${p.optInt("fixed")} cards=${p.optString("cards").take(120)}")
+        log(c, listener, "p1 paging: ${p.optString("paging").take(300)}")
+    }
+
+    /**
+     * Zapis do logu wyglądu dołu strony, gdy nie dało się przejść dalej: wysokość, przewinięcie, „strażnik” doładowania,
+     * linki z numerem 2 i klikalne elementy pod listą. Log i tak przechodzi przez anonimizację przy kopiowaniu.
+     */
+    private suspend fun diagnose(v: ClintWebView, c: SourceCursor, listener: SearchListener, next: Int) {
+        val d = act(v, "diag") ?: return
+        log(c, listener, "p$next diag h=${d.optInt("h")} vh=${d.optInt("vh")} y=${d.optInt("y")} grew=${d.optInt("grew")} sentinel=${d.optInt("sentinel")} " +
+            "num2=${d.optInt("num2")} scrollers=${d.optInt("scrollers")} tail=${d.optJSONArray("tail")?.toString()?.take(400) ?: "[]"}")
     }
 
     /** Wzorzec adresu kolejnych stron: z `{page}` w szablonie, wyznaczony z paginacji bieżącej strony albo zapamiętany. */
@@ -497,7 +550,12 @@ internal class VideoSearchEngine(
         waitGrowth(view, before, SCROLL_WAIT_MS)?.let { return it }
         // Część stron zamiast przewijania pokazuje po chwili przycisk „Pokaż więcej”.
         if (before.optString("more").isNotEmpty() || evaluate(view)?.optString("more")?.isNotEmpty() == true) clickMore(view, before)?.let { return it }
-        act(view, "scroll")
+        // Krokami z przerwami, ze zdarzeniami kółka i dotyku: część stron doładowuje dopiero po „prawdziwym” przewijaniu.
+        act(view, "rewind")
+        repeat(SCROLL_STEPS) {
+            delay(SCROLL_STEP_MS)
+            act(view, "step")
+        }
         return waitGrowth(view, before, SCROLL_RETRY_MS)
     }
 
@@ -547,6 +605,9 @@ internal class VideoSearchEngine(
         private const val EMPTY_QUIET_MS = 2_500L
         private const val BUTTON_WAIT_MS = 12_000L
         private const val SCROLL_WAIT_MS = 7_000L
+        private const val SCROLL_STEPS = 6
+        private const val SCROLL_STEP_MS = 450L
+        private const val MAX_GUESSES = 5
         private const val SCROLL_RETRY_MS = 5_000L
         private const val LAZY_MIN = 3
         private const val LAZY_WAIT_MS = 1_600L

@@ -20,6 +20,7 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
             if (name.trim().length >= 3) words += name.trim()
             hostOf(template)?.let { host ->
                 words += host
+                host.split('.').takeLast(2).takeIf { it.size == 2 }?.let { words += it.joinToString(".") }
                 host.substringBeforeLast('.').substringAfterLast('.').takeIf { it.length >= 3 }?.let { words += it }
             }
             words.sortedByDescending { it.length }.forEach { list += Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) to alias }
@@ -33,11 +34,11 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
 
     fun redact(text: String): String {
         var out = text
-        // Najpierw domeny (żeby zapytanie nie rozcięło nazwy domeny), potem zapytanie, na końcu nazwy stron w zwykłym tekście.
+        // Kolejność: domeny w adresach, nazwy stron (także nazwy wyglądające jak domena), pozostałe domeny, zapytanie.
         out = URL.replace(out) { m -> m.groupValues[1] + "://xxx.com" }
+        for ((re, alias) in aliases) out = re.replace(out, alias)
         out = DOMAIN.replace(out, "xxx.com")
         for (form in queryForms) out = out.replace(form, "{q}", ignoreCase = true)
-        for ((re, alias) in aliases) out = re.replace(out, alias)
         return out
     }
 
@@ -45,6 +46,33 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
         private val URL = Regex("(?i)\\b(https?|wss?)://[^/\\s'\"?#]+")
         private val DOMAIN = Regex(
             "(?i)(?<![\\p{L}\\p{N}@/.-])(?:www\\.)?(?:[a-z0-9-]+\\.)+(?:com|net|org|pl|eu|de|uk|ru|tv|io|me|to|cc|co|info|xxx|sex|porn|tube|video|biz|xyz|club|site|online|top|vip|fun|app)(?![\\p{L}\\p{N}-])"
+        )
+
+        /**
+         * Kształt ścieżki adresu filmu do logu, bez treści: liczby jako `N`, słowa jako `w`, slug jako `slug(długość)`,
+         * np. `/video/N/slug(24)/` albo `/watch?v=id(11)`. Pomaga ustalić budowę adresów strony bez jej adresu i tytułów.
+         */
+        fun pathShape(url: String): String {
+            val rest = url.substringAfter("://", url).substringAfter('/', "")
+            val path = "/" + rest.substringBefore('?').substringBefore('#')
+            val shaped = path.split('/').joinToString("/") { seg ->
+                when {
+                    seg.isEmpty() -> ""
+                    seg.all { it.isDigit() } -> "N"
+                    seg.length <= 12 && seg.all { it.isLetter() } && seg.lowercase() in SAFE -> seg.lowercase()
+                    seg.contains('-') || seg.contains('_') -> "slug(${seg.length})"
+                    else -> "id(${seg.length})"
+                }
+            }
+            val params = rest.substringAfter('?', "").substringBefore('#').split('&').filter { it.isNotEmpty() }
+                .joinToString("&") { p -> p.substringBefore('=').take(12) + "=" + if (p.substringAfter('=', "").all { it.isDigit() }) "N" else "id" }
+            return shaped + if (params.isEmpty()) "" else "?$params"
+        }
+
+        /** Typowe nazwy części ścieżki, które nic nie zdradzają i pomagają rozpoznać budowę strony. */
+        private val SAFE = setOf(
+            "video", "videos", "watch", "v", "embed", "film", "films", "movie", "movies", "clip", "clips", "play", "view", "post", "p",
+            "search", "tag", "tags", "category", "categories", "channel", "channels", "model", "models", "page", "en", "pl", "de", "w", "s"
         )
 
         /** Domena z szablonu adresu (bez `www.`), bez Androida, żeby dało się to testować. */

@@ -124,6 +124,123 @@
         return { ok: true, h: before };
     }
 
+    // Przewijanie krokami: najpierw kilka ekranów nad dół strony, potem po jednym ekranie ze zdarzeniami kółka i dotyku.
+    function rewind() {
+        var root = document.scrollingElement || document.documentElement;
+        window.__bgvsH0 = root.scrollHeight;
+        window.scrollTo(0, Math.max(0, root.scrollHeight - window.innerHeight * 4));
+        return { ok: true, h: root.scrollHeight };
+    }
+
+    function step() {
+        var root = document.scrollingElement || document.documentElement;
+        var dy = Math.max(300, Math.round(window.innerHeight * 0.8));
+        window.scrollBy(0, dy);
+        scrollables().forEach(function (el) { el.scrollTop = el.scrollTop + dy; });
+        var x = Math.round(window.innerWidth / 2), y = Math.round(window.innerHeight / 2);
+        var target = document.elementFromPoint(x, y) || document.body;
+        try { target.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, clientX: x, clientY: y, bubbles: true, cancelable: true })); } catch (e) {}
+        try {
+            var t0 = new Touch({ identifier: 1, target: target, clientX: x, clientY: y + 150 });
+            var t1 = new Touch({ identifier: 1, target: target, clientX: x, clientY: y - 150 });
+            target.dispatchEvent(new TouchEvent('touchstart', { touches: [t0], changedTouches: [t0], bubbles: true, cancelable: true }));
+            target.dispatchEvent(new TouchEvent('touchmove', { touches: [t1], changedTouches: [t1], bubbles: true, cancelable: true }));
+            target.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t1], bubbles: true, cancelable: true }));
+        } catch (e) {}
+        try {
+            window.dispatchEvent(new Event('scroll'));
+            document.dispatchEvent(new Event('scroll'));
+        } catch (e) {}
+        return { ok: true, h: root.scrollHeight, y: Math.round(window.scrollY) };
+    }
+
+    // Diagnostyka dołu strony: bez adresów, tylko liczby, znaczniki i krótkie napisy klikalnych elementów.
+    function diag() {
+        var root = document.scrollingElement || document.documentElement;
+        var sentinel = document.querySelectorAll('[class*="sentinel" i], [id*="sentinel" i], [class*="infinite" i], [id*="infinite" i], [class*="loader" i], [class*="spinner" i], [class*="load-more" i], [data-page], [data-next]').length;
+        var num2 = 0;
+        var anchors = document.querySelectorAll('a[href]');
+        for (var i = 0; i < anchors.length && i < 5000; i++) {
+            var t = (anchors[i].textContent || '').trim();
+            var h = anchors[i].getAttribute('href') || '';
+            if (t === '2' || /[?&](page|p|pg|start|offset|from)=2\b|\/page\/2\b|\/2\/?(\?|$)/i.test(h)) num2++;
+        }
+        var tail = [];
+        var nodes = document.querySelectorAll('a, button, [role="button"], [onclick]');
+        var limit = root.scrollHeight * 0.65;
+        for (var j = 0; j < nodes.length && tail.length < 8; j++) {
+            var el = nodes[j];
+            var r = el.getBoundingClientRect();
+            var top = r.top + window.scrollY;
+            if (top < limit || r.width === 0 || r.height === 0) continue;
+            var label = (el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+            var cls = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').replace(/\s+/g, '.').slice(0, 30);
+            if (!label && !cls) continue;
+            tail.push(el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (label ? ':' + label : ''));
+        }
+        return {
+            ok: true, h: root.scrollHeight, vh: window.innerHeight, y: Math.round(window.scrollY),
+            grew: window.__bgvsH0 ? root.scrollHeight - window.__bgvsH0 : 0,
+            sentinel: sentinel, num2: num2, scrollers: scrollables().length, tail: tail
+        };
+    }
+
+    // Opis strony do logu: język, silnik, biblioteki, liczniki elementów, nakładki, typowe kafelki i paginacja (bez adresów).
+    function probe() {
+        var html = document.documentElement;
+        var gen = document.querySelector('meta[name="generator"]');
+        var fw = [];
+        if (window.__NEXT_DATA__ || document.getElementById('__next')) fw.push('next');
+        if (window.__NUXT__ || document.getElementById('__nuxt')) fw.push('nuxt');
+        if (document.querySelector('[data-reactroot], #root, #app') ) fw.push('spa-root');
+        if (window.Vue || document.querySelector('[data-v-app]')) fw.push('vue');
+        if (window.angular || document.querySelector('[ng-version]')) fw.push('angular');
+        if (window.jQuery) fw.push('jquery');
+        if (document.querySelector('link[href*="wp-content" i], script[src*="wp-content" i]')) fw.push('wordpress');
+        var text = (document.body && document.body.innerText || '').slice(0, 20000);
+        var fixed = 0;
+        var all = document.querySelectorAll('body *');
+        for (var i = 0; i < all.length && i < 4000; i++) {
+            var st = getComputedStyle(all[i]);
+            if ((st.position === 'fixed' || st.position === 'sticky') && all[i].offsetHeight > window.innerHeight * 0.3) fixed++;
+        }
+        // Najczęstsze klasy elementów wyglądających na kafelki filmów.
+        var counts = {};
+        var tiles = document.querySelectorAll('article, li, div[class*="thumb" i], div[class*="card" i], div[class*="item" i], div[class*="video" i]');
+        for (var j = 0; j < tiles.length && j < 4000; j++) {
+            if (!tiles[j].querySelector('img') || !tiles[j].querySelector('a[href]')) continue;
+            var cls = String(tiles[j].className || '').trim().split(/\s+/)[0] || '';
+            var key = tiles[j].tagName.toLowerCase() + (cls ? '.' + cls.slice(0, 24) : '');
+            counts[key] = (counts[key] || 0) + 1;
+        }
+        var cards = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 4)
+            .map(function (k) { return k + 'x' + counts[k]; }).join(',');
+        // Paginacja: elementy z „pag” w klasie lub nawigacja, ich liczba linków i napisy (cyfry, strzałki, krótkie słowa).
+        var paging = [];
+        var pags = document.querySelectorAll('[class*="pag" i], [id*="pag" i], nav, [role="navigation"], [class*="more" i], [class*="next" i]');
+        for (var k = 0; k < pags.length && paging.length < 6; k++) {
+            var el = pags[k];
+            if (!el.offsetParent && el.tagName !== 'NAV') continue;
+            var links = el.querySelectorAll('a, button');
+            var labels = [];
+            for (var m = 0; m < links.length && labels.length < 8; m++) {
+                var t = (links[m].textContent || links[m].getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+                if (t) labels.push(t);
+            }
+            var c2 = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').trim().split(/\s+/)[0] || '';
+            paging.push(el.tagName.toLowerCase() + (c2 ? '.' + c2.slice(0, 20) : '') + '[' + links.length + ':' + labels.join('|') + ']');
+        }
+        return {
+            ok: true, lang: html.getAttribute('lang') || '', gen: gen ? gen.getAttribute('content') || '' : '', fw: fw.join('+'),
+            vw: window.innerWidth, dpr: String(window.devicePixelRatio || 1), iframes: document.querySelectorAll('iframe').length,
+            videos: document.querySelectorAll('video').length, forms: document.forms.length,
+            inputs: document.querySelectorAll('input[type="search"], input[name*="q" i], input[name="s"]').length,
+            none: /(no results|nothing found|no videos found|brak wyników|brak wynikow|nie znaleziono|keine ergebnisse|aucun résultat|ничего не найдено)/i.test(text),
+            age: /(i am 18|i'm 18|over 18|18\+|mam 18|jestem pełnoletni|enter the site|wejdź na stronę)/i.test(text.slice(0, 4000)),
+            fixed: fixed, cards: cards, paging: paging.join(' ') || '-'
+        };
+    }
+
     // Leniwe miniatury: wymuszenie ładowania i przewinięcie strony krokami, żeby skrypty strony podmieniły adresy obrazków.
     function lazy() {
         var imgs = document.images;
@@ -148,6 +265,10 @@
         if (action === 'more') return more();
         if (action === 'scroll') return scroll();
         if (action === 'lazy') return lazy();
+        if (action === 'rewind') return rewind();
+        if (action === 'step') return step();
+        if (action === 'diag') return diag();
+        if (action === 'probe') return probe();
     } catch (e) {
         return { ok: false, error: String(e && e.message || e).slice(0, 120) };
     }

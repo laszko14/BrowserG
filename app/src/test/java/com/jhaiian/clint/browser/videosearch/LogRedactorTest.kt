@@ -26,13 +26,25 @@ class LogRedactorTest {
         assertFalse(out.contains("Filmownia", ignoreCase = true))
         assertFalse(out.contains("vidhub", ignoreCase = true))
         assertTrue(out.contains("[strona1]"))
-        assertTrue(out.contains("xxx.com"))
+        assertTrue(out.contains("redirect strona2"))
+        assertEquals("cdn xxx.com", r.redact("cdn static.example.net"))
+    }
+
+    @Test fun siteNamedLikeDomainGetsAlias() {
+        val d = VideoSearchLogRedactor("abc", listOf("Klipy.tv" to "https://klipy.tv/search/?q={q}"))
+        assertEquals("[strona1] https://xxx.com/search/?q={q} mode=AUTO", d.redact("[Klipy.tv] https://klipy.tv/search/?q={q} mode=AUTO"))
     }
 
     @Test fun keepsDiagnostics() {
         val line = "p1 items=24 new=20 match=12 next=- pager=3 more='Load more' stop NO_NEW pages=2 found=12 mode=BUTTON"
         assertEquals(line, r.redact(line))
         assertEquals("error IllegalStateException: boom", r.redact("error IllegalStateException: boom"))
+    }
+
+    @Test fun pathShapeHidesContent() {
+        assertEquals("/video/N/slug(12)/", VideoSearchLogRedactor.pathShape("https://x.com/video/123/kot-w-butach/"))
+        assertEquals("/watch?v=id", VideoSearchLogRedactor.pathShape("https://x.com/watch?v=dQw4w9WgXcQ"))
+        assertEquals("/id(9)", VideoSearchLogRedactor.pathShape("https://x.com/abcXYZ123"))
     }
 
     @Test fun hostOf() {

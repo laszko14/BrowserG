@@ -92,6 +92,33 @@ internal object PagePatterns {
         return PagePattern(template, fitted.first, fitted.second)
     }
 
+    /**
+     * Zgadywane wzorce kolejnych stron, gdy pierwsza strona wyników nie ma żadnej paginacji: najczęstsze parametry
+     * (`page`, `p`), fragmenty ścieżki (`/page/2/`, `/2/`) i przesunięcie wyników (`start`). Silnik sprawdza je po kolei
+     * i bierze pierwszy, który dał nowe filmy. [perPage] to liczba pozycji na pierwszej stronie (dla `start`).
+     */
+    fun guesses(current: String, perPage: Int): List<PagePattern> {
+        val uri = parse(current.substringBefore('#')) ?: return emptyList()
+        val params = queryMap(uri.rawQuery)
+        val path = uri.rawPath.orEmpty().ifEmpty { "/" }
+        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+        val origin = "${uri.scheme}://${uri.rawAuthority}"
+        val dir = path.trimEnd('/')
+        val out = ArrayList<PagePattern>()
+        fun param(name: String, start: Int = 1, step: Int = 1) {
+            if (name in params) return
+            val sep = if (query.isEmpty()) "?" else "&"
+            out += PagePattern("$origin$path$query$sep$name={page}", start, step)
+        }
+        param("page")
+        param("p")
+        // Ścieżka: /szukaj/?q=x -> /szukaj/page/2/?q=x oraz /szukaj/2/?q=x (bez dublowania istniejącego /page/N).
+        if (!Regex("/page/\\d+/?$").containsMatchIn(dir)) out += PagePattern("$origin$dir/page/{page}/$query")
+        out += PagePattern("$origin$dir/{page}/$query")
+        if (perPage in 5..200) param("start", 0, perPage)
+        return out.distinctBy { it.template }
+    }
+
     /** Dopasowanie wartość = start + (n-1)*step; zwraca (start, step) albo null. */
     private fun fit(points: List<Triple<Int, Long, String>>): Pair<Int, Int>? {
         if (points.isEmpty()) return null
