@@ -196,7 +196,8 @@ private fun TagDot(tag: MarkerTag, empty: Color, onClick: () -> Unit) {
 @Composable
 private fun MarkedColorFilterRow(c: MarkedVideosController) {
     val colors = LocalClintColors.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    MarkerPalette.count(c.prefs)
+    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         for (slot in 0 until MarkerPalette.SLOTS) {
             val on = slot in c.colorFilter
             val count = c.videos.count { MarkerPalette.slot(it.color) == slot }

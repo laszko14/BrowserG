@@ -31,4 +31,7 @@
     <string name="video_markers_export_not_attempted">skipped</string>
     <string name="video_markers_report_metadata">Run ID %1$s\nSchema %2$d · %3$d B\nSHA-256 %4$s</string>
     <string name="video_markers_export_details">Write %1$s\nClose %2$s\nReadback %3$s</string>
+    <string name="video_markers_color_add">Add color</string>
+    <string name="video_markers_color_remove">Remove last color</string>
+    <string name="video_markers_color_count">Colors: %1$d</string>
 </resources>

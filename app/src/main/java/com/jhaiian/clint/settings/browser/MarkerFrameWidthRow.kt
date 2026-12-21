@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
@@ -50,7 +53,8 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 internal fun MarkerFrameWidthRow(width: Int, onWidthChange: (Int) -> Unit, onWidthCommitted: (Int) -> Unit) {
     val colors = LocalClintColors.current
     val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(androidx.compose.ui.platform.LocalContext.current)
-    val slotColors = remember { mutableStateListOf<Color>().also { l -> repeat(MarkerPalette.SLOTS) { l.add(MarkerPalette.color(prefs, it)) } } }
+    var count by remember { mutableStateOf(MarkerPalette.count(prefs)) }
+    val slotColors = remember { mutableStateListOf<Color>().also { l -> repeat(MarkerPalette.count(prefs)) { l.add(MarkerPalette.color(prefs, it)) } } }
     var editing by remember { mutableStateOf<Int?>(null) }
     var slider by remember(width) { mutableFloatStateOf(width.toFloat()) }
     val shown = slider.toInt().coerceIn(MarkerFrameStyle.MIN_WIDTH, MarkerFrameStyle.MAX_WIDTH)
@@ -68,16 +72,30 @@ internal fun MarkerFrameWidthRow(width: Int, onWidthChange: (Int) -> Unit, onWid
             colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary),
             modifier = Modifier.padding(top = 4.dp)
         )
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (slot in 0 until MarkerPalette.SLOTS) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SampleThumbnail(slotColors[slot], shown)
-                    IconButton(onClick = { editing = slot }) {
-                        Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.video_markers_color_slot, slot + 1),
-                            tint = colors.primary)
-                    }
+        for (rowStart in 0 until count step 4) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (slot in rowStart until rowStart + 4) {
+                    if (slot < count) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            SampleThumbnail(slotColors[slot], shown)
+                            IconButton(onClick = { editing = slot }) {
+                                Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.video_markers_color_slot, slot + 1),
+                                    tint = colors.primary)
+                            }
+                        }
+                    } else Spacer(Modifier.weight(1f))
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.video_markers_color_count, count), color = colors.secondaryText,
+                fontSize = 13.sp, modifier = Modifier.weight(1f))
+            IconButton(enabled = count > MarkerPalette.MIN_SLOTS, onClick = {
+                count -= 1; slotColors.removeAt(slotColors.lastIndex); MarkerPalette.setCount(prefs, count)
+            }) { Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.video_markers_color_remove), tint = colors.primary) }
+            IconButton(enabled = count < MarkerPalette.MAX_SLOTS, onClick = {
+                slotColors.add(MarkerPalette.color(prefs, count)); count += 1; MarkerPalette.setCount(prefs, count)
+            }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.video_markers_color_add), tint = colors.primary) }
         }
     }
     editing?.let { slot ->

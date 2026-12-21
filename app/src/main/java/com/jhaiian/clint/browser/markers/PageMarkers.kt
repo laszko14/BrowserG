@@ -114,17 +114,22 @@ internal fun PageMarkDialog(
         text = {
             Column {
                 if (withTags) Text(stringResource(R.string.video_markers_color_title), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for (slot in 0 until MarkerPalette.SLOTS) {
-                        val current = currentSlot != null && MarkerPalette.slot(currentSlot) == slot
-                        Box(
-                            Modifier.clip(CircleShape).clickable {
-                                if (withTags) MarkedVideosPrefs.saveDefaultTags(prefs, selected)
-                                onPick(slot, if (withTags) selected.toList() else emptyList())
-                            }.padding(4.dp)
-                                .size(48.dp).clip(CircleShape).background(MarkerPalette.color(prefs, slot))
-                                .border(BorderStroke(if (current) 4.dp else 2.dp, if (current) colors.popupText else colors.popupStroke), CircleShape)
-                        )
+                MarkerPalette.count(prefs)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (rowStart in 0 until MarkerPalette.SLOTS step 4) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            for (slot in rowStart until minOf(rowStart + 4, MarkerPalette.SLOTS)) {
+                                val current = currentSlot != null && MarkerPalette.slot(currentSlot) == slot
+                                Box(
+                                    Modifier.clip(CircleShape).clickable {
+                                        if (withTags) MarkedVideosPrefs.saveDefaultTags(prefs, selected)
+                                        onPick(slot, if (withTags) selected.toList() else emptyList())
+                                    }.padding(4.dp)
+                                        .size(48.dp).clip(CircleShape).background(MarkerPalette.color(prefs, slot))
+                                        .border(BorderStroke(if (current) 4.dp else 2.dp, if (current) colors.popupText else colors.popupStroke), CircleShape)
+                                )
+                            }
+                        }
                     }
                 }
                 if (withTags) {

@@ -40,6 +40,7 @@ class ClintApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.jhaiian.clint.browser.markers.MarkerPalette.count(PreferenceManager.getDefaultSharedPreferences(this))
         mainProcess = isMainProcess()
         if (mainProcess) {
             com.jhaiian.clint.crash.CrashHandler.install(this)

@@ -34,13 +34,38 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
  * a odcień slotu jest w ustawieniach, więc zmiana odcienia przekolorowuje także starsze znaczniki tego slotu.
  */
 internal object MarkerPalette {
-    const val SLOTS = 4
-    private val defaults = intArrayOf(0xFF20BE62.toInt(), 0xFFE5393B.toInt(), 0xFFFF8A00.toInt(), 0xFF2F80ED.toInt())
+    const val MIN_SLOTS = 2
+    const val MAX_SLOTS = 12
+    const val DEFAULT_SLOTS = 4
+    const val PREF_COUNT = "video_marker_color_count"
+    private val defaults = intArrayOf(
+        0xFF20BE62.toInt(), 0xFFE5393B.toInt(), 0xFFFF8A00.toInt(), 0xFF2F80ED.toInt(),
+        0xFFAB47BC.toInt(), 0xFFFFD600.toInt(), 0xFF00BCD4.toInt(), 0xFFEC407A.toInt(),
+        0xFF8BC34A.toInt(), 0xFF795548.toInt(), 0xFF607D8B.toInt(), 0xFFFFFFFF.toInt()
+    )
 
-    fun slot(id: Int): Int = if (id in 0 until SLOTS) id else 0
+    @Volatile private var slots = DEFAULT_SLOTS
+
+    /** Aktualna liczba kolorów (z ustawień); odświeża wartość używaną w całej aplikacji. */
+    val SLOTS: Int get() = slots
+
+    fun count(prefs: SharedPreferences): Int {
+        val n = runCatching { prefs.getInt(PREF_COUNT, DEFAULT_SLOTS) }.getOrDefault(DEFAULT_SLOTS).coerceIn(MIN_SLOTS, MAX_SLOTS)
+        slots = n
+        return n
+    }
+
+    fun setCount(prefs: SharedPreferences, n: Int) {
+        val v = n.coerceIn(MIN_SLOTS, MAX_SLOTS)
+        slots = v
+        prefs.edit().putInt(PREF_COUNT, v).apply()
+    }
+
+    fun slot(id: Int): Int = if (id in 0 until slots) id else 0
     private fun key(slot: Int) = "video_marker_color_$slot"
 
     fun color(prefs: SharedPreferences, slot: Int): Color {
+        count(prefs)
         val id = slot(slot)
         val value = runCatching { prefs.getInt(key(id), defaults[id]) }.getOrDefault(defaults[id])
         return Color(value or 0xFF000000.toInt())
@@ -57,7 +82,7 @@ internal object MarkerPalette {
     fun hex(prefs: SharedPreferences, slot: Int): String =
         "#%06x".format(color(prefs, slot).toArgb() and 0xFFFFFF)
 
-    fun allHex(prefs: SharedPreferences): JSONArray = JSONArray((0 until SLOTS).map { hex(prefs, it) })
+    fun allHex(prefs: SharedPreferences): JSONArray = JSONArray((0 until count(prefs)).map { hex(prefs, it) })
 }
 
 internal object MarkerFrameStyle {
@@ -76,18 +101,23 @@ internal object MarkerFrameStyle {
 internal fun MarkerColorDialog(onPick: (Int) -> Unit, onCancel: () -> Unit) {
     val colors = LocalClintColors.current
     val prefs = PreferenceManager.getDefaultSharedPreferences(LocalContext.current)
+    MarkerPalette.count(prefs)
     AlertDialog(
         onDismissRequest = onCancel,
         containerColor = colors.popupBackground,
         title = { Text(stringResource(R.string.video_markers_color_title), color = colors.popupText, fontSize = 18.sp) },
         text = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                for (slot in 0 until MarkerPalette.SLOTS) {
-                    Box(
-                        Modifier.clip(CircleShape).clickable { onPick(slot) }.padding(4.dp)
-                            .size(48.dp).clip(CircleShape).background(MarkerPalette.color(prefs, slot))
-                            .border(BorderStroke(2.dp, colors.popupStroke), CircleShape)
-                    )
+            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (rowStart in 0 until MarkerPalette.SLOTS step 4) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        for (slot in rowStart until minOf(rowStart + 4, MarkerPalette.SLOTS)) {
+                            Box(
+                                Modifier.clip(CircleShape).clickable { onPick(slot) }.padding(4.dp)
+                                    .size(48.dp).clip(CircleShape).background(MarkerPalette.color(prefs, slot))
+                                    .border(BorderStroke(2.dp, colors.popupStroke), CircleShape)
+                            )
+                        }
+                    }
                 }
             }
         },

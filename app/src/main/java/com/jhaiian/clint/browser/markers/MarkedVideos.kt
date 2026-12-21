@@ -62,6 +62,7 @@ internal object MarkedVideosPrefs {
         runCatching { MarkedSort.valueOf(prefs.getString(PREF_SORT, null) ?: "") }.getOrDefault(MarkedSort.NEWEST)
 
     fun colorOrder(prefs: SharedPreferences): List<Int> {
+        MarkerPalette.count(prefs)
         val parsed = prefs.getString(PREF_COLOR_ORDER, null)?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
         val valid = parsed.filter { it in 0 until MarkerPalette.SLOTS }.distinct()
         return valid + (0 until MarkerPalette.SLOTS).filter { it !in valid }
