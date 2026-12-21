@@ -32,26 +32,34 @@ internal data class SearchResult(
     val sourceId: String,
     val sourceName: String,
     val score: Float
-)
-
-/**
- * Wiersz listy wyników. Etap 1: jeden wynik = jeden wiersz ([alternates] puste).
- * Etap 2 (scalanie tego samego filmu z kilku stron) wypełnia [alternates] bez zmian w ekranie, który już umie je rozwijać.
- */
-internal data class ResultRow(val primary: SearchResult, val alternates: List<SearchResult> = emptyList()) {
-    val sources: Int get() = 1 + alternates.size
+) {
+    /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */
+    val normalizedTitle: String by lazy(LazyThreadSafetyMode.NONE) { VideoSearchMatcher.normalize(title) }
 }
 
-internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC }
+/**
+ * Wiersz listy wyników: jedna grupa takich samych filmów z różnych stron. [primary] to reprezentant (najlepsza trafność
+ * albo film z preferowanej strony), [alternates] to pozostałe strony. Bez scalania każdy wynik to osobny wiersz.
+ * [key] jest stały w trakcie wyszukiwania (adres pierwszego wyniku grupy), dzięki czemu lista nie skacze przy dokładaniu wyników.
+ */
+internal data class ResultRow(val primary: SearchResult, val alternates: List<SearchResult> = emptyList(), val key: String = primary.url) {
+    val sources: Int get() = 1 + alternates.size
+    val members: List<SearchResult> get() = listOf(primary) + alternates
+}
 
-/** Etap 2: tu będzie scalanie wyników po podobnym tytule i długości. Na razie każdy wynik to osobny wiersz. */
+internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE }
+
+/** Etap 2: scalanie wyników z różnych stron w grupy ([ResultMerger]) i sortowanie wierszy. */
 internal object ResultAggregator {
-    fun rows(results: List<SearchResult>, merge: Boolean): List<ResultRow> = results.map { ResultRow(it) }
+    fun rows(results: List<SearchResult>, config: MergeConfig, detached: Set<String> = emptySet()): List<ResultRow> =
+        ResultMerger.group(results, config, detached)
 
     fun sort(rows: List<ResultRow>, sort: ResultSort): List<ResultRow> = when (sort) {
-        ResultSort.RELEVANCE -> rows.sortedByDescending { it.primary.score }
+        ResultSort.RELEVANCE -> rows.sortedByDescending { r -> r.members.maxOf { it.score } }
         ResultSort.DURATION_DESC -> rows.sortedByDescending { it.primary.durationSec }
         ResultSort.DURATION_ASC -> rows.sortedWith(compareBy<ResultRow> { it.primary.durationSec == 0 }.thenBy { it.primary.durationSec })
+        ResultSort.SOURCES_DESC -> rows.sortedWith(compareByDescending<ResultRow> { it.sources }.thenByDescending { it.primary.score })
+        ResultSort.SOURCE -> rows.sortedWith(compareBy<ResultRow> { it.primary.sourceName.lowercase() }.thenByDescending { it.primary.score })
     }
 }
 
@@ -67,6 +75,12 @@ internal object VideoSearchPrefs {
     const val PREF_SENSITIVITY = "video_search_sensitivity"
     const val PREF_PARALLEL = "video_search_parallel"
     const val PREF_HISTORY = "video_search_history"
+    const val PREF_MERGE_ENABLED = "video_search_merge_enabled"
+    const val PREF_MERGE_CRITERION = "video_search_merge_criterion"
+    const val PREF_MERGE_TITLE_LEVEL = "video_search_merge_title_level"
+    const val PREF_MERGE_DURATION_LEVEL = "video_search_merge_duration_level"
+    const val PREF_MERGE_PREFERRED = "video_search_merge_preferred_source"
+    const val PREF_DEFAULT_SORT = "video_search_default_sort"
     private const val LAST_FILE = "video_search_last.json"
 
     const val DEFAULT_LIMIT = 30
@@ -83,6 +97,22 @@ internal object VideoSearchPrefs {
     fun pages(prefs: SharedPreferences) = prefs.getInt(PREF_PAGES, DEFAULT_PAGES).coerceIn(1, 5)
     fun sensitivity(prefs: SharedPreferences) = prefs.getInt(PREF_SENSITIVITY, DEFAULT_SENSITIVITY).coerceIn(0, 2)
     fun parallel(prefs: SharedPreferences) = prefs.getInt(PREF_PARALLEL, DEFAULT_PARALLEL).coerceIn(1, 4)
+
+    /** Ustawienia scalania; domyślnie wyłączone, kryterium „nazwa i długość razem”, średnia tolerancja. */
+    fun mergeConfig(prefs: SharedPreferences) = MergeConfig(
+        enabled = prefs.getBoolean(PREF_MERGE_ENABLED, false),
+        criterion = MergeCriterion.fromIndex(prefs.getInt(PREF_MERGE_CRITERION, MergeCriterion.BOTH.ordinal)),
+        titleLevel = prefs.getInt(PREF_MERGE_TITLE_LEVEL, 1).coerceIn(0, 2),
+        durationLevel = prefs.getInt(PREF_MERGE_DURATION_LEVEL, 1).coerceIn(0, 2),
+        preferredSourceId = prefs.getString(PREF_MERGE_PREFERRED, "").orEmpty()
+    )
+
+    fun setMergeEnabled(prefs: SharedPreferences, on: Boolean) {
+        prefs.edit().putBoolean(PREF_MERGE_ENABLED, on).apply()
+    }
+
+    fun defaultSort(prefs: SharedPreferences): ResultSort =
+        runCatching { ResultSort.valueOf(prefs.getString(PREF_DEFAULT_SORT, null).orEmpty()) }.getOrDefault(ResultSort.RELEVANCE)
 
     fun isValidTemplate(template: String): Boolean {
         val t = template.trim()

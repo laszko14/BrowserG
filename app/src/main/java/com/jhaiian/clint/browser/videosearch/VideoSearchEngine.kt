@@ -44,12 +44,16 @@ internal class VideoSearchEngine(
     }
     private val live = LinkedHashSet<ClintWebView>()
     private var job: Job? = null
+    private val retries = ArrayList<Job>()
+    private var gate: Semaphore? = null
 
-    val running: Boolean get() = job?.isActive == true
+    val running: Boolean get() = job?.isActive == true || retries.any { it.isActive }
 
     fun cancel() {
         job?.cancel()
         job = null
+        retries.forEach { it.cancel() }
+        retries.clear()
         destroyAllNow()
     }
 
@@ -72,6 +76,7 @@ internal class VideoSearchEngine(
         val limit = VideoSearchPrefs.limit(prefs)
         val threshold = VideoSearchMatcher.threshold(VideoSearchPrefs.sensitivity(prefs))
         val gate = Semaphore(VideoSearchPrefs.parallel(prefs))
+        this.gate = gate
         sources.forEach { onProgress(it.id, SourceProgress(SourceStatus.WAITING, 0, pages)) }
         job = scope.launch {
             try {
@@ -81,10 +86,38 @@ internal class VideoSearchEngine(
                     }
                 }.awaitAll()
             } finally {
-                withContext(NonCancellable) { destroyAllNow() }
+                // Karty pojedynczych stron sprzątają się same; tu tylko zabezpieczenie, o ile nie trwa ponowienie.
+                withContext(NonCancellable) { if (retries.none { it.isActive }) destroyAllNow() }
             }
             onFinished()
         }
+    }
+
+    /**
+     * Ponawia jedną stronę (po błędzie lub braku odpowiedzi) bez ruszania pozostałych. Wyniki mogą się powtórzyć z poprzednią
+     * próbą, dlatego odbiorca [onBatch] odrzuca duplikaty adresów.
+     */
+    fun retry(
+        query: String,
+        source: SearchSource,
+        onProgress: (String, SourceProgress) -> Unit,
+        onBatch: (List<SearchResult>) -> Unit,
+        onFinished: () -> Unit
+    ) {
+        val pages = VideoSearchPrefs.pages(prefs)
+        val limit = VideoSearchPrefs.limit(prefs)
+        val threshold = VideoSearchMatcher.threshold(VideoSearchPrefs.sensitivity(prefs))
+        val gate = gate ?: Semaphore(VideoSearchPrefs.parallel(prefs)).also { gate = it }
+        onProgress(source.id, SourceProgress(SourceStatus.WAITING, 0, pages))
+        retries.removeAll { !it.isActive }
+        retries.add(scope.launch {
+            try {
+                gate.withPermit { runSource(source, query, pages, limit, threshold, onProgress, onBatch) }
+            } finally {
+                withContext(NonCancellable) { if (job?.isActive != true && retries.count { it.isActive } <= 1) destroyAllNow() }
+            }
+            onFinished()
+        })
     }
 
     private suspend fun runSource(

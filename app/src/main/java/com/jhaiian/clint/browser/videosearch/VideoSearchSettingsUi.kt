@@ -68,6 +68,8 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     var pages by remember { mutableStateOf(VideoSearchPrefs.pages(prefs)) }
     var parallel by remember { mutableStateOf(VideoSearchPrefs.parallel(prefs)) }
     var sensitivity by remember { mutableStateOf(VideoSearchPrefs.sensitivity(prefs)) }
+    var merge by remember { mutableStateOf(VideoSearchPrefs.mergeConfig(prefs)) }
+    var defaultSort by remember { mutableStateOf(VideoSearchPrefs.defaultSort(prefs)) }
     var draft by remember { mutableStateOf<SourceDraft?>(null) }
     var deleteTarget by remember { mutableStateOf<SearchSource?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -172,6 +174,49 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                     }
                 }
             }
+            item { SectionTitle(stringResource(R.string.video_search_merge_settings_title)) }
+            item {
+                SettingRow(stringResource(R.string.video_search_merge_enabled_title), stringResource(R.string.video_search_merge_enabled_summary)) {
+                    Switch(checked = merge.enabled, onCheckedChange = { VideoSearchPrefs.setMergeEnabled(prefs, it); merge = VideoSearchPrefs.mergeConfig(prefs) })
+                }
+            }
+            item {
+                ChipChoice(
+                    stringResource(R.string.video_search_merge_criterion_title), stringResource(R.string.video_search_merge_criterion_summary),
+                    listOf(MergeCriterion.NAME.ordinal to R.string.video_search_merge_name, MergeCriterion.DURATION.ordinal to R.string.video_search_merge_duration,
+                        MergeCriterion.BOTH.ordinal to R.string.video_search_merge_both),
+                    merge.criterion.ordinal
+                ) { prefs.edit().putInt(VideoSearchPrefs.PREF_MERGE_CRITERION, it).apply(); merge = VideoSearchPrefs.mergeConfig(prefs) }
+            }
+            item {
+                ChipChoice(
+                    stringResource(R.string.video_search_merge_title_level_title), stringResource(R.string.video_search_merge_title_level_summary),
+                    listOf(0 to R.string.video_search_level_strict, 1 to R.string.video_search_level_normal, 2 to R.string.video_search_level_loose), merge.titleLevel
+                ) { prefs.edit().putInt(VideoSearchPrefs.PREF_MERGE_TITLE_LEVEL, it).apply(); merge = VideoSearchPrefs.mergeConfig(prefs) }
+            }
+            item {
+                ChipChoice(
+                    stringResource(R.string.video_search_merge_duration_level_title), stringResource(R.string.video_search_merge_duration_level_summary),
+                    listOf(0 to R.string.video_search_level_strict, 1 to R.string.video_search_level_normal, 2 to R.string.video_search_level_loose), merge.durationLevel
+                ) { prefs.edit().putInt(VideoSearchPrefs.PREF_MERGE_DURATION_LEVEL, it).apply(); merge = VideoSearchPrefs.mergeConfig(prefs) }
+            }
+            item {
+                val noneLabel = stringResource(R.string.video_search_merge_preferred_none)
+                DialogChoice(
+                    stringResource(R.string.video_search_merge_preferred_title),
+                    listOf("" to noneLabel) + sources.map { it.id to it.name }, merge.preferredSourceId
+                ) { prefs.edit().putString(VideoSearchPrefs.PREF_MERGE_PREFERRED, it).apply(); merge = VideoSearchPrefs.mergeConfig(prefs) }
+            }
+            item {
+                DialogChoice(
+                    stringResource(R.string.video_search_default_sort_title),
+                    listOf(
+                        ResultSort.RELEVANCE to R.string.video_search_sort_relevance, ResultSort.DURATION_DESC to R.string.video_search_sort_longest,
+                        ResultSort.DURATION_ASC to R.string.video_search_sort_shortest, ResultSort.SOURCES_DESC to R.string.video_search_sort_sources,
+                        ResultSort.SOURCE to R.string.video_search_sort_site
+                    ).map { it.first.name to stringResource(it.second) }, defaultSort.name
+                ) { prefs.edit().putString(VideoSearchPrefs.PREF_DEFAULT_SORT, it).apply(); defaultSort = VideoSearchPrefs.defaultSort(prefs) }
+            }
             item { SectionTitle(stringResource(R.string.video_search_data_title)) }
             item {
                 ActionRow(stringResource(R.string.video_search_history_clear)) {
@@ -218,6 +263,58 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
             containerColor = colors.popupBackground,
             text = { Text(text, color = colors.popupText, fontSize = 14.sp) },
             confirmButton = { TextButton(onClick = { message = null }) { Text(stringResource(R.string.video_search_ok), color = colors.primary) } }
+        )
+    }
+}
+
+/** Wybór jednej z kilku opcji w rzędzie przycisków; [options] to pary (wartość, napis). */
+@Composable
+private fun ChipChoice(title: String, summary: String, options: List<Pair<Int, Int>>, current: Int, onPick: (Int) -> Unit) {
+    val colors = LocalClintColors.current
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(title, color = colors.onSurface, fontSize = 15.sp)
+        Text(summary, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, label) ->
+                val selected = current == value
+                val shape = RoundedCornerShape(50)
+                Box(
+                    Modifier.clip(shape).background(if (selected) colors.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .border(1.dp, if (selected) colors.primary else colors.divider, shape)
+                        .clickable { onPick(value) }.padding(horizontal = 12.dp, vertical = 7.dp)
+                ) { Text(stringResource(label), color = if (selected) colors.primary else colors.onSurface, fontSize = 13.sp) }
+            }
+        }
+    }
+}
+
+/** Wybór z dłuższej listy w oknie: wiersz pokazuje tytuł i bieżący wybór. */
+@Composable
+private fun DialogChoice(title: String, options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+    val colors = LocalClintColors.current
+    var open by remember { mutableStateOf(false) }
+    val label = options.firstOrNull { it.first == current }?.second ?: options.firstOrNull()?.second.orEmpty()
+    Column(Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(title, color = colors.onSurface, fontSize = 15.sp)
+        Text(label, color = colors.primary, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            containerColor = colors.popupBackground,
+            title = { Text(title, color = colors.popupText, fontSize = 18.sp) },
+            text = {
+                Column {
+                    options.forEach { (value, text) ->
+                        Text(
+                            text, color = if (value == current) colors.primary else colors.popupText, fontSize = 15.sp,
+                            fontWeight = if (value == current) FontWeight.Medium else FontWeight.Normal,
+                            modifier = Modifier.fillMaxWidth().clickable { open = false; onPick(value) }.padding(vertical = 12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {}
         )
     }
 }

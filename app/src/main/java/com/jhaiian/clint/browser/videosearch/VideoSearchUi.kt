@@ -36,6 +36,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,7 +52,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,10 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
-import com.jhaiian.clint.browser.markers.MarkerPalette
-import com.jhaiian.clint.browser.markers.PageMarkDialog
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import java.util.Locale
 
@@ -196,6 +193,15 @@ private fun ProgressList(c: VideoSearchController) {
                     },
                     color = colors.secondaryText, fontSize = 12.sp, maxLines = 1
                 )
+                if (p.status == SourceStatus.FAILED || p.status == SourceStatus.TIMEOUT) {
+                    Text(stringResource(R.string.video_search_retry), color = colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable { c.retry(s.id) }.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp))
+                }
+            }
+            if (p.status == SourceStatus.LOADING || p.status == SourceStatus.WAITING) {
+                val fraction = if (p.status == SourceStatus.WAITING) 0f else ((p.page - 1).coerceAtLeast(0) + 0.5f) / p.pages.coerceAtLeast(1)
+                LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, color = colors.primary, trackColor = colors.divider,
+                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 2.dp).height(2.dp))
             }
         }
     }
@@ -227,46 +233,80 @@ private fun HistoryList(c: VideoSearchController, onPick: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MergeBar(c: VideoSearchController) {
+    val cfg = c.mergeConfig
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        Chip(stringResource(R.string.video_search_merge_toggle), cfg.enabled) { c.setMergeEnabled(!cfg.enabled) }
+        if (cfg.enabled) {
+            Chip(stringResource(R.string.video_search_merge_name), cfg.criterion == MergeCriterion.NAME) { c.setMergeCriterion(MergeCriterion.NAME) }
+            Chip(stringResource(R.string.video_search_merge_duration), cfg.criterion == MergeCriterion.DURATION) { c.setMergeCriterion(MergeCriterion.DURATION) }
+            Chip(stringResource(R.string.video_search_merge_both), cfg.criterion == MergeCriterion.BOTH) { c.setMergeCriterion(MergeCriterion.BOTH) }
+        }
+    }
+}
+
 @Composable
 private fun ResultList(c: VideoSearchController) {
     val colors = LocalClintColors.current
-    val rows = c.rows()
-    val prefs = PreferenceManager.getDefaultSharedPreferences(LocalContext.current)
+    val rows = c.rows
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            Text(stringResource(R.string.video_search_results_count, rows.size), color = colors.secondaryText, fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+        item(key = "merge-bar") { MergeBar(c) }
+        item(key = "count") {
+            val groups = rows.count { it.sources > 1 }
+            Text(
+                if (groups > 0) stringResource(R.string.video_search_results_count_groups, rows.size, groups) else stringResource(R.string.video_search_results_count, rows.size),
+                color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+            )
         }
-        items(rows, key = { it.primary.url }) { row ->
-            ResultItem(c, row.primary, prefs, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
-            if (row.alternates.isNotEmpty()) {
-                val open = row.primary.url in c.expanded
-                Text(
-                    stringResource(R.string.video_search_other_sources, row.alternates.size), color = colors.primary, fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 154.dp, bottom = 4.dp).clickable { c.toggleExpanded(row.primary.url) }
-                )
-                if (open) row.alternates.forEach { alt ->
-                    ResultItem(c, alt, prefs, compact = true, onClick = { c.open(alt) }, onLongClick = { c.menuTarget = alt })
-                }
+        items(rows, key = { it.key }) { row ->
+            if (row.sources == 1) {
+                ResultItem(row.primary, badge = 0, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
+            } else {
+                val open = row.key in c.expanded
+                ResultItem(row.primary, badge = row.sources, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
+                if (open) GroupSources(c, row)
             }
         }
     }
 }
 
+/** Rozwinięta grupa: każda strona z własnym tytułem i czasem oraz akcjami „Otwórz” i „Wyślij do MPV”. */
+@Composable
+private fun GroupSources(c: VideoSearchController, row: ResultRow) {
+    val colors = LocalClintColors.current
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 6.dp)
+        .background(colors.surface, RoundedCornerShape(8.dp)).padding(vertical = 4.dp)) {
+        row.members.forEach { m ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(m.sourceName + if (m.durationSec > 0) " · " + formatDuration(m.durationSec) else "", color = colors.primary, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(m.title, color = colors.onSurface, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(stringResource(R.string.video_search_open_short), color = colors.primary, fontSize = 13.sp,
+                    modifier = Modifier.clickable { c.open(m) }.padding(horizontal = 8.dp, vertical = 8.dp))
+                Text(stringResource(R.string.video_search_send_mpv_short), color = colors.primary, fontSize = 13.sp,
+                    modifier = Modifier.clickable { c.sendToMpv(m) }.padding(horizontal = 8.dp, vertical = 8.dp))
+            }
+        }
+        Text(stringResource(R.string.video_search_split_group), color = colors.secondaryText, fontSize = 12.sp,
+            modifier = Modifier.clickable { c.split(row) }.padding(horizontal = 10.dp, vertical = 8.dp))
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultItem(
-    c: VideoSearchController, r: SearchResult, prefs: android.content.SharedPreferences,
-    compact: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit
-) {
+private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
     val colors = LocalClintColors.current
-    val slot = c.markedSlot(r)
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = if (compact) 28.dp else 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
     ) {
-        Box(Modifier.width(if (compact) 100.dp else 128.dp).height(if (compact) 56.dp else 72.dp).clip(RoundedCornerShape(8.dp))) {
+        Box(Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(8.dp))) {
             RemoteThumbnail(r.thumbUrl, r.url, Modifier.fillMaxSize())
             if (r.durationSec > 0) {
                 Text(
@@ -275,14 +315,20 @@ private fun ResultItem(
                         .background(Color(0xB3000000)).padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
-            if (slot != null) {
-                Box(Modifier.align(Alignment.TopStart).padding(4.dp).size(12.dp).clip(CircleShape)
-                    .background(MarkerPalette.color(prefs, slot)).border(1.5.dp, Color.White, CircleShape))
+            if (badge > 1) {
+                Text(
+                    "×$badge", color = colors.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp).clip(RoundedCornerShape(4.dp))
+                        .background(colors.primary).padding(horizontal = 5.dp, vertical = 1.dp)
+                )
             }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(r.title, color = colors.onSurface, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(r.sourceName, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                if (badge > 1) stringResource(R.string.video_search_group_sources, badge) else r.sourceName,
+                color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }
@@ -299,7 +345,6 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
     val colors = LocalClintColors.current
     val target = c.menuTarget
     if (target != null) {
-        val marked = c.markedSlot(target) != null
         AlertDialog(
             onDismissRequest = { c.menuTarget = null },
             containerColor = colors.popupBackground,
@@ -308,23 +353,11 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
                 Column {
                     MenuItem(R.string.video_search_menu_open) { c.menuTarget = null; c.open(target) }
                     MenuItem(R.string.video_search_menu_mpv) { c.menuTarget = null; c.sendToMpv(target) }
-                    if (c.markKey(target) != null) {
-                        MenuItem(if (marked) R.string.video_search_menu_marked else R.string.video_search_menu_mark) { c.menuTarget = null; c.markTarget = target }
-                    }
                     MenuItem(R.string.video_search_menu_copy) { c.menuTarget = null; c.copy(target) }
                 }
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { c.menuTarget = null }) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }
-        )
-    }
-    val mark = c.markTarget
-    if (mark != null) {
-        PageMarkDialog(
-            currentSlot = c.markedSlot(mark),
-            onPick = { slot, tags -> c.markTarget = null; c.applyMark(mark, slot, tags) },
-            onRemove = { c.markTarget = null; c.removeMark(mark) },
-            onCancel = { c.markTarget = null }
         )
     }
     if (c.sortDialog) {
@@ -337,12 +370,14 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
                     listOf(
                         ResultSort.RELEVANCE to R.string.video_search_sort_relevance,
                         ResultSort.DURATION_DESC to R.string.video_search_sort_longest,
-                        ResultSort.DURATION_ASC to R.string.video_search_sort_shortest
+                        ResultSort.DURATION_ASC to R.string.video_search_sort_shortest,
+                        ResultSort.SOURCES_DESC to R.string.video_search_sort_sources,
+                        ResultSort.SOURCE to R.string.video_search_sort_site
                     ).forEach { (mode, label) ->
                         Text(
                             stringResource(label), color = if (c.sort == mode) colors.primary else colors.popupText, fontSize = 15.sp,
                             fontWeight = if (c.sort == mode) FontWeight.Medium else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth().clickable { c.sort = mode; c.sortDialog = false }.padding(vertical = 12.dp)
+                            modifier = Modifier.fillMaxWidth().clickable { c.setSort(mode); c.sortDialog = false }.padding(vertical = 12.dp)
                         )
                     }
                 }

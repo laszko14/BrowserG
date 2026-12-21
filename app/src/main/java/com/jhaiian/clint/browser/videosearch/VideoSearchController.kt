@@ -9,9 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.jhaiian.clint.R
-import com.jhaiian.clint.browser.markers.PageMarkers
-import com.jhaiian.clint.browser.markers.SqliteVideoMarkerStore
-import com.jhaiian.clint.browser.markers.TitleRules
 import com.jhaiian.clint.browser.markers.sendPageUrlToMpv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,13 +32,23 @@ internal class VideoSearchController(
     var results by mutableStateOf<List<SearchResult>>(emptyList())
     var searching by mutableStateOf(false)
     var searched by mutableStateOf(false)
-    var sort by mutableStateOf(ResultSort.RELEVANCE)
+    var sort by mutableStateOf(VideoSearchPrefs.defaultSort(prefs))
     var history by mutableStateOf<List<SearchHistoryEntry>>(emptyList())
     var expanded by mutableStateOf<Set<String>>(emptySet())
-    var markedSlots by mutableStateOf<Map<String, Int>>(emptyMap())
+
+    /** Ustawienia scalania (zapamiętane w preferencjach) i wiersze listy: grupy albo pojedyncze wyniki. */
+    var mergeConfig by mutableStateOf(VideoSearchPrefs.mergeConfig(prefs))
+        private set
+    var rows by mutableStateOf<List<ResultRow>>(emptyList())
+        private set
+
+    /** Wyniki, które użytkownik rozdzielił ze scalonej grupy (do końca tego wyszukiwania). */
+    private var detached: Set<String> = emptySet()
+    private var generation = 0
+    private var activeRuns = 0
+    private var lastQuery = ""
 
     var menuTarget by mutableStateOf<SearchResult?>(null)
-    var markTarget by mutableStateOf<SearchResult?>(null)
     var sortDialog by mutableStateOf(false)
     var clearHistoryDialog by mutableStateOf(false)
 
@@ -56,7 +63,7 @@ internal class VideoSearchController(
                     if (query.isEmpty()) query = last.first
                     results = last.second
                     searched = true
-                    refreshMarks()
+                    recompute()
                 }
             }
         }
@@ -95,34 +102,107 @@ internal class VideoSearchController(
         VideoSearchPrefs.addHistory(prefs, q)
         history = VideoSearchPrefs.history(prefs)
         results = emptyList()
-        markedSlots = emptyMap()
+        detached = emptySet()
         expanded = emptySet()
+        lastQuery = q
         progress = chosen.associate { it.id to SourceProgress() }
+        activeRuns = 1
         searching = true
         searched = true
+        recompute()
         engine.search(
             query = q,
             sources = chosen,
-            onProgress = { id, state -> progress = progress + (id to state) },
-            onBatch = { batch ->
-                results = results + batch
-                refreshMarks()
-            },
-            onFinished = {
-                searching = false
-                val snapshot = results
-                scope.launch(Dispatchers.IO) { VideoSearchPrefs.saveLast(context, q, snapshot) }
-            }
+            onProgress = ::onProgress,
+            onBatch = ::onBatch,
+            onFinished = ::runFinished
         )
+    }
+
+    /** Ponawia jedną stronę, która zgłosiła błąd albo nie odpowiedziała; reszta wyników zostaje. */
+    fun retry(sourceId: String) {
+        val source = sources.firstOrNull { it.id == sourceId } ?: return
+        val engine = engine ?: return
+        if (lastQuery.isEmpty()) return
+        activeRuns++
+        searching = true
+        engine.retry(lastQuery, source, ::onProgress, ::onBatch, ::runFinished)
+    }
+
+    private fun onProgress(id: String, state: SourceProgress) { progress = progress + (id to state) }
+
+    private fun onBatch(batch: List<SearchResult>) {
+        val known = results.mapTo(HashSet()) { it.sourceId + "\n" + it.url }
+        val fresh = batch.filter { known.add(it.sourceId + "\n" + it.url) }
+        if (fresh.isEmpty()) return
+        results = results + fresh
+        recompute()
+    }
+
+    private fun runFinished() {
+        activeRuns = (activeRuns - 1).coerceAtLeast(0)
+        if (activeRuns > 0) return
+        searching = false
+        recompute()
+        val snapshot = results
+        val q = lastQuery
+        scope.launch(Dispatchers.IO) { VideoSearchPrefs.saveLast(context, q, snapshot) }
     }
 
     fun stop() {
         engine?.cancel()
+        activeRuns = 0
         searching = false
         progress = progress.mapValues { (_, v) -> if (v.status == SourceStatus.WAITING || v.status == SourceStatus.LOADING) v.copy(status = SourceStatus.TIMEOUT) else v }
+        recompute()
     }
 
-    fun rows(): List<ResultRow> = ResultAggregator.sort(ResultAggregator.rows(results, merge = false), sort)
+    /**
+     * Przelicza wiersze poza głównym wątkiem (scalanie i sortowanie kilkuset wyników). W trakcie wyszukiwania wiersze
+     * zostają w kolejności napływu, a nowe wyniki dochodzą na koniec lub do istniejącej grupy; wybrane sortowanie
+     * zastosuje się po zakończeniu, żeby lista nie skakała pod palcem.
+     */
+    private fun recompute() {
+        val snapshot = results
+        val cfg = mergeConfig
+        val det = detached
+        val mode = sort
+        val live = searching
+        val gen = ++generation
+        scope.launch {
+            val built = withContext(Dispatchers.Default) {
+                val grouped = ResultAggregator.rows(snapshot, cfg, det)
+                if (live) grouped else ResultAggregator.sort(grouped, mode)
+            }
+            if (gen == generation) rows = built
+        }
+    }
+
+    fun setSort(mode: ResultSort) {
+        sort = mode
+        recompute()
+    }
+
+    fun setMergeEnabled(on: Boolean) {
+        VideoSearchPrefs.setMergeEnabled(prefs, on)
+        mergeConfig = VideoSearchPrefs.mergeConfig(prefs)
+        expanded = emptySet()
+        recompute()
+    }
+
+    fun setMergeCriterion(criterion: MergeCriterion) {
+        prefs.edit().putInt(VideoSearchPrefs.PREF_MERGE_CRITERION, criterion.ordinal).apply()
+        mergeConfig = VideoSearchPrefs.mergeConfig(prefs)
+        expanded = emptySet()
+        recompute()
+    }
+
+    /** Rozdziela grupę na pojedyncze wyniki; zostają osobno, dopóki nie ruszy nowe wyszukiwanie. */
+    fun split(row: ResultRow) {
+        detached = detached + row.members.map { it.url }
+        expanded = expanded - row.key
+        recompute()
+    }
 
     fun open(result: SearchResult) = onOpen(result.url)
 
@@ -133,38 +213,6 @@ internal class VideoSearchController(
     }
 
     fun sendToMpv(result: SearchResult) = sendPageUrlToMpv(context, result.url)
-
-    fun markKey(result: SearchResult): String? = PageMarkers.keyFor(result.url)
-
-    fun markedSlot(result: SearchResult): Int? = markedSlots[result.url]
-
-    /** Dopisuje kolory już oznaczonych filmów do wyników (ten sam klucz co przy oznaczaniu miniatur). */
-    fun refreshMarks() {
-        val snapshot = results.map { it.url }
-        scope.launch {
-            val colors = withContext(Dispatchers.IO) {
-                runCatching {
-                    val keyByUrl = snapshot.mapNotNull { url -> PageMarkers.keyFor(url)?.let { url to it } }
-                    val marked = SqliteVideoMarkerStore(context.applicationContext).markedColors(profile, keyByUrl.map { it.second }.toSet())
-                    keyByUrl.mapNotNull { (url, key) -> marked[key]?.let { url to it } }.toMap()
-                }.getOrDefault(emptyMap())
-            }
-            markedSlots = colors
-        }
-    }
-
-    fun applyMark(result: SearchResult, slot: Int, tagIds: List<Long>) {
-        val key = markKey(result) ?: run { Toast.makeText(context, R.string.video_markers_action_failed, Toast.LENGTH_SHORT).show(); return }
-        val title = TitleRules.suggest(prefs, com.jhaiian.clint.browser.markers.MarkerScoring.hostOf(result.url), result.title)
-        PageMarkers.apply(context, profile, key, result.url, true, slot, title, tagIds)
-        markedSlots = markedSlots + (result.url to slot)
-    }
-
-    fun removeMark(result: SearchResult) {
-        val key = markKey(result) ?: return
-        PageMarkers.apply(context, profile, key, result.url, false, 0)
-        markedSlots = markedSlots - result.url
-    }
 
     fun deleteHistory(entry: SearchHistoryEntry) {
         VideoSearchPrefs.removeHistory(prefs, entry.query)
@@ -179,8 +227,10 @@ internal class VideoSearchController(
     fun clearLastResults() {
         scope.launch(Dispatchers.IO) { VideoSearchPrefs.clearLast(context) }
         results = emptyList()
+        detached = emptySet()
         searched = false
         progress = emptyMap()
+        recompute()
     }
 
     fun toggleExpanded(url: String) {

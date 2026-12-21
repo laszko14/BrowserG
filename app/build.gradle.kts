@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.laszko14.browserg"
         minSdk = 26
         targetSdk = 37
-        versionCode = 43
-        versionName = "0.9.34"
+        versionCode = 44
+        versionName = "0.9.35"
 
         externalNativeBuild {
             cmake {
@@ -172,4 +172,6 @@ dependencies {
     implementation("androidx.compose.material3.adaptive:adaptive-layout")
     implementation("androidx.compose.material3.adaptive:adaptive-navigation")
     implementation("androidx.activity:activity-compose:1.13.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
