@@ -49,6 +49,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,7 +96,16 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
             }
         }
         val requester = remember { FocusRequester() }
-        LaunchedEffect(Unit) { if (c.results.isEmpty()) runCatching { requester.requestFocus() } }
+        val windowInfo = LocalWindowInfo.current
+        LaunchedEffect(Unit) {
+            if (c.results.isEmpty()) {
+                // Klawiatura dopiero, gdy okno ma fokus i schowało już paski systemu. Otwarta wcześniej (w trakcie startu
+                // ekranu) odkrywa pasek stanu nad treścią bez odstępu i zasłania górny pasek z historią i ustawieniami.
+                snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                delay(KEYBOARD_DELAY_MS)
+                runCatching { requester.requestFocus() }
+            }
+        }
         val submit = { focus.clearFocus(); showHistory = false; c.search() }
         // Pole wyszukiwania w formie „pigułki”: ikona, tekst, czyszczenie i przycisk szukaj/zatrzymaj w jednej linii.
         Row(
@@ -496,3 +509,6 @@ private fun MenuItem(label: Int, onClick: () -> Unit) {
     val colors = LocalClintColors.current
     Text(stringResource(label), color = colors.popupText, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
 }
+
+/** Odstęp po uzyskaniu fokusu przez okno, zanim pole wyszukiwania otworzy klawiaturę. */
+private const val KEYBOARD_DELAY_MS = 150L

@@ -200,7 +200,8 @@
         <activity
             android:name=".browser.videosearch.VideoSearchActivity"
             android:exported="false"
-            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation" />
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
             android:name=".browser.videosearch.VideoSearchSettingsActivity"

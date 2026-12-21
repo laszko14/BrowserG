@@ -20,7 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.base.ClintActivity
@@ -78,6 +80,17 @@ internal class VideoSearchActivity : ClintActivity() {
         root.addView(hidden, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        // Pokazanie i schowanie klawiatury potrafi odsłonić schowany pasek stanu (rysowany wtedy nad treścią, bez odstępu):
+        // po każdej zmianie klawiatury ustawiamy paski jeszcze raz według ustawień.
+        var imeVisible = false
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val ime = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (ime != imeVisible) {
+                imeVisible = ime
+                v.post { if (!isFinishing) applyStatusBarVisibility() }
+            }
+            insets
+        }
         engine = VideoSearchEngine(this, hidden, prefs, lifecycleScope)
         controller?.engine = engine
     }
