@@ -470,7 +470,8 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
                     Text(stringResource(R.string.video_search_test_summary, mode, reason), color = colors.popupText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     if (log.isNotEmpty()) {
                         Text(stringResource(R.string.video_search_copy_log), color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable {
-                            val text = "BrowserG video search test\n[${source.name}] ${source.template} mode=${source.mode}\nquery: $query\n" + log.joinToString("\n") { "  $it" }
+                            val raw = "BrowserG video search test (adresy, nazwa strony i zapytanie ukryte)\n[${source.name}] ${source.template} mode=${source.mode}\nquery: {q} (${query.trim().length} znaków)\n" + log.joinToString("\n") { "  $it" }
+                            val text = VideoSearchLogRedactor(query, listOf(source.name to source.template)).redact(raw)
                             (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                                 .setPrimaryClip(android.content.ClipData.newPlainText("BrowserG log", text))
                             Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()

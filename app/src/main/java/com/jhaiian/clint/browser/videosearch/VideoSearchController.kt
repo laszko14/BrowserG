@@ -196,8 +196,9 @@ internal class VideoSearchController(
 
     /** Log diagnostyczny do schowka: zapytanie, ustawienia i przebieg każdej strony. */
     fun copyLog() {
-        val text = buildString {
-            append("BrowserG video search log\nquery: ").append(lastQuery).append('\n')
+        val redactor = VideoSearchLogRedactor(lastQuery, sources.map { it.name to it.template })
+        val raw = buildString {
+            append("BrowserG video search log (adresy, nazwy stron i zapytanie ukryte)\nquery: {q} (").append(lastQuery.length).append(" znaków)\n")
             append("pages=").append(VideoSearchPrefs.pages(prefs)).append(" limit=").append(VideoSearchPrefs.limit(prefs))
                 .append(" sensitivity=").append(VideoSearchPrefs.sensitivity(prefs)).append('\n')
             log.forEach { (id, lines) ->
@@ -208,6 +209,7 @@ internal class VideoSearchController(
                 lines.forEach { append("  ").append(it).append('\n') }
             }
         }
+        val text = redactor.redact(raw)
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             .setPrimaryClip(ClipData.newPlainText("BrowserG log", text))
         Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
