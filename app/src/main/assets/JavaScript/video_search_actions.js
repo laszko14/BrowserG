@@ -124,6 +124,52 @@
         return { ok: true, h: before };
     }
 
+    // Paginacja skryptem (adres się nie zmienia): klika w bloku paginacji numer [n] albo „Następna”.
+    function page(n) {
+        var boxes = document.querySelectorAll('[class*="pag" i], [id*="pag" i], nav, [role="navigation"]');
+        var target = null, nextEl = null;
+        for (var i = 0; i < boxes.length && !target; i++) {
+            if (!visible(boxes[i])) continue;
+            var els = boxes[i].querySelectorAll('a, button, [role="button"], [data-parameters], li, span');
+            for (var j = 0; j < els.length; j++) {
+                var el = els[j];
+                if (disabled(el)) continue;
+                var t = clean(el.textContent);
+                if (t === String(n)) {
+                    // Najgłębszy klikalny element z tym numerem (link w li, a nie samo li).
+                    var inner = el.querySelector('a, button, [role="button"], [data-parameters]');
+                    target = inner && clean(inner.textContent) === t ? inner : el;
+                    break;
+                }
+                var label = clean(el.getAttribute('aria-label') || el.getAttribute('title') || t);
+                var cls = String(el.getAttribute('class') || '');
+                if (!nextEl && (/^(next|następna|nastepna|dalej|›|»|>|→)( page| strona)?$/i.test(label) || /(^|\s|-|_)next(\s|-|_|$)/i.test(cls))) {
+                    nextEl = el.querySelector('a, button, [role="button"], [data-parameters]') || el;
+                }
+            }
+        }
+        var el2 = target || nextEl;
+        if (!el2) return { ok: false };
+        click(el2);
+        return { ok: true, label: clean(el2.textContent).slice(0, 12), by: target ? 'number' : 'next' };
+    }
+
+    // Nazwa strony w krótkich napisach do logu zamieniana na [site] (host, og:site_name, końcówka tytułu).
+    function siteMask() {
+        var words = [];
+        location.hostname.split('.').forEach(function (p) { if (p.length >= 4 && p !== 'www') words.push(p.toLowerCase()); });
+        var og = document.querySelector('meta[property="og:site_name"]');
+        if (og && og.getAttribute('content')) words.push(og.getAttribute('content'));
+        var parts = (document.title || '').split(/\s[|\-–—:]\s/);
+        if (parts.length > 1) words.push(parts[parts.length - 1]);
+        var keys = words.map(function (w) { return String(w).toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]/g, ''); }).filter(function (w) { return w.length >= 4; });
+        return function (text) {
+            var flat = String(text || '').toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]/g, '');
+            for (var i = 0; i < keys.length; i++) if (flat.indexOf(keys[i]) >= 0 || (flat.length >= 4 && keys[i].indexOf(flat) >= 0)) return '[site]';
+            return text;
+        };
+    }
+
     // Przewijanie krokami: najpierw kilka ekranów nad dół strony, potem po jednym ekranie ze zdarzeniami kółka i dotyku.
     function rewind() {
         var root = document.scrollingElement || document.documentElement;
@@ -166,6 +212,7 @@
             if (t === '2' || /[?&](page|p|pg|start|offset|from)=2\b|\/page\/2\b|\/2\/?(\?|$)/i.test(h)) num2++;
         }
         var tail = [];
+        var mask = siteMask();
         var nodes = document.querySelectorAll('a, button, [role="button"], [onclick]');
         var limit = root.scrollHeight * 0.65;
         for (var j = 0; j < nodes.length && tail.length < 8; j++) {
@@ -173,7 +220,7 @@
             var r = el.getBoundingClientRect();
             var top = r.top + window.scrollY;
             if (top < limit || r.width === 0 || r.height === 0) continue;
-            var label = (el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+            var label = mask((el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 24));
             var cls = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').replace(/\s+/g, '.').slice(0, 30);
             if (!label && !cls) continue;
             tail.push(el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (label ? ':' + label : ''));
@@ -217,6 +264,7 @@
             .map(function (k) { return k + 'x' + counts[k]; }).join(',');
         // Paginacja: elementy z „pag” w klasie lub nawigacja, ich liczba linków i napisy (cyfry, strzałki, krótkie słowa).
         var paging = [];
+        var mask = siteMask();
         var pags = document.querySelectorAll('[class*="pag" i], [id*="pag" i], nav, [role="navigation"], [class*="more" i], [class*="next" i]');
         for (var k = 0; k < pags.length && paging.length < 6; k++) {
             var el = pags[k];
@@ -225,10 +273,21 @@
             var labels = [];
             for (var m = 0; m < links.length && labels.length < 8; m++) {
                 var t = (links[m].textContent || links[m].getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 12);
-                if (t) labels.push(t);
+                if (t) labels.push(mask(t));
             }
             var c2 = String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '').trim().split(/\s+/)[0] || '';
             paging.push(el.tagName.toLowerCase() + (c2 ? '.' + c2.slice(0, 20) : '') + '[' + links.length + ':' + labels.join('|') + ']');
+        }
+        // Budowa linku numeru „2” w paginacji: nazwy atrybutów i rodzaj href (bez wartości), żeby wiedzieć, jak przechodzi dalej.
+        var two = null;
+        var cand = document.querySelectorAll('[class*="pag" i] a, [class*="pag" i] button, [class*="pag" i] [data-parameters], nav a');
+        for (var q = 0; q < cand.length && !two; q++) if (clean(cand[q].textContent) === '2') two = cand[q];
+        if (two) {
+            var h = two.getAttribute('href');
+            var kind = h == null ? 'none' : /^\s*#/.test(h) ? 'hash' : /^\s*javascript:/i.test(h) ? 'js' : /[?&][^=]+=2\b/.test(h) ? 'param' : /\/2\/?$|\/2\//.test(h) ? 'path' : 'other';
+            var names = [];
+            for (var r = 0; r < two.attributes.length && names.length < 12; r++) names.push(two.attributes[r].name);
+            paging.push('two:' + two.tagName.toLowerCase() + '{href=' + kind + ';' + names.join(',') + '}');
         }
         return {
             ok: true, lang: html.getAttribute('lang') || '', gen: gen ? gen.getAttribute('content') || '' : '', fw: fw.join('+'),
@@ -269,6 +328,7 @@
         if (action === 'step') return step();
         if (action === 'diag') return diag();
         if (action === 'probe') return probe();
+        if (/^page:\d+$/.test(action)) return page(parseInt(action.slice(5), 10));
     } catch (e) {
         return { ok: false, error: String(e && e.message || e).slice(0, 120) };
     }

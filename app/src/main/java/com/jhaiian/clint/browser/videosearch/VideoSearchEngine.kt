@@ -259,7 +259,7 @@ internal class VideoSearchEngine(
         var data = navigate(v, url, null)?.let { prepare(v, c, listener, it) } ?: return false
         if (inPage) {
             repeat(c.actions) {
-                val grown = if (c.mode == PagingMode.BUTTON) clickMore(v, data) else scrollMore(v, data)
+                val grown = if (c.mode == PagingMode.BUTTON) clickMore(v, data, it + 2) else scrollMore(v, data)
                 data = grown ?: return@repeat
             }
         }
@@ -320,7 +320,7 @@ internal class VideoSearchEngine(
                     dirty = true
                     navigate(v, target, current)?.let { prepare(v, c, listener, it) }
                 }
-                PagingMode.BUTTON -> clickMore(v, current)?.also { applicable = true }
+                PagingMode.BUTTON -> clickMore(v, current, next, c, listener)?.also { applicable = true }
                 PagingMode.SCROLL -> { applicable = true; scrollMore(v, current) }
                 PagingMode.AUTO -> null
             }
@@ -409,7 +409,7 @@ internal class VideoSearchEngine(
         log(c, listener, "p1 page: lang=${p.optString("lang")} gen=${p.optString("gen").take(30)} fw=${p.optString("fw")} vw=${p.optInt("vw")} dpr=${p.optString("dpr")} " +
             "iframes=${p.optInt("iframes")} videos=${p.optInt("videos")} forms=${p.optInt("forms")} inputs=${p.optInt("inputs")} noResults=${p.optBoolean("none")} " +
             "age=${p.optBoolean("age")} fixed=${p.optInt("fixed")} cards=${p.optString("cards").take(120)}")
-        log(c, listener, "p1 paging: ${p.optString("paging").take(300)}")
+        log(c, listener, "p1 paging: ${p.optString("paging").take(600)}")
     }
 
     /**
@@ -566,10 +566,20 @@ internal class VideoSearchEngine(
         data.optJSONArray("items")?.let { a -> if (a.length() == 0) "" else a.optJSONObject(a.length() - 1)?.optString("u").orEmpty() }.orEmpty()
 
     /** Klika „Pokaż więcej” i czeka na nowe kafelki. Null, gdy przycisku nie ma albo nic nie przybyło. */
-    private suspend fun clickMore(view: ClintWebView, before: JSONObject): JSONObject? {
+    /**
+     * „Pokaż więcej”, a gdy go nie ma i znamy numer strony [page]: kliknięcie numeru (albo „Następna”) w paginacji,
+     * która podmienia kafelki skryptem bez zmiany adresu. [waitGrowth] wykrywa też podmianę listy.
+     */
+    private suspend fun clickMore(
+        view: ClintWebView, before: JSONObject, page: Int = 0, c: SourceCursor? = null, listener: SearchListener? = null
+    ): JSONObject? {
         view.keepRenderingHidden()
         val r = act(view, "more")
-        if (r == null || !r.optBoolean("ok")) return null
+        if (r != null && r.optBoolean("ok")) return waitGrowth(view, before, BUTTON_WAIT_MS)
+        if (page < 2) return null
+        val p = act(view, "page:$page")
+        if (c != null && listener != null) log(c, listener, "p$page BUTTON pager click=${p?.optBoolean("ok") == true} by=${p?.optString("by").orEmpty()}")
+        if (p == null || !p.optBoolean("ok")) return null
         return waitGrowth(view, before, BUTTON_WAIT_MS)
     }
 

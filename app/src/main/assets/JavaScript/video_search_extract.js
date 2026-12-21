@@ -297,7 +297,8 @@
         var links = [];
         var urls = {};
         var cur = 0;
-        var as = document.querySelectorAll('a[href]');
+        // Także elementy bez href z numerem w data-parameters (paginacja doładowywana skryptem).
+        var as = document.querySelectorAll('a[href], [data-parameters]');
         var numbered = [];
         for (var i = 0; i < as.length && i < 4000; i++) {
             var text = clean(as[i].textContent);
