@@ -47,7 +47,10 @@ internal data class MergeConfig(
  *   w bieżących wynikach (rzadkie słowo, np. nazwisko, waży więcej niż pospolite); wynik to większa z miar:
  *   Dice (oba tytuły podobne) i zawieranie (krótszy tytuł prawie cały w dłuższym, gdy jedna strona dopisuje słowa);
  *   zgodność słów dokładna, z literówką albo sklejona („step mom” = „stepmom”);
+ * - różne formy tego samego słowa („bro”, „brother”; „mommy”, „mother”) liczą się jako jedno;
  * - liczby: różne numery części/odcinka albo różne lata blokują scalenie; numer tylko po jednej stronie nie;
+ *   długie numery (od 4 cyfr, np. „JOI 4238”) to zwykle identyfikator dopisany przez stronę: przy tej samej długości filmu
+ *   nic nie znaczą, bez jej potwierdzenia różne nadal blokują;
  * - długość i miniatura obniżają próg: prawie identyczna długość albo bardzo podobna miniatura (odcisk dHash).
  * Nowy wynik dołącza do grupy, gdy pasuje do któregokolwiek członka i co najmniej słabo do pierwszego (kotwicy), więc
  * grupy nie rozciągają się łańcuchem. Funkcje są czyste i można je wołać poza głównym wątkiem.
@@ -59,13 +62,23 @@ internal object ResultMerger {
     )
     private val stopWords = setOf(
         "the", "a", "an", "and", "with", "in", "on", "of", "to", "for", "by", "at", "from", "her", "his", "my", "is", "are",
-        "ft", "feat", "featuring", "vs", "z", "i", "w", "na", "do", "ze", "oraz", "the",
+        "you", "your", "will", "ft", "feat", "featuring", "vs", "z", "i", "w", "na", "do", "ze", "oraz", "the",
         // Przedrostki numerów: liczba za nimi i tak trafia do numerów części.
         "part", "pt", "vol", "volume", "ep", "episode", "odc", "odcinek", "czesc", "cz", "no", "nr", "scene", "sc"
     )
     private val resolution = Regex("^\\d{3,4}p$")
     private val resolutionNumbers = setOf("240", "360", "480", "540", "720", "1080", "1440", "2160", "4320")
-    private val year = Regex("^(19|20)\\d\\d$")
+    private val year = Regex("^(19[5-9]\\d|20[0-3]\\d)$")
+    private val siteNumber = Regex("^\\d{4,}$")
+    /** Formy tego samego słowa (po [stem]) sprowadzone do jednej. */
+    private val synonyms: Map<String, String> = HashMap<String, String>().apply {
+        listOf("mom" to listOf("mommy", "mother", "mum", "mummy", "mama"), "dad" to listOf("daddy", "father"),
+            "brother" to listOf("bro"), "sister" to listOf("sis")).forEach { (base, forms) ->
+            forms.forEach { put(it, base); put("step$it", "step$base") }
+        }
+        put("gf", "girlfriend")
+        put("bf", "boyfriend")
+    }
     private val prefixedNumber = Regex("^(?:part|pt|vol|ep|episode|e|odc|cz|no|nr|sc|scene|p)?0*(\\d{1,3})$")
     private val seasonEpisode = Regex("^s0*(\\d{1,2})e0*(\\d{1,3})$")
     private val bracket = Regex("[\\[(【{][^\\])】}]{0,80}[\\])】}]")
@@ -90,6 +103,8 @@ internal object ResultMerger {
         val factors: FloatArray,
         val parts: Set<String>,
         val years: Set<String>,
+        /** Długie numery, zwykle identyfikator strony. */
+        val ids: Set<String>,
         val hash: Long?
     ) {
         var weights: FloatArray = factors
@@ -99,9 +114,9 @@ internal object ResultMerger {
             private set
 
         // Dane policzone raz na tytuł, żeby porównanie pary (miliony par przy wynikach bez limitu) nie tworzyło obiektów.
-        val stems: Array<String> = Array(words.size) { stem(words[it]) }
+        val stems: Array<String> = Array(words.size) { canonical(words[it]) }
         /** Sąsiednie słowa sklejone w jedno („step” + „mom”), do porównania z [stems]. */
-        val joined: Array<String> = Array((words.size - 1).coerceAtLeast(0)) { stem(words[it] + words[it + 1]) }
+        val joined: Array<String> = Array((words.size - 1).coerceAtLeast(0)) { canonical(words[it] + words[it + 1]) }
         /** Zbiór liter słowa jako bity: literówka zmienia najwyżej dwa bity, więc większość par odpada bez liczenia odległości. */
         val letters: LongArray = LongArray(words.size) { i -> words[i].fold(0L) { m, ch -> m or (1L shl (ch.code and 63)) } }
     }
@@ -122,6 +137,9 @@ internal object ResultMerger {
         else -> w
     }
 
+    /** Słowo po odmianie i ujednoliceniu form. */
+    internal fun canonical(w: String): String = stem(w).let { synonyms[it] ?: it }
+
     /** Klasyfikacja tokenu z cyframi: null = pomijamy (rozdzielczość), inaczej (czy rok, wartość). */
     private fun number(t: String): Pair<Boolean, String>? {
         if (resolution.matches(t) || t in resolutionNumbers) return null
@@ -139,16 +157,18 @@ internal object ResultMerger {
         val factors = ArrayList<Float>()
         val parts = LinkedHashSet<String>()
         val years = LinkedHashSet<String>()
+        val ids = LinkedHashSet<String>()
         fun take(text: String, factor: Float) {
             for (t in VideoSearchMatcher.tokens(text)) {
                 if (words.size >= MAX_WORDS) return
                 if (t.any { it.isDigit() }) {
+                    if (siteNumber.matches(t) && t !in resolutionNumbers && !year.matches(t)) { ids += t; continue }
                     val (isYear, value) = number(t) ?: continue
                     if (isYear) years += value else parts += value
                     continue
                 }
                 if (t.length < 2 || t in noise || t in stopWords || t in siteNoise) continue
-                val w = stem(t)
+                val w = canonical(t)
                 if (w in words) continue
                 words += w
                 factors += factor
@@ -157,11 +177,11 @@ internal object ResultMerger {
         take(main, 1f)
         take(inBrackets, BRACKET_FACTOR)
         if (words.isNotEmpty() && factors.all { it < 1f }) factors.indices.forEach { factors[it] = 1f }
-        if (words.isEmpty() && parts.isEmpty() && years.isEmpty()) {
+        if (words.isEmpty() && parts.isEmpty() && years.isEmpty() && ids.isEmpty()) {
             // Sam szum: porównujemy surowe słowa, żeby tytuł „HD Video” nie pasował do wszystkiego.
             VideoSearchMatcher.tokens(raw).distinct().take(MAX_WORDS).forEach { words += it; factors += 1f }
         }
-        return Prepared(result, words, factors.toFloatArray(), parts, years, hash)
+        return Prepared(result, words, factors.toFloatArray(), parts, years, ids, hash)
     }
 
     /** Tokeny nazwy strony (np. „xvideos”, „com”), które nie niosą treści tytułu. */
@@ -181,7 +201,11 @@ internal object ResultMerger {
      * filmu potwierdza parę); inaczej od 3, żeby samo „imię nazwisko” nie łączyło wszystkich filmów tej osoby.
      */
     internal fun titleScore(a: Prepared, b: Prepared, allowShortContainment: Boolean = false): Float {
-        if (a.words.isEmpty() || b.words.isEmpty()) return if (a.words.isEmpty() && b.words.isEmpty() && a.parts.isNotEmpty() && a.parts == b.parts) 1f else 0f
+        if (a.words.isEmpty() || b.words.isEmpty()) {
+            // Tytuły z samych numerów: muszą być takie same.
+            val numbersA = a.parts + a.ids
+            return if (a.words.isEmpty() && b.words.isEmpty() && numbersA.isNotEmpty() && numbersA == b.parts + b.ids) 1f else 0f
+        }
         val na = a.words.size
         val nb = b.words.size
         var usedA = 0L
@@ -257,6 +281,14 @@ internal object ResultMerger {
         return h
     }
 
+    /** Liczba wspólnych słów, także sklejonych po jednej stronie; słowa z nawiasów się nie liczą. */
+    private fun commonWords(a: Prepared, b: Prepared): Int {
+        var n = 0
+        for (i in a.stems.indices) if (a.factors[i] >= 1f && (a.stems[i] in b.stems || a.stems[i] in b.joined)) n++
+        for (w in a.joined) if (w in b.stems) n++
+        return n
+    }
+
     /** Ocena pary; null, gdy coś wyklucza scalenie (inne numery, lata albo zbyt różna długość). */
     internal fun evaluate(a: Prepared, b: Prepared, cfg: MergeConfig): Verdict? {
         val da = a.result.durationSec
@@ -266,6 +298,8 @@ internal object ResultMerger {
         if (cfg.criterion == MergeCriterion.DURATION && known) return if (durationOk) Verdict(1f, 0f) else null
         if (a.parts.isNotEmpty() && b.parts.isNotEmpty() && a.parts != b.parts) return null
         if (a.years.isNotEmpty() && b.years.isNotEmpty() && a.years.intersect(b.years).isEmpty()) return null
+        val sameLength = known && abs(da - db) <= 2
+        if (!sameLength && a.ids.isNotEmpty() && b.ids.isNotEmpty() && a.ids != b.ids) return null
         val useDuration = cfg.criterion == MergeCriterion.BOTH && known
         if (useDuration && !durationOk) return null
         var threshold = cfg.titleThreshold
@@ -275,16 +309,22 @@ internal object ResultMerger {
             val d = hashDistance(a.hash, b.hash)
             threshold -= when { d <= 6 -> 0.3f; d <= 10 -> 0.15f; else -> 0f }
         }
-        return Verdict(titleScore(a, b, allowShortContainment = useDuration), max(threshold, MIN_THRESHOLD))
+        val score = titleScore(a, b, allowShortContainment = useDuration)
+        // Ten sam film pod innym tytułem: od stopnia „luźne” wystarczy co do sekundy ta sama długość (od 5 minut) i dwa
+        // wspólne słowa, np. nazwisko i temat. Pomyłka jest możliwa, dlatego ostrzejsze stopnie tego nie robią.
+        if (useDuration && cfg.titleLevel >= 2 && abs(da - db) <= 1 && da >= 300 && commonWords(a, b) >= 2) return Verdict(max(score, MIN_THRESHOLD), MIN_THRESHOLD)
+        return Verdict(score, max(threshold, MIN_THRESHOLD))
     }
 
-    /** Powtórzone nagranie na jednej stronie: prawie ten sam tytuł i ta sama długość (bez długości tytuł musi być identyczny). */
-    private fun sameVideo(a: Prepared, b: Prepared): Boolean {
-        if (a.parts != b.parts) return false
+    /**
+     * Czy dwa wpisy z jednej strony mogą być tym samym nagraniem: ta sama długość (±2 s); podobieństwo tytułów sprawdza
+     * wtedy zwykła ocena grupy. Bez długości, i przy scalaniu po samej długości, tytuł musi rozstrzygnąć sam.
+     */
+    private fun repeatedOnSite(a: Prepared, b: Prepared, cfg: MergeConfig): Boolean {
         val da = a.result.durationSec
         val db = b.result.durationSec
-        val score = titleScore(a, b, allowShortContainment = true)
-        return if (da > 0 && db > 0) abs(da - db) <= 2 && score >= 0.9f else score >= 0.98f
+        if (da <= 0 || db <= 0) return a.parts == b.parts && a.ids == b.ids && titleScore(a, b) >= 0.98f
+        return abs(da - db) <= 2 && (cfg.criterion != MergeCriterion.DURATION || titleScore(a, b, allowShortContainment = true) >= 0.65f)
     }
 
     private class Group(val anchor: Prepared, val closed: Boolean) {
@@ -301,7 +341,7 @@ internal object ResultMerger {
         for (g in groups) {
             if (g.closed) continue
             // Ta sama strona bywa w grupie tylko wtedy, gdy pokazuje to samo nagranie dwa razy.
-            if (p.result.sourceId in g.sourceIds && g.prepared.any { it.result.sourceId == p.result.sourceId && !sameVideo(it, p) }) continue
+            if (p.result.sourceId in g.sourceIds && g.prepared.any { it.result.sourceId == p.result.sourceId && !repeatedOnSite(it, p, cfg) }) continue
             val anchor = evaluate(g.anchor, p, cfg) ?: continue
             if (anchor.score < anchor.threshold - CHAIN_SLACK) continue
             var margin = if (anchor.accepted) anchor.margin else Float.NEGATIVE_INFINITY
@@ -329,7 +369,7 @@ internal object ResultMerger {
         results.forEachIndexed { i, r ->
             val p = prepared[i]
             if (p == null) {
-                groups.add(Group(Prepared(r, emptyList(), FloatArray(0), emptySet(), emptySet(), null), closed = true).also { it.members.add(r); it.sourceIds.add(r.sourceId) })
+                groups.add(Group(Prepared(r, emptyList(), FloatArray(0), emptySet(), emptySet(), emptySet(), null), closed = true).also { it.members.add(r); it.sourceIds.add(r.sourceId) })
                 return@forEachIndexed
             }
             val best = bestGroup(groups, p, cfg)
@@ -340,7 +380,7 @@ internal object ResultMerger {
 
     /**
      * Dzieli [results] na wiersze. [detached] to adresy wyników wyłączonych ze scalania („rozdziel grupę”): zostają osobno
-     * i nie przyjmują innych. Wynik z tej samej strony co członek grupy wchodzi do niej tylko jako powtórka ([sameVideo]). [hashes]: odciski miniatur
+     * i nie przyjmują innych. Wynik z tej samej strony co członek grupy wchodzi do niej tylko jako powtórka ([repeatedOnSite]). [hashes]: odciski miniatur
      * (adres miniatury → dHash), jeśli już policzone.
      */
     fun group(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap()): List<ResultRow> =

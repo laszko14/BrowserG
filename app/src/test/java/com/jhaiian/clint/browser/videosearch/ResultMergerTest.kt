@@ -83,8 +83,10 @@ class ResultMergerTest {
         val repeated = ResultMerger.group(listOf(r("Lani – Cool Mom", 1978, "a"), r("Lani - Cool Mom", 1978, "a")), both)
         assertEquals(1, repeated.size)
         // Podobne, ale różne filmy z jednej strony zostają osobno, także przy scalaniu po samej długości.
-        val other = listOf(r("Lani cool mom kitchen", 1978, "a"), r("Lani cool mom garden", 1978, "a"))
+        val other = listOf(r("Lani cool mom kitchen", 1978, "a"), r("Lani cool mom garden", 1700, "a"))
         listOf(both, name, length, both.copy(titleLevel = 3)).forEach { assertEquals(2, ResultMerger.group(other, it).size) }
+        val sameLength = listOf(r("Rainy city walk", 1978, "a"), r("Lani cool mom garden", 1978, "a"))
+        listOf(both, name, length, both.copy(titleLevel = 3)).forEach { assertEquals(2, ResultMerger.group(sameLength, it).size) }
     }
 
     @Test fun pairsFromUserScreenshotsMerge() {
@@ -96,6 +98,37 @@ class ResultMergerTest {
         )
         assertEquals(1, ResultMerger.group(cool, both).size)
         assertEquals(1, ResultMerger.group(cool.reversed(), both).size)
+    }
+
+    private fun oneGroup(cfg: MergeConfig, dur: Int, vararg titles: String) {
+        // Najgorszy przypadek: wszystkie wpisy z jednej strony, dołączają do grupy z innej, w obu kolejnościach.
+        val list = titles.mapIndexed { i, t -> r(t, dur, if (i == 0) "other" else "same") }
+        assertEquals(titles[0], 1, ResultMerger.group(list, cfg).size)
+        assertEquals(titles[0], 1, ResultMerger.group(list.reversed(), cfg).size)
+    }
+
+    @Test fun siteNumbersAndExtraTagsFromOneSiteMerge() {
+        oneGroup(both, 1085, "FitKatieKarr – StepMommy’s JOI", "FitKatieKarr – StepMommy’s JOI 4238", "FitKatieKarr_-_StepMommy___s_JOI 58718")
+        oneGroup(both, 1085, "Fitkatiekarr – Step-Mommy Will Teach You", "FitKatieKarr – Step-Mommy Will Teach You StepMom Teaching Taboo", "FitKatieKarr – Step Mommy Will Teach You StepMommy Teach Roleplay")
+        oneGroup(both, 1221, "Fitkatiekarr – Talking Step-Mom Into", "FitKatieKarr – Talking Step-Mom into 4263", "FitKatieKarr – Talking Step-Mom into 991")
+        oneGroup(both, 1653, "Fitkatiekarr - Mommys Unclean Thots: Exposure Therapy", "FitKatieKarr – Mommy’s Unclean Thots: Exposure Therapy Extra 1728")
+        oneGroup(both, 2782, "Rheasweet – Dr Stepmommys Exam", "RheaSweet – Dr StepMommys Exam 3911", "RheaSweet – Dr StepMommys Exam")
+        oneGroup(both, 5899, "Rheasweet - A Story Of Mother And Son", "RheaSweet – Mother and Son Erotic Story 6520")
+        oneGroup(both, 1155, "Fitkatiekarr – Sister Shares Step Bro With Gf Virtual Pov", "fitkatiekarr Girls share Step Brother 4")
+    }
+
+    @Test fun differentLongNumbersBlockWithoutSameLength() {
+        assertEquals(2, ResultMerger.group(listOf(r("Hotel room 1408", 0, "a"), r("Hotel room 1409", 0, "b")), name).size)
+        assertEquals(2, ResultMerger.group(listOf(r("Hotel room 1408", 900, "a"), r("Hotel room 1409", 910, "b")), both).size)
+        // Numery części blokują nawet przy tej samej długości.
+        assertEquals(2, ResultMerger.group(listOf(r("Hotel room part 1", 900, "a"), r("Hotel room part 2", 900, "a")), both.copy(titleLevel = 3)).size)
+    }
+
+    @Test fun differentTitlesWithSameLengthMergeOnlyFromLooseLevel() {
+        val list = listOf(r("FitKatieKarr – StepMommy’s JOI", 1085, "a"), r("Fitkatiekarr – Step-Mommy Will Teach You Dancing Slowly", 1085, "b"))
+        assertEquals(listOf(2, 2, 1, 1), (0..3).map { ResultMerger.group(list, both.copy(titleLevel = it)).size })
+        val otherLength = listOf(list[0], list[1].copy(durationSec = 1095))
+        assertEquals(2, ResultMerger.group(otherLength, both.copy(titleLevel = 2)).size)
     }
 
     @Test fun fourTitleLevelsGoFromStrictToVeryLoose() {
