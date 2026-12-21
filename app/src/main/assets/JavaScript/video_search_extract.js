@@ -267,24 +267,38 @@
      * plus brakujące parametry, który serwer też rozumie. Obsługujemy też data-href / data-url.
      */
     function hrefOf(a) {
-        var u = sameOrigin(a.getAttribute('href'));
-        if (u && u !== here() && !/^\s*(#|javascript:)/i.test(a.getAttribute('href') || '')) return u;
+        var raw = a.getAttribute('href');
+        var u = sameOrigin(raw);
+        if (u && u !== here() && !/^\s*(#|javascript:)/i.test(raw || '')) return u;
+        // data-href / data-url tylko wtedy, gdy prowadzą gdzie indziej niż bieżąca strona (często jest tam samo „#”).
         var alt = a.getAttribute('data-href') || a.getAttribute('data-url');
-        if (alt && sameOrigin(alt)) return sameOrigin(alt);
+        var altUrl = alt && !/^\s*(#|javascript:)/i.test(alt) ? sameOrigin(alt) : '';
+        if (altUrl && altUrl !== here()) return altUrl;
         var params = a.getAttribute('data-parameters');
         if (!params) return u;
         try {
             var url = new URL(location.href);
             url.hash = '';
             var added = false;
+            // KVS: blok wyników da się pobrać bezpośrednio (mode=async&function=get_block), bez całej strony.
+            var block = a.getAttribute('data-block-id');
+            if (block && !url.searchParams.has('block_id')) {
+                url.searchParams.set('mode', 'async');
+                url.searchParams.set('function', 'get_block');
+                url.searchParams.set('block_id', block);
+            }
             params.split(';').forEach(function (pair) {
                 var i = pair.indexOf(':');
                 if (i < 1) return;
                 var value = pair.slice(i + 1).trim();
                 if (!value) return;
+                // Numery stron bywają z zerem na początku („02”); liczby podmieniamy zawsze (bieżący adres może mieć już =2).
+                var numeric = /^\d+$/.test(value);
+                if (numeric) value = String(parseInt(value, 10));
                 pair.slice(0, i).split('+').forEach(function (key) {
                     key = key.trim();
-                    if (!key || url.searchParams.has(key)) return;
+                    if (!key || (url.searchParams.has(key) && !numeric)) return;
+                    if (url.searchParams.get(key) === value) return;
                     url.searchParams.set(key, value);
                     added = true;
                 });

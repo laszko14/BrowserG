@@ -81,6 +81,9 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     var draft by remember { mutableStateOf<SourceDraft?>(null) }
     var deleteTarget by remember { mutableStateOf<SearchSource?>(null) }
     var testTarget by remember { mutableStateOf<SearchSource?>(null) }
+    var testAll by remember { mutableStateOf(false) }
+    // Zmiana po „Zapomnij”, żeby wiersze stron odczytały nauczony sposób na nowo.
+    var learnedVersion by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
 
     fun persist(list: List<SearchSource>) { sources = list; VideoSearchPrefs.saveSources(prefs, list) }
@@ -127,6 +130,17 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                     Column(Modifier.weight(1f)) {
                         Text(s.name, color = colors.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(s.host.ifEmpty { s.template }, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Sposób przechodzenia dalej, którego strona się nauczyła, z możliwością zapomnienia (np. po błędnym zgadnięciu).
+                        val learned = remember(s.id, learnedVersion) { VideoSearchPrefs.learnedPaging(prefs, s.id) }
+                        if (learned != null && s.mode == PagingMode.AUTO) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val detail = learned.pattern?.template?.substringAfter("://")?.substringAfter('/', "")?.let { "/$it" }.orEmpty()
+                                Text(stringResource(R.string.video_search_learned, modeLabel(learned.mode) + if (detail.isNotEmpty()) " $detail" else ""),
+                                    color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Text(stringResource(R.string.video_search_learned_forget), color = colors.primary, fontSize = 11.sp,
+                                    modifier = Modifier.clickable { VideoSearchPrefs.saveLearnedPaging(prefs, s.id, null); learnedVersion++ }.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                        }
                     }
                     Switch(checked = s.enabled, onCheckedChange = { on -> persist(sources.map { if (it.id == s.id) it.copy(enabled = on) else it }) })
                     if (tester != null) {
@@ -145,6 +159,9 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = ::addCurrentPage) { Text(stringResource(R.string.video_search_add_current), color = colors.primary) }
+                    if (tester != null && sources.any { it.enabled }) {
+                        TextButton(onClick = { testAll = true }) { Text(stringResource(R.string.video_search_test_all), color = colors.primary) }
+                    }
                     TextButton(onClick = { draft = SourceDraft(SearchSource("", "", "https://"), isNew = true) }) {
                         Icon(Icons.Filled.Add, null, tint = colors.primary, modifier = Modifier.size(18.dp))
                         Text(stringResource(R.string.video_search_add_manual), color = colors.primary)
@@ -258,7 +275,10 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
         })
     }
     testTarget?.let { target ->
-        if (tester != null) SourceTestDialog(target, prefs, tester, onClose = { tester.cancel(); testTarget = null })
+        if (tester != null) SourceTestDialog(target, prefs, tester, onClose = { tester.cancel(); testTarget = null; learnedVersion++ })
+    }
+    if (testAll && tester != null) {
+        TestAllDialog(sources.filter { it.enabled }, prefs, tester, onClose = { tester.cancel(); testAll = false; learnedVersion++ })
     }
     deleteTarget?.let { target ->
         AlertDialog(
@@ -484,6 +504,86 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
             TextButton(enabled = !running && query.isNotBlank(), onClick = { start() }) {
                 Text(stringResource(R.string.video_search_test_start), color = if (!running) colors.primary else colors.secondaryText)
             }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.video_search_test_close), color = colors.primary) } }
+    )
+}
+
+/**
+ * „Testuj wszystkie strony”: po kolei test każdej włączonej strony tą samą frazą i jeden zbiorczy, zanonimizowany raport
+ * (nagłówek, wynik i log każdej strony osobno).
+ */
+@Composable
+private fun TestAllDialog(list: List<SearchSource>, prefs: SharedPreferences, engine: VideoSearchEngine, onClose: () -> Unit) {
+    val colors = LocalClintColors.current
+    val context = LocalContext.current
+    var query by remember { mutableStateOf(VideoSearchPrefs.history(prefs).firstOrNull()?.query ?: "video") }
+    var index by remember { mutableStateOf(-1) }
+    var running by remember { mutableStateOf(false) }
+    val results = remember { mutableStateListOf<Pair<SearchSource, SourceProgress?>>() }
+    val logs = remember { HashMap<String, MutableList<String>>() }
+    val pages = VideoSearchPrefs.pages(prefs).coerceAtLeast(3)
+
+    fun runAt(i: Int) {
+        if (i >= list.size) { running = false; index = list.size; return }
+        index = i
+        val source = list[i]
+        var last: SourceProgress? = null
+        val lines = ArrayList<String>().also { logs[source.id] = it }
+        engine.test(source, query.trim(), pages, SearchListener(
+            onProgress = { _, p -> last = p },
+            onBatch = {},
+            onFinished = { results += source to last; runAt(i + 1) },
+            onLog = { _, line -> if (lines.size < 250) lines += line }
+        ))
+    }
+
+    fun report(): String {
+        val q = query.trim()
+        val raw = buildString {
+            append("BrowserG video search test – wszystkie strony (adresy, nazwy stron i zapytanie ukryte)\nquery: {q} (").append(q.length).append(" znaków) pages=").append(pages).append('\n')
+            results.forEach { (s, p) ->
+                append("\n[").append(s.name).append("] ").append(s.template).append(" mode=").append(s.mode).append('\n')
+                p?.let { append("status=").append(it.status).append(" reason=").append(it.reason).append(" found=").append(it.found).append(" pages=").append(it.page).append(" mode=").append(it.mode ?: "-").append('\n') }
+                logs[s.id].orEmpty().forEach { append("  ").append(it).append('\n') }
+            }
+        }
+        return VideoSearchLogRedactor(q, list.map { it.name to it.template }).redact(raw)
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!running) onClose() },
+        containerColor = colors.popupBackground,
+        title = { Text(stringResource(R.string.video_search_test_all), color = colors.popupText, fontSize = 18.sp) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(value = query, onValueChange = { query = it.take(100) }, singleLine = true, enabled = !running,
+                    modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.video_search_test_query)) })
+                results.forEach { (s, p) ->
+                    val reason = p?.let { reasonLabel(it.reason) } ?: stringResource(R.string.video_search_test_none)
+                    Text(stringResource(R.string.video_search_test_all_row, s.name, p?.found ?: 0, p?.page ?: 0, reason),
+                        color = colors.popupText, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (running && index in list.indices) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.primary)
+                        Text(stringResource(R.string.video_search_test_all_running, index + 1, list.size, list[index].name),
+                            color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (!running && results.isNotEmpty()) {
+                    Text(stringResource(R.string.video_search_copy_log), color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable {
+                        (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("BrowserG log", report()))
+                        Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
+                    }.padding(vertical = 4.dp))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !running && query.isNotBlank(), onClick = {
+                results.clear(); logs.clear(); running = true; runAt(0)
+            }) { Text(stringResource(R.string.video_search_test_start), color = if (!running) colors.primary else colors.secondaryText) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.video_search_test_close), color = colors.primary) } }
     )

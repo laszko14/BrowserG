@@ -124,6 +124,29 @@
         return { ok: true, h: before };
     }
 
+    // Pobranie strony w tle (te same ciasteczka), bez przeładowania karty; wynik odczytuje aplikacja osobnym skryptem.
+    function startFetch(url) {
+        if (!url || typeof fetch !== 'function') return { ok: false };
+        var F = window.__bgvsF = window.__bgvsF || {};
+        var id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        var st = F[id] = { s: 'pending', url: url };
+        var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (ctl) setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 20000);
+        var headers = /[?&]mode=async/.test(url) ? { 'X-Requested-With': 'XMLHttpRequest' } : {};
+        fetch(url, { credentials: 'include', redirect: 'follow', headers: headers, signal: ctl ? ctl.signal : undefined })
+            .then(function (r) { st.code = r.status; st.url = r.url || url; return r.text(); })
+            .then(function (t) { st.html = t; st.s = 'done'; })
+            .catch(function (e) { st.s = 'error'; st.err = String(e && e.message || e).slice(0, 80); });
+        return { ok: true, id: id };
+    }
+
+    // Stan strony do logu przy klikaniu: adres (do porównania), końcówka #, liczba zasobów sieciowych.
+    function state() {
+        var res = 0;
+        try { res = performance.getEntriesByType('resource').length; } catch (e) {}
+        return { ok: true, url: location.href.split('#')[0], hash: location.hash.length, res: res };
+    }
+
     // Paginacja skryptem (adres się nie zmienia): klika w bloku paginacji numer [n] albo „Następna”.
     function page(n) {
         var boxes = document.querySelectorAll('[class*="pag" i], [id*="pag" i], nav, [role="navigation"]');
@@ -228,7 +251,12 @@
         return {
             ok: true, h: root.scrollHeight, vh: window.innerHeight, y: Math.round(window.scrollY),
             grew: window.__bgvsH0 ? root.scrollHeight - window.__bgvsH0 : 0,
-            sentinel: sentinel, num2: num2, scrollers: scrollables().length, tail: tail
+            sentinel: sentinel, num2: num2, scrollers: scrollables().length, tail: tail,
+            total: (function () {
+                // Licznik wyników na stronie („1 234 results”), tylko liczba.
+                var m = /(\d[\d,. ]{0,9})\s*(results|videos|wyników|wynikow|filmów|filmow|treffer|résultats|resultados)\b/i.exec((document.body && document.body.innerText || '').slice(0, 30000));
+                return m ? m[1].replace(/[^\d]/g, '') : '';
+            })()
         };
     }
 
@@ -328,6 +356,8 @@
         if (action === 'step') return step();
         if (action === 'diag') return diag();
         if (action === 'probe') return probe();
+        if (action === 'fetch') return startFetch(String(window.__bgvsArg || ''));
+        if (action === 'state') return state();
         if (/^page:\d+$/.test(action)) return page(parseInt(action.slice(5), 10));
     } catch (e) {
         return { ok: false, error: String(e && e.message || e).slice(0, 120) };

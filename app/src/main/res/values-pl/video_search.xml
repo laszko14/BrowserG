@@ -137,4 +137,9 @@
     <string name="video_search_merge_label_on">Scalanie: %1$s</string>
     <string name="video_search_progress_summary">Strony: %1$d · wyniki: %2$d</string>
     <string name="video_search_hint_page_placeholder">Nie widać kolejnych stron. Jeśli strona ma numery stron, wpisz w ustawieniach jej adres z {page} w miejscu numeru.</string>
+    <string name="video_search_learned">Nauczony sposób: %1$s</string>
+    <string name="video_search_learned_forget">Zapomnij</string>
+    <string name="video_search_test_all">Testuj wszystkie strony</string>
+    <string name="video_search_test_all_row">%1$s: %2$d wyników, stron %3$d, koniec: %4$s</string>
+    <string name="video_search_test_all_running">Strona %1$d z %2$d: %3$s…</string>
 </resources>

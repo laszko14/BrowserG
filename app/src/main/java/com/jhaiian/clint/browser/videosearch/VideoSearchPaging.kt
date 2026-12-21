@@ -206,3 +206,35 @@ internal object PagePatterns {
         return null
     }
 }
+
+/**
+ * Odsiew pozycji, które nie są filmami z wyników: linki partnerskie i reklamowe (parametry `aff_sub`, `campaign`,
+ * `track`…), strona główna, działy typu kategorie, modelki, kanały, logowanie oraz obce domeny w bocznych listach.
+ */
+internal object ResultFilter {
+    private val AFFILIATE = Regex(
+        "(^|[?&])(aff|aff_id|aff_sub\\d*|affiliate|affiliate_id|campaign|campaign_id|utm_campaign|track|tracking|tour|realdomain|clickid|click_id|subid|sub_id|offer_id)=",
+        RegexOption.IGNORE_CASE
+    )
+    private val NON_VIDEO = setOf(
+        "categories", "category", "tags", "tag", "models", "model", "pornstars", "pornstar", "channels", "channel", "actors", "actor",
+        "studios", "studio", "search", "login", "signin", "signup", "register", "join", "members", "member", "user", "users", "profile",
+        "playlists", "playlist", "community", "live", "cams", "cam", "premium", "upload", "contact", "dmca", "terms", "privacy", "faq"
+    )
+    private val VIDEO_HINT = setOf("video", "videos", "watch", "v", "embed", "clip", "clips", "movie", "movies", "film", "play", "view")
+
+    fun isJunk(url: String, sourceHost: String, sideGroup: Int): Boolean {
+        val uri = runCatching { URI(url.trim().replace(" ", "%20")) }.getOrNull() ?: return false
+        val query = uri.rawQuery.orEmpty()
+        if (query.isNotEmpty() && AFFILIATE.containsMatchIn(query)) return true
+        val segments = uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }.map { it.lowercase() }
+        if (segments.isEmpty() && query.isEmpty()) return true
+        if (segments.isNotEmpty() && segments[0] in NON_VIDEO && segments.none { it in VIDEO_HINT }) return true
+        val host = uri.host?.lowercase()?.removePrefix("www.").orEmpty()
+        val base = sourceHost.lowercase().removePrefix("www.")
+        if (sideGroup > 0 && host.isNotEmpty() && base.isNotEmpty() && registrable(host) != registrable(base)) return true
+        return false
+    }
+
+    private fun registrable(host: String): String = host.split('.').takeLast(2).joinToString(".")
+}
