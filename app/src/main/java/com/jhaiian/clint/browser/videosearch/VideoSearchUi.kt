@@ -377,7 +377,7 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
                         Text(
                             stringResource(label), color = if (c.sort == mode) colors.primary else colors.popupText, fontSize = 15.sp,
                             fontWeight = if (c.sort == mode) FontWeight.Medium else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth().clickable { c.setSort(mode); c.sortDialog = false }.padding(vertical = 12.dp)
+                            modifier = Modifier.fillMaxWidth().clickable { c.applySort(mode); c.sortDialog = false }.padding(vertical = 12.dp)
                         )
                     }
                 }

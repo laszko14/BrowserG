@@ -178,7 +178,7 @@ internal class VideoSearchController(
         }
     }
 
-    fun setSort(mode: ResultSort) {
+    fun applySort(mode: ResultSort) {
         sort = mode
         recompute()
     }
