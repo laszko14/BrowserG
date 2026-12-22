@@ -536,10 +536,10 @@
 
   browser.webRequest.onHeadersReceived.addListener(extendFreshness, { urls: ["<all_urls>"] }, ["blocking", "responseHeaders"]);
 
-  function observe(d, headers, contentType) {
+  function observe(d, headers, contentType, body) {
     send({
       k: "obs", u: d.url, mt: d.method, t: typeMap[d.type] || "other", tab: d.tabId,
-      h: headers, page: pageUrlOf(d), ct: contentType
+      h: headers, page: pageUrlOf(d), ct: contentType, body: body
     }).catch(function () {});
   }
 
@@ -557,23 +557,66 @@
     var headers = pendingCaptures.get(d.requestId);
     if (!headers) return;
     pendingCaptures.delete(d.requestId);
-    if (!cfg.media || d.statusCode < 200 || d.statusCode >= 300) return;
+    if (!cfg.media || d.method !== "GET" || d.statusCode < 200 || d.statusCode >= 300) return;
     var info = responseInfo(d.responseHeaders);
-    if (segmentTypes[info.type] || nonMediaTypes.test(info.type)) return;
+    var url = parse(d.url);
+    if (!(url && ClintManifestReader.isManifestPath(url.pathname)) && (segmentTypes[info.type] || nonMediaTypes.test(info.type))) return;
     if (info.length >= 0 && info.length < MIN_CAPTURE_BYTES) return;
     observe(d, headers, info.type);
   }
 
+  function readOrSettle(d) {
+    var headers = pendingCaptures.get(d.requestId);
+    var url = headers && cfg.media ? parse(d.url) : null;
+    var info = url ? responseInfo(d.responseHeaders) : null;
+    if (!info || segmentTypes[info.type] || !ClintManifestReader.wants(d.type, d.method, d.statusCode, url.pathname, info.type, info.length)) {
+      settleCapture(d);
+      return {};
+    }
+    try {
+      var filter = browser.webRequest.filterResponseData(d.requestId);
+      pendingCaptures.delete(d.requestId);
+      ClintManifestReader.read(filter, function (text) {
+        observe(d, headers, info.type, text);
+      }, function () {
+        pendingCaptures.set(d.requestId, headers);
+        settleCapture(d);
+      });
+    } catch (e) {
+      pendingCaptures.set(d.requestId, headers);
+      settleCapture(d);
+    }
+    return {};
+  }
+
+  // Strona potrafi dopisywać token do adresów kawałków, którego nie ma w liście. Most do odtwarzacza go wtedy uzupełnia.
+  var segmentQueries = new Map();
+  function noteSegmentQuery(d, url) {
+    if (!url.search || d.tabId < 0) return;
+    var folder = d.tabId + " " + url.origin + url.pathname.slice(0, url.pathname.lastIndexOf("/") + 1);
+    var known = segmentQueries.get(folder);
+    var now = Date.now();
+    if (known && (known.search === url.search || now - known.at < 30000)) return;
+    segmentQueries.delete(folder);
+    segmentQueries.set(folder, { search: url.search, at: now });
+    if (segmentQueries.size > 200) segmentQueries.delete(segmentQueries.keys().next().value);
+    send({ k: "segq", u: d.url, tab: d.tabId }).catch(function () {});
+  }
+
   browser.webRequest.onSendHeaders.addListener(function (d) {
-    if (!cfg.media || d.method !== "GET" || !observed[d.type] || !isHttp(d.url)) return;
+    if (!cfg.media || (d.method !== "GET" && d.method !== "POST") || !observed[d.type] || !isHttp(d.url)) return;
     var url = parse(d.url);
-    if (!url || segmentPath.test(url.pathname) || adHost(url.hostname.toLowerCase())) return;
+    if (!url || adHost(url.hostname.toLowerCase())) return;
+    if (segmentPath.test(url.pathname)) {
+      noteSegmentQuery(d, url);
+      return;
+    }
     var headers = {};
     (d.requestHeaders || []).forEach(function (h) {
       var n = h.name.toLowerCase();
       if (n !== "cookie") headers[h.name] = h.value;
     });
-    if (d.type === "media" || directMediaPath.test(url.pathname)) {
+    if (d.method === "GET" && !ClintManifestReader.isManifestPath(url.pathname) && (d.type === "media" || directMediaPath.test(url.pathname))) {
       pendingCaptures.delete(d.requestId);
       observe(d, headers, "");
       return;
@@ -609,7 +652,7 @@
     send({ k: "resp", u: d.url, tab: d.tabId, page: pageUrlOf(d), r: r }).catch(function () {});
   }, { urls: ["<all_urls>"] }, ["responseHeaders"]);
 
-  browser.webRequest.onHeadersReceived.addListener(settleCapture, { urls: ["<all_urls>"] }, ["responseHeaders"]);
+  browser.webRequest.onHeadersReceived.addListener(readOrSettle, { urls: ["<all_urls>"] }, ["blocking", "responseHeaders"]);
   browser.webRequest.onCompleted.addListener(settleCapture, { urls: ["<all_urls>"] }, ["responseHeaders"]);
   browser.webRequest.onErrorOccurred.addListener(function (d) {
     pendingCaptures.delete(d.requestId);

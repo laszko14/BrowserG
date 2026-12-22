@@ -20,7 +20,7 @@ Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 - `browser/video/`: odtwarzacz na pełnym ekranie. Gesty: `VideoGestures.kt` i `VideoGestureMath.kt`, przyciski z MpvG po lewej: `VideoQuickButtons.kt` (rozmieszczanie: `VideoQuickEditor.kt`, zapis: `VideoQuickLayout.kt`), HUD i mini pasek: `VideoHud.kt` (ustawienia: `VideoHudSettings.kt`). Ambient: `assets/JavaScript/video_ambient.js`, test: `node tests/video-player/verify-ambient.cjs`.
 - `remotevideo/`: film ze strony pokazany w MpvG przez sesję Media3 („MpvG (test)”); start w `browser/delegates/MainRemoteVideoDelegate.kt`.
 - `streambridge/`: „Odtwórz przez BrowserG”, lokalny serwer HTTP oddający MpvG film pobrany przez przeglądarkę; start w `browser/delegates/MainStreamBridgeDelegate.kt`. Co otwiera Play (podglądy, film na stronie, pozycja startu): `browser/video/PlayRoute.kt`.
-- `mediacapture/`: wykrywanie strumieni. Przekazanie do MpvG: `browser/delegates/MainMediaCaptureDelegate.kt` i `PlayPlayerPrefs.kt`.
+- `mediacapture/`: wykrywanie strumieni. Listy HLS i DASH czyta z odpowiedzi strony `assets/clint-ext/manifest_reader.js` (test: `node tests/media-capture/verify-manifest-reader.cjs`), reguły: `CapturedManifest.kt`. Po zmianie rozszerzenia podbij jego wersję w `manifest.json`. Przekazanie do MpvG: `browser/delegates/MainMediaCaptureDelegate.kt` i `PlayPlayerPrefs.kt`.
 - `tabs/`, `bookmarks/`, `downloads/`, `backup/`, `profiles/`, `settings/`, `blocker/`: według nazw.
 - `app/src/main/assets/JavaScript/`: skrypty stron (`video_markers.js`, `video_search_*.js` (odczyt listy `video_search_extract.js` leży w `assets/clint-ext/`, bo korzysta z niego też rozszerzenie), `random_order.js`, `markers_testlab.js`).
 - `native/websiteblocker-cpp/`: bloker w C++ przez JNI.

@@ -30,6 +30,7 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
     private val workers = ThreadPoolExecutor(0, MAX_CLIENTS, 30, TimeUnit.SECONDS, SynchronousQueue()) { work ->
         Thread(work, "stream-bridge").apply { isDaemon = true }
     }
+    @Volatile private var partsNeedPageQuery = false
     @Volatile private var lastUsed = System.nanoTime()
 
     /** Adres filmu dla odtwarzacza. */
@@ -45,7 +46,7 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
     /** Czy serwer filmu wydaje dane przez most. Blokuje wątek. */
     fun works(): Boolean = try {
         if (session.root.kind == BridgeKind.PLAYLIST) {
-            fetch(session.root, null).use { it.status in 200..299 && HlsRewriter.isPlaylist(readText(it.body)) }
+            readPlaylist(session.root).text != null
         } else {
             fetch(session.root, "bytes=0-1023").use {
                 (it.status == 200 || it.status == 206) && it.header("content-type")?.startsWith("text/", ignoreCase = true) != true
@@ -103,21 +104,36 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
     }
 
     private fun sendPlaylist(out: OutputStream, request: Request, resource: BridgeSession.Resource) {
-        val upstream = answer { fetch(resource, null) }
-        upstream.use {
-            if (it.status !in 200..299) {
-                sendHead(out, it.status, listOf("Content-Length" to "0"))
-                return
-            }
-            val text = answer { readText(it.body) }
-            if (!HlsRewriter.isPlaylist(text)) throw NoAnswerException()
-            val body = HlsRewriter.rewrite(text, it.url) { url, kind, extension ->
-                session.register(url, kind, extension)?.let { path -> "http://$origin$path" }
-            }.toByteArray()
-            sendHead(out, 200, listOf("Content-Type" to "application/vnd.apple.mpegurl", "Content-Length" to body.size.toString(), "Cache-Control" to "no-store"))
-            if (!request.head) out.write(body)
-            out.flush()
+        val playlist = answer { readPlaylist(resource) }
+        if (playlist.text == null) {
+            sendHead(out, playlist.status, listOf("Content-Length" to "0"))
+            return
         }
+        val body = HlsRewriter.rewrite(playlist.text, playlist.url) { url, kind, extension ->
+            session.register(url, kind, extension)?.let { path -> "http://$origin$path" }
+        }.toByteArray()
+        sendHead(out, 200, listOf("Content-Type" to "application/vnd.apple.mpegurl", "Content-Length" to body.size.toString(), "Cache-Control" to "no-store"))
+        if (!request.head) out.write(body)
+        out.flush()
+    }
+
+    private class Playlist(val status: Int, val url: String, val text: String?)
+
+    /** Świeża lista z serwera, a gdy jej nie wydał, ta, którą wcześniej dostała strona. */
+    private fun readPlaylist(resource: BridgeSession.Resource): Playlist {
+        var failure: IOException? = null
+        val fresh = try {
+            fetch(resource, null).use {
+                if (it.status !in 200..299) Playlist(it.status, it.url, null)
+                else Playlist(502, it.url, readText(it.body).takeIf(HlsRewriter::isPlaylist))
+            }
+        } catch (e: IOException) {
+            failure = e
+            null
+        }
+        if (fresh?.text != null) return fresh
+        session.hints.playlist(resource.url)?.takeIf(HlsRewriter::isPlaylist)?.let { return Playlist(200, resource.url, it) }
+        return fresh ?: throw failure ?: IOException("no playlist")
     }
 
     private fun sendData(out: OutputStream, request: Request, resource: BridgeSession.Resource) {
@@ -190,11 +206,20 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
     }
 
     private fun fetch(resource: BridgeSession.Resource, range: String?): Upstream {
-        val answer = session.fetcher.fetch(resource.url, range, false)
-        if (!answer.buffersInMemory || resource.kind == BridgeKind.PLAYLIST || answer.status !in 200..299) return answer
-        if ((answer.length ?: 0) <= MAX_BUFFERED_BYTES && (answer.length != null || resource.kind == BridgeKind.PART)) return answer
+        val completed = if (resource.kind == BridgeKind.PART) session.hints.segmentAddress(resource.url) else null
+        val url = if (completed != null && partsNeedPageQuery) completed else resource.url
+        val answer = fetch(url, resource.kind, range)
+        if (completed == null || url == completed || answer.status !in MISSING_QUERY) return answer
         answer.close()
-        return session.fetcher.fetch(resource.url, range, true)
+        return fetch(completed, resource.kind, range).also { if (it.status in 200..299) partsNeedPageQuery = true }
+    }
+
+    private fun fetch(url: String, kind: BridgeKind, range: String?): Upstream {
+        val answer = session.fetcher.fetch(url, range, false)
+        if (!answer.buffersInMemory || kind == BridgeKind.PLAYLIST || answer.status !in 200..299) return answer
+        if ((answer.length ?: 0) <= MAX_BUFFERED_BYTES && (answer.length != null || kind == BridgeKind.PART)) return answer
+        answer.close()
+        return session.fetcher.fetch(url, range, true)
     }
 
     private fun copy(from: InputStream, to: OutputStream, limit: Long, onCopied: (Int) -> Unit) {
@@ -268,6 +293,7 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
 
     companion object {
         private const val MAX_CLIENTS = 24
+        private val MISSING_QUERY = setOf(400, 401, 403, 404, 410)
         private const val MAX_HEADERS = 60
         private const val MAX_LINE = 8 * 1024
         private const val MAX_FAILURES = 2

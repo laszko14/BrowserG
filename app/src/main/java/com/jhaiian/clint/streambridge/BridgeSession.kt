@@ -24,11 +24,22 @@ internal fun interface UpstreamFetcher {
     fun fetch(url: String, range: String?, large: Boolean): Upstream
 }
 
+/** To, co strona już wie o swoim filmie. */
+internal interface PageHints {
+    /** Lista, którą dostała strona, na wypadek gdy serwer nie wyda jej drugi raz. */
+    fun playlist(url: String): String? = null
+
+    /** Adres kawałka uzupełniony o parametry, które dopisuje strona, albo null, gdy nic nie brakuje. */
+    fun segmentAddress(url: String): String? = null
+
+    object None : PageHints
+}
+
 /**
  * Jeden film w moście. Wydaje tylko adres startowy i adresy, które znalazły się w jego listach;
  * w adresach lokalnych jest numer, a nie prawdziwy adres.
  */
-internal class BridgeSession(val key: String, rootUrl: String, hls: Boolean, val fetcher: UpstreamFetcher) {
+internal class BridgeSession(val key: String, rootUrl: String, hls: Boolean, val fetcher: UpstreamFetcher, val hints: PageHints = PageHints.None) {
     class Resource(val url: String, val kind: BridgeKind)
 
     private val rootHost = rootUrl.toHttpUrlOrNull()?.host

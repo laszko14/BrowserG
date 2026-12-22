@@ -278,7 +278,7 @@ object ClintGecko {
                     handleObservation(msg)
                     null
                 }
-                "redir", "resp" -> {
+                "redir", "resp", "segq" -> {
                     handleStreamFact(msg)
                     null
                 }
@@ -489,7 +489,8 @@ object ClintGecko {
             msg.optString("mt", "GET"),
             msg.optString("t", "other"),
             headers,
-            msg.optString("ct").takeIf { it.isNotBlank() }
+            msg.optString("ct").takeIf { it.isNotBlank() },
+            msg.optString("body").takeIf { it.isNotBlank() }
         )
         val page = msg.optString("page").takeIf { it.isNotEmpty() && msg.optInt("tab", -1) >= 0 }
         client.onMediaObserved(request, page)
@@ -502,10 +503,10 @@ object ClintGecko {
                 val tabId = msg.optInt("tab", -1)
                 val view = (if (tabId >= 0) tabByExt[tabId]?.get() else null) ?: return@runCatching
                 val client = view.webViewClient ?: return@runCatching
-                if (msg.optString("k") == "redir") {
-                    client.onRedirectObserved(msg.optString("u"), msg.optString("to"))
-                } else {
-                    client.onResponseObserved(msg.optString("u"), msg.optJSONObject("r"))
+                when (msg.optString("k")) {
+                    "redir" -> client.onRedirectObserved(msg.optString("u"), msg.optString("to"))
+                    "segq" -> client.onSegmentObserved(msg.optString("u"))
+                    else -> client.onResponseObserved(msg.optString("u"), msg.optJSONObject("r"))
                 }
             }
         }

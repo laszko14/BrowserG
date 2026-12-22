@@ -65,7 +65,7 @@ Ten sam intent co przy wykrytym strumieniu, z różnicami:
 - Bez `headers`; BrowserG dodaje je sam.
 - `browserg_stream_info` bez `originalUrl`, `expiresAtMillis`, `ipBoundHint` i `status`.
 
-Dane są przekazywane bez zmian i bez zapisywania; zmieniane są tylko adresy w listach HLS. Kluczem AES-128 z listy zajmuje się odtwarzacz. Serwer przyjmuje GET i HEAD, obsługuje Range, a jedno połączenie to jedno żądanie. Sesję kończy nowy film, przycisk w powiadomieniu albo 30 minut bez żądań; potem adres przestaje działać.
+Dane są przekazywane bez zmian i bez zapisywania; zmieniane są tylko adresy w listach HLS. Od 0.9.65 most użyje listy, którą dostała strona, gdy serwer nie wyda jej drugi raz, i dopisze do kawałków parametry dodawane przez stronę. Kluczem AES-128 z listy zajmuje się odtwarzacz. Serwer przyjmuje GET i HEAD, obsługuje Range, a jedno połączenie to jedno żądanie. Sesję kończy nowy film, przycisk w powiadomieniu albo 30 minut bez żądań; potem adres przestaje działać.
 
 ## Przy zmianie kontraktu
 

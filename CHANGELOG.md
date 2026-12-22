@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.65 (versionCode 74)
+
+- Wykrywanie filmów: listy HLS i DASH są czytane z odpowiedzi, którą dostaje strona. Działa to też dla linków jednorazowych, list pobieranych przez POST i list podanych jako zwykły tekst lub obrazek.
+- „Odtwórz przez BrowserG”: gdy serwer nie wyda listy drugi raz, używana jest ta ze strony, a do kawałków filmu dopisywane są brakujące parametry strony.
+- Filmy z DRM mają oznaczenie na liście multimediów i nie są wysyłane do MpvG.
+
 # 0.9.64 (versionCode 73)
 
 - Play pomija kilkusekundowe podglądy. Gdy strona nie daje adresu filmu, a film jest na ekranie, otwiera go w odtwarzaczu BrowserG.

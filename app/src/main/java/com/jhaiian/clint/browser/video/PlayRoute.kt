@@ -17,6 +17,9 @@ internal sealed interface PlayRoute {
 
     /** Są tylko krótkie podglądy, a na stronie nie widać uruchomionego filmu. */
     data object OnlyPreviews : PlayRoute
+
+    /** Wykryty film ma DRM, a na stronie nie widać uruchomionego. */
+    data object Protected : PlayRoute
 }
 
 /** Wybór tego, co otwiera Play, gdy użytkownik nie wskazał konkretnej pozycji. Bez zależności od Androida. */
@@ -31,8 +34,10 @@ internal object PlayRouter {
     private const val END_MARGIN_SECONDS = 10.0
 
     /** [page] to film, który strona właśnie pokazuje, albo null. Zwraca null, gdy nie ma czego otworzyć. */
-    fun choose(videos: List<DetectedMedia>, page: PagePlayback?): PlayRoute? {
-        if (videos.isEmpty()) return if (page != null) PlayRoute.PagePlayer else null
+    fun choose(found: List<DetectedMedia>, page: PagePlayback?): PlayRoute? {
+        // Filmu z DRM nie odtworzy nic poza stroną.
+        val videos = found.filterNot { it.isProtected }
+        if (videos.isEmpty()) return if (page != null) PlayRoute.PagePlayer else if (found.isNotEmpty()) PlayRoute.Protected else null
         // Krótki film na stronie to zwykle reklama przed właściwym, więc jego długość niczego nie rozstrzyga.
         val filmSeconds = page?.durationSeconds?.takeIf { it >= FILM_SECONDS }
         val known = videos.mapNotNull { it.knownSeconds() }

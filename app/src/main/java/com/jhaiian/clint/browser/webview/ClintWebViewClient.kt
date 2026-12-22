@@ -411,6 +411,10 @@ class ClintWebViewClient(
         com.jhaiian.clint.mediacapture.MediaCaptureStore.recordRedirect(getTabId(), from, to)
     }
 
+    fun onSegmentObserved(url: String) {
+        if (isMediaCaptureEnabled() && url.isNotEmpty()) com.jhaiian.clint.mediacapture.MediaCaptureStore.recordSegment(getTabId(), url)
+    }
+
     fun onResponseObserved(url: String, r: org.json.JSONObject?) {
         if (!isMediaCaptureEnabled() || url.isEmpty() || r == null) return
         // Content-Range "bytes 0-1/12345" carries the full size when the answer is a 206.

@@ -24,9 +24,9 @@ class StreamBridgeServerTest {
 
     @After fun stop() { server?.close() }
 
-    private fun start(root: String, hls: Boolean, answer: (Asked) -> Upstream): StreamBridgeServer {
+    private fun start(root: String, hls: Boolean, hints: PageHints = PageHints.None, answer: (Asked) -> Upstream): StreamBridgeServer {
         val fetcher = UpstreamFetcher { url, range, large -> Asked(url, range, large).let { asked += it; answer(it) } }
-        return StreamBridgeServer(BridgeSession("abc", root, hls, fetcher)).also { server = it }
+        return StreamBridgeServer(BridgeSession("abc", root, hls, fetcher, hints)).also { server = it }
     }
 
     private fun ok(url: String, body: ByteArray, type: String = "video/mp2t", status: Int = 200, extra: Map<String, String> = emptyMap(), memory: Boolean = false) =
@@ -121,6 +121,31 @@ class StreamBridgeServerTest {
         assertEquals(502, get(s.url).responseCode)
     }
 
+    @Test fun playlistFromPageReplacesRefusedOne() {
+        val hints = object : PageHints { override fun playlist(url: String) = "#EXTM3U\n#EXTINF:4,\nseg.ts\n#EXT-X-ENDLIST" }
+        val s = start("https://a.example/x/once.m3u8", true, hints) {
+            if (it.url == "https://a.example/x/seg.ts") ok(it.url, byteArrayOf(9)) else ok(it.url, ByteArray(0), status = 403)
+        }
+        assertTrue(s.works())
+        val part = get(s.url).inputStream.reader().readText().lines()[2]
+        assertArrayEquals(byteArrayOf(9), get(part).inputStream.readBytes())
+    }
+
+    @Test fun missingPageQueryIsAddedToParts() {
+        val hints = object : PageHints { override fun segmentAddress(url: String) = "$url?token=1" }
+        val s = start("https://a.example/m.m3u8", true, hints) {
+            when {
+                it.url.endsWith("m3u8") -> ok(it.url, "#EXTM3U\n#EXTINF:4,\na.ts\n#EXTINF:4,\nb.ts".toByteArray())
+                it.url.endsWith("?token=1") -> ok(it.url, byteArrayOf(5))
+                else -> ok(it.url, ByteArray(0), status = 403)
+            }
+        }
+        val lines = get(s.url).inputStream.reader().readText().lines()
+        assertArrayEquals(byteArrayOf(5), get(lines[2]).inputStream.readBytes())
+        assertArrayEquals(byteArrayOf(5), get(lines[4]).inputStream.readBytes())
+        assertEquals(listOf("a.ts", "a.ts?token=1", "b.ts?token=1"), asked.drop(1).map { it.url.substringAfterLast('/') })
+    }
+
     @Test fun onlyKnownAddressesAreServed() {
         val s = start("https://a.example/f.mp4", false) { ranged(it) }
         assertEquals(404, get(s.url.replace("/abc/", "/abd/")).responseCode)
@@ -135,12 +160,12 @@ class StreamBridgeServerTest {
     }
 
     @Test fun homeNetworkAddressesFromPlaylistAreNotFetched() {
-        val session = BridgeSession("k", "https://a.example/m.m3u8", true) { _, _, _ -> throw IOException() }
+        val session = BridgeSession("k", "https://a.example/m.m3u8", true, { _, _, _ -> throw IOException() })
         listOf("http://192.168.1.1/a.ts", "http://127.0.0.1/a.ts", "http://localhost/a.ts", "http://[::1]/a.ts", "http://10.0.0.2/a.ts").forEach {
             assertEquals(it, null, session.register(it, BridgeKind.PART, "ts"))
         }
         assertTrue(session.register("https://172.64.1.1/a.ts", BridgeKind.PART, "ts") != null)
-        val home = BridgeSession("k", "http://192.168.1.5/m.m3u8", true) { _, _, _ -> throw IOException() }
+        val home = BridgeSession("k", "http://192.168.1.5/m.m3u8", true, { _, _, _ -> throw IOException() })
         assertTrue(home.register("http://192.168.1.5/a.ts", BridgeKind.PART, "ts") != null)
     }
 }

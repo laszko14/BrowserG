@@ -86,10 +86,16 @@ object MediaCaptureDetector {
     }
 
     fun onRequestObserved(tabId: String, pageUrl: String?, request: ClintRequest) {
-        if (!request.method.equals("GET", ignoreCase = true)) return
         val uri = request.url
         val scheme = uri.scheme?.lowercase() ?: return
         if (scheme != "http" && scheme != "https") return
+        val isGet = request.method.equals("GET", ignoreCase = true)
+        if (request.manifestBody != null) {
+            val marked = com.jhaiian.clint.profiles.WebProfiles.withMarker(request.requestHeaders, com.jhaiian.clint.profiles.WebProfiles.profileOfTab(tabId))
+            recordCapturedManifest(tabId, pageUrl.orEmpty(), uri.toString(), marked, request.manifestBody, canRepeat = isGet)
+            return
+        }
+        if (!isGet) return
 
         val urlString = uri.toString()
         var ext = extensionOf(uri)
@@ -500,9 +506,40 @@ object MediaCaptureDetector {
             val now = System.currentTimeMillis()
             val sanitized = sanitizeHeaders(headers)
             val prepared = entries.map {
-                it.copy(pageUrl = pageUrl, detectedAtMillis = now, requestHeaders = sanitized)
+                it.copy(pageUrl = pageUrl, detectedAtMillis = now, requestHeaders = sanitized, isProtected = CapturedManifest.isProtected(text))
             }
             val ready = if (type == ManifestType.HLS) enrichHlsEntries(prepared, pageUrl) else prepared
+            if (MediaCaptureStore.generation(tabId) != generation) return@launch
+            ready.forEach { MediaCaptureStore.add(tabId, it) }
+        }
+    }
+
+    /** Lista odczytana z odpowiedzi dla strony. Pobranie jej drugi raz tylko sprawdza, czy odtwarzacz też ją dostanie. */
+    private fun recordCapturedManifest(
+        tabId: String, pageUrl: String, url: String, headers: Map<String, String>, text: String, canRepeat: Boolean
+    ) {
+        val generation = MediaCaptureStore.beginGeneration(tabId)
+        MediaCaptureStore.recordManifest(tabId, url, text)
+        ClintDownloadManager.applicationScope.launch {
+            val hls = CapturedManifest.isHls(text)
+            val parsed = runCatching {
+                if (hls) MediaManifestParser.parseHls(text, url) else MediaManifestParser.parseDash(text, url)
+            }.getOrDefault(emptyList())
+            val protected = CapturedManifest.isProtected(text)
+            val known = MediaCaptureStore.contains(tabId, url)
+            if (parsed.size == 1 && parsed[0].url == url && hls) MediaCaptureStore.completeVariant(tabId, parsed[0].copy(isProtected = protected))
+            // Strona odświeża listę na żywo co kilka sekund; wystarczy pierwsza.
+            if (known || !MediaCaptureStore.markSeen(tabId, "manifest:$url")) return@launch
+            val again = if (!canRepeat) null else {
+                requestManifestBody(url, headers, pageUrl, useRange = true) ?: requestManifestBody(url, headers, pageUrl, useRange = false)
+            }
+            val reachable = again != null && (if (hls) CapturedManifest.isHls(again) else "MPD" in again)
+            val sanitized = sanitizeHeaders(headers)
+            val now = System.currentTimeMillis()
+            val prepared = parsed.map {
+                it.copy(pageUrl = pageUrl, detectedAtMillis = now, requestHeaders = sanitized, refusedOutsidePage = !reachable, isProtected = protected)
+            }
+            val ready = if (hls && reachable) enrichHlsEntries(prepared, pageUrl) else prepared
             if (MediaCaptureStore.generation(tabId) != generation) return@launch
             ready.forEach { MediaCaptureStore.add(tabId, it) }
         }

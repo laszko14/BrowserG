@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="play_route_only_previews">Wykryto tylko krótkie podglądy. Uruchom film na stronie, zostaw go na ekranie i naciśnij Play jeszcze raz.</string>
+    <string name="play_route_protected">Ten film ma zabezpieczenie DRM. Odtworzy go tylko strona.</string>
     <string name="stream_bridge_play">Odtwórz przez BrowserG</string>
     <string name="stream_bridge_connecting">Łączenie przez BrowserG…</string>
     <string name="stream_bridge_failed">Serwer nie wydał tego filmu także przez BrowserG</string>

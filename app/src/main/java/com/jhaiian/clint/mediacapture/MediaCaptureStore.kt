@@ -15,6 +15,7 @@ object MediaCaptureStore {
     private const val MAX_REDIRECTS = 256
     private const val MAX_REDIRECT_HOPS = 8
     private const val MAX_TEMPLATES = 512
+    private const val MAX_MANIFESTS = 24
     private const val MAX_ITEMS = 256
 
     private data class TemplateWindow(val windowStartMillis: Long, val count: Int)
@@ -27,6 +28,8 @@ object MediaCaptureStore {
         @Volatile var pageUrl: String? = null
         val redirects = LinkedHashMap<String, String>()
         val responses = LinkedHashMap<String, StreamResponseInfo>()
+        val manifests = LinkedHashMap<String, String>()
+        val segmentQueries = LinkedHashMap<String, String>()
     }
 
     /** Facts from the server response for one media request. Cookies are never part of it. */
@@ -94,6 +97,44 @@ object MediaCaptureStore {
     fun responseFor(tabId: String, url: String): StreamResponseInfo? =
         tabs[tabId]?.responses?.let { synchronized(it) { it[url] } }
 
+    /** Lista filmu w postaci, w jakiej dostała ją strona. */
+    fun recordManifest(tabId: String, url: String, text: String) {
+        val map = stateFor(tabId).manifests
+        synchronized(map) {
+            map.remove(url)
+            map[url] = text
+            while (map.size > MAX_MANIFESTS) map.remove(map.keys.first())
+        }
+    }
+
+    fun manifestFor(tabId: String, url: String): String? = tabs[tabId]?.manifests?.let { synchronized(it) { it[url] } }
+
+    /** Parametry, z którymi strona pobiera kawałki z danego katalogu. */
+    fun recordSegment(tabId: String, url: String) {
+        val query = url.substringBefore('#').substringAfter('?', "").takeIf { it.isNotEmpty() } ?: return
+        val map = stateFor(tabId).segmentQueries
+        synchronized(map) {
+            map[SegmentQuery.folder(url)] = query
+            while (map.size > MAX_REDIRECTS) map.remove(map.keys.first())
+        }
+    }
+
+    fun segmentQueryFor(tabId: String, url: String): String? =
+        tabs[tabId]?.segmentQueries?.let { synchronized(it) { it[SegmentQuery.folder(url)] } }
+
+    /** Uzupełnia wariant z listy głównej o to, co wynika z jego własnej listy. */
+    fun completeVariant(tabId: String, playlist: DetectedMedia) {
+        stateFor(tabId).items.update { current ->
+            current.map { item ->
+                if (item.url != playlist.url || !item.format.equals("HLS", ignoreCase = true)) item
+                else item.copy(
+                    durationSeconds = item.durationSeconds ?: playlist.durationSeconds?.takeUnless { playlist.isLive },
+                    isProtected = item.isProtected || playlist.isProtected
+                )
+            }
+        }
+    }
+
     fun updatePageUrl(tabId: String, url: String?) {
         stateFor(tabId).pageUrl = url
     }
@@ -150,6 +191,7 @@ object MediaCaptureStore {
                             height = media.height ?: direct.height,
                             durationSeconds = media.durationSeconds ?: direct.durationSeconds,
                             isLive = media.isLive || direct.isLive,
+                            isProtected = media.isProtected || direct.isProtected,
                             estimate = media.estimate ?: direct.estimate
                         )
                         current.map { if (it.id == direct.id) merged else it }
@@ -186,6 +228,8 @@ object MediaCaptureStore {
         synchronized(state.seenUrls) { state.seenUrls.clear() }
         synchronized(state.redirects) { state.redirects.clear() }
         synchronized(state.responses) { state.responses.clear() }
+        synchronized(state.manifests) { state.manifests.clear() }
+        synchronized(state.segmentQueries) { state.segmentQueries.clear() }
         state.templateCounts.clear()
         state.generation.incrementAndGet()
         state.items.value = emptyList()

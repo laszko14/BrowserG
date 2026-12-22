@@ -9,7 +9,9 @@ class ClintRequest(
     val requestHeaders: Map<String, String>,
     val resourceType: String = "other",
     val hasGesture: Boolean = false,
-    val responseContentType: String? = null
+    val responseContentType: String? = null,
+    /** Treść listy filmu, którą dostała strona; tylko dla HLS i DASH. */
+    val manifestBody: String? = null
 ) {
     companion object {
         fun fromExtension(
@@ -17,7 +19,8 @@ class ClintRequest(
             method: String,
             type: String,
             headers: Map<String, String>? = null,
-            responseContentType: String? = null
+            responseContentType: String? = null,
+            manifestBody: String? = null
         ): ClintRequest {
             val merged = LinkedHashMap<String, String>()
             when (type) {
@@ -37,7 +40,7 @@ class ClintRequest(
                 "xhr" -> merged["Sec-Fetch-Dest"] = "empty"
             }
             if (headers != null) merged.putAll(headers)
-            return ClintRequest(Uri.parse(url), method, type == "document", merged, type, responseContentType = responseContentType)
+            return ClintRequest(Uri.parse(url), method, type == "document", merged, type, responseContentType = responseContentType, manifestBody = manifestBody)
         }
     }
 }

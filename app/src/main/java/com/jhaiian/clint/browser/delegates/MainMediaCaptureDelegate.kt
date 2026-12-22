@@ -145,6 +145,10 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
                 Toast.makeText(this, R.string.play_route_only_previews, Toast.LENGTH_LONG).show()
                 return false
             }
+            PlayRoute.Protected -> {
+                Toast.makeText(this, R.string.play_route_protected, Toast.LENGTH_LONG).show()
+                return false
+            }
             null -> null
         }
     } else {
@@ -152,6 +156,11 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     }
     if (media == null || generation != MediaCaptureStore.generation(tabId)) {
         Toast.makeText(this, R.string.media_capture_play_unavailable, Toast.LENGTH_SHORT).show()
+        return false
+    }
+
+    if (media.isProtected) {
+        Toast.makeText(this, R.string.play_route_protected, Toast.LENGTH_LONG).show()
         return false
     }
 
@@ -200,7 +209,7 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String,
     val title = pageTitle?.trim()?.takeIf { it.isNotEmpty() && it.isSafePlaybackHeader() }?.take(200)
         ?: fallbackPlaybackTitle(url)
     if (throughBrowser) {
-        openThroughBridge(source, url, media.format.equals("HLS", ignoreCase = true), BridgeHeaders(userAgent, referer, extraHeaders)) { bridgeUrl ->
+        openThroughBridge(source, tabId, url, media.format.equals("HLS", ignoreCase = true), BridgeHeaders(userAgent, referer, extraHeaders)) { bridgeUrl ->
             launchMpvAlpha(media, url, source, mime, null, null, "", emptyList(), title, bridgeStreamInfo(streamInfo), positionMs, bridgeUrl)
         }
         return true

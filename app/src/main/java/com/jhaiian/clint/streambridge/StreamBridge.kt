@@ -13,10 +13,10 @@ internal object StreamBridge {
     val idleMillis: Long? @Synchronized get() = server?.idleMillis
 
     /** Zwraca adres filmu w moście albo null, gdy serwer filmu nie wydał danych także przeglądarce. */
-    suspend fun open(context: Context, url: String, hls: Boolean, fetcher: UpstreamFetcher): String? {
+    suspend fun open(context: Context, url: String, hls: Boolean, fetcher: UpstreamFetcher, hints: PageHints): String? {
         val key = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         val opened = withContext(Dispatchers.IO) {
-            val candidate = try { StreamBridgeServer(BridgeSession(key, url, hls, fetcher)) } catch (_: IOException) { return@withContext null }
+            val candidate = try { StreamBridgeServer(BridgeSession(key, url, hls, fetcher, hints)) } catch (_: IOException) { return@withContext null }
             candidate.takeIf { it.works() } ?: run { candidate.close(); null }
         } ?: return null
         synchronized(this) {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Clint Engine Bridge",
-  "version": "1.5",
+  "version": "1.6",
   "description": "Connects Clint Gecko to the Gecko engine",
   "browser_specific_settings": {
     "gecko": {
@@ -22,6 +22,7 @@
   "background": {
     "scripts": [
       "video_search_extract.js",
+      "manifest_reader.js",
       "background.js"
     ],
     "persistent": true

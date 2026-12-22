@@ -60,6 +60,13 @@ class PlayRouteTest {
         assertEquals("no", chosen(listOf(media("no", format = "HLS", refused = true)), null))
     }
 
+    @Test fun protectedFilmStaysOnPage() {
+        val drm = media("drm", 1800.0, "DASH", 1080).copy(isProtected = true)
+        assertEquals(PlayRoute.PagePlayer, PlayRouter.choose(listOf(drm), film))
+        assertEquals(PlayRoute.Protected, PlayRouter.choose(listOf(drm), null))
+        assertEquals("ok", chosen(listOf(drm, media("ok", 1800.0, "HLS")), film))
+    }
+
     @Test fun nothingToOpen() {
         assertNull(PlayRouter.choose(emptyList(), null))
     }

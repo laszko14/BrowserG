@@ -873,6 +873,7 @@ private fun mediaCaptureInfoChips(media: DetectedMedia, estimate: HlsSegmentEsti
     media.cueCount?.takeIf { it > 0 }?.let { chips += MediaInfoChip(stringResource(R.string.media_capture_cue_count, it)) }
     if (estimate != null) chips += MediaInfoChip(stringResource(R.string.media_capture_segments_count, estimate.segmentCount))
     if (media.isLive) chips += MediaInfoChip(stringResource(R.string.media_capture_live_badge), MediaInfoChipKind.ALERT)
+    if (media.isProtected) chips += MediaInfoChip("DRM", MediaInfoChipKind.ALERT)
     if (media.kind == MediaKind.VIDEO && media.hasAudio == false) {
         chips += MediaInfoChip(stringResource(R.string.media_capture_no_audio_badge), MediaInfoChipKind.ALERT)
     }

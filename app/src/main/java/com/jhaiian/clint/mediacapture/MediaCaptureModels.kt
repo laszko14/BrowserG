@@ -57,5 +57,7 @@ data class DetectedMedia(
     val frameRate: Double? = null,
     val channels: Int? = null,
     /** Serwer wydaje listę filmu tylko stronie; poza nią odmówił. */
-    val refusedOutsidePage: Boolean = false
+    val refusedOutsidePage: Boolean = false,
+    /** DRM: odtworzy go tylko strona. */
+    val isProtected: Boolean = false
 )
