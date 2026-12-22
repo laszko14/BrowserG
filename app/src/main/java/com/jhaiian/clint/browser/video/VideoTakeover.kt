@@ -110,7 +110,9 @@ internal enum class VideoButton(val key: String, val label: Int) {
     PIP("pip", R.string.video_player_popup),
     BACKGROUND("background", R.string.video_player_background),
     ROTATE("rotate", R.string.video_player_rotate),
-    LOCK("lock", R.string.video_player_lock)
+    QUICK_SPEED("quick_speed", R.string.video_quick_speed),
+    QUICK_BACK("quick_back", R.string.video_quick_back),
+    QUICK_FORWARD("quick_forward", R.string.video_quick_forward)
 }
 
 internal enum class VideoSeekStyle(val key: String, val label: Int) {

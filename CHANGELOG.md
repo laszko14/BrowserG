@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.60 (versionCode 69)
+
+- Odtwarzacz: gesty jak w MpvG. Podwójne dotknięcie środka zatrzymuje i wznawia film, a kolejne szybkie dotknięcia z boku sumują przewijanie.
+- Odtwarzacz: przy przytrzymaniu (2×) przesunięcie palca w bok zmienia prędkość.
+- Odtwarzacz: przewijanie palcem zależy od tempa. Wolny ruch przewija dokładnie, szybki do 5 minut na szerokość ekranu.
+- Odtwarzacz: trzy przyciski z MpvG po lewej stronie: prędkość (1,5× lub 1×), cofanie i przewijanie do przodu o 10 s. Przytrzymanie albo przesunięcie pokazuje więcej opcji: 1–2× oraz 30, 60 i 90 s. Każdy można ukryć w ustawieniach.
+- Odtwarzacz: usunięto przycisk blokady ekranu.
+
 # 0.9.59 (versionCode 68)
 
 - Odtwarzacz: nowy przycisk „MpvG (test)” na pasku przy filmie. Film dalej odtwarza strona, a MpvG pokazuje jego obraz i daje pauzę, przewijanie i prędkość. Przydaje się tam, gdzie strona nie podaje adresu filmu. Wymaga MpvG 0.53. To prototyp, bez gestów.

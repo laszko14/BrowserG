@@ -2863,11 +2863,11 @@
     <string name="video_player_remember_levels_title">Zapamiętuj jasność i głośność</string>
     <string name="video_player_remember_levels_summary">Po otwarciu filmu przywracaj jasność i głośność ustawione ostatnio gestami przesuwania</string>
     <string name="video_player_gestures_title">Gesty przesuwania</string>
-    <string name="video_player_gestures_summary">Przesuwaj palcem po lewej stronie, aby zmienić jasność, po prawej, aby zmienić głośność, lub w poziomie, aby przewijać film</string>
+    <string name="video_player_gestures_summary">Przesuwaj palcem po lewej stronie, aby zmienić jasność, po prawej, aby zmienić głośność, lub w poziomie, aby przewijać film; szybszy ruch przewija dalej</string>
     <string name="video_player_double_tap_title">Dwukrotne dotknięcie przewija film</string>
-    <string name="video_player_double_tap_summary">Dotknij dwukrotnie lewej lub prawej strony filmu, aby przewinąć go do tyłu lub do przodu</string>
+    <string name="video_player_double_tap_summary">Dotknij dwukrotnie lewej lub prawej strony filmu, aby przewinąć go do tyłu lub do przodu, albo środka, aby go zatrzymać. Kolejne dotknięcia przewijają dalej</string>
     <string name="video_player_hold_boost_title">Przytrzymaj, aby przyspieszyć</string>
-    <string name="video_player_hold_boost_summary">Przytrzymaj palec na filmie, aby odtwarzać go z szybkością 2×, aż puścisz.</string>
+    <string name="video_player_hold_boost_summary">Przytrzymaj palec na filmie, aby odtwarzać go z szybkością 2×, aż puścisz. Przesuń w bok, aby zmienić szybkość.</string>
     <string name="video_player_skip_title">Krok przewijania</string>
     <string name="video_player_skip_value">%1$d s</string>
     <string name="video_player_buttons_title">Przyciski odtwarzacza</string>

@@ -8,8 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,8 +41,6 @@ import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Forward5
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -78,6 +74,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -109,6 +106,10 @@ import kotlin.math.roundToInt
 private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
 
 private val LocalPlayerIconColor = compositionLocalOf { Color.White }
+
+private const val HOLD_RATE = 2f
+
+private enum class DragKind { NONE, SEEK, BRIGHTNESS, VOLUME }
 
 private enum class VideoPanel { SPEED, FIT, QUALITY, AUDIO, SUBTITLES }
 
@@ -215,8 +216,9 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
     val canBackground = controller.canBackground && VideoButton.BACKGROUND.key !in hidden
     val canRotate = VideoButton.ROTATE.key !in hidden &&
         (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || LocalConfiguration.current.smallestScreenWidthDp < 600)
+    val quickMenu = remember { QuickMenuState() }
+    val quickButtons = remember { QuickButton.entries.filter { it.setting.key !in hidden } }
     var controlsVisible by remember { mutableStateOf(true) }
-    var locked by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<VideoPanel?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackStamp by remember { mutableIntStateOf(0) }
@@ -224,11 +226,12 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     var boosting by remember { mutableStateOf(false) }
     var boostRestore by remember { mutableFloatStateOf(1f) }
+    var boostRate by remember { mutableFloatStateOf(HOLD_RATE) }
     val title = controller.title
 
-    LaunchedEffect(controlsVisible, video.paused, touchStamp, panel, locked) {
-        if (controlsVisible && panel == null && (locked || !video.paused)) {
-            delay(if (locked) 2000L else hideDelayMs)
+    LaunchedEffect(controlsVisible, video.paused, touchStamp, panel, quickMenu.button) {
+        if (controlsVisible && panel == null && quickMenu.button == null && !video.paused) {
+            delay(hideDelayMs)
             controlsVisible = false
         }
     }
@@ -252,102 +255,123 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
         feedbackStamp++
     }
 
+    val gestureActions = remember(controller, video) { object : VideoGestureActions {
+        private var kind = DragKind.NONE
+        private var startPosition = 0L
+        private var startBrightness = 0f
+        private var startVolume = 0
+        private var seekSeconds = 0f
+        private var fingerSpeed = 0f
+        private var skipped = 0
+        private var skippedAt = 0L
+
+        override fun onTap() {
+            controlsVisible = !controlsVisible
+            panel = null
+            touchStamp++
+        }
+
+        override fun onDoubleTap(zone: VideoTapZone): Boolean {
+            if (zone == VideoTapZone.CENTER) {
+                controller.setPaused(!video.paused)
+                return false
+            }
+            val step = if (zone == VideoTapZone.RIGHT) skip else -skip
+            val now = android.os.SystemClock.uptimeMillis()
+            val continues = now - skippedAt < 800 && (skipped > 0) == (step > 0)
+            skipped = if (continues) skipped + step else step
+            skippedAt = now
+            controller.skip(step)
+            showFeedback(context.getString(if (step > 0) R.string.video_player_skip_forward else R.string.video_player_skip_back, abs(skipped)))
+            return true
+        }
+
+        override fun onHoldStart(): Boolean {
+            if (video.paused) return false
+            boostRestore = video.rate
+            boostRate = HOLD_RATE
+            boosting = true
+            controller.setRate(HOLD_RATE)
+            return true
+        }
+
+        override fun onHoldMove(movedFraction: Float) {
+            val rate = VideoGestureMath.holdRate(HOLD_RATE, movedFraction)
+            if (rate == boostRate) return
+            boostRate = rate
+            controller.setRate(rate)
+        }
+
+        override fun onHoldEnd() {
+            boosting = false
+            controller.setRate(boostRestore)
+        }
+
+        override fun onDragStart(start: Offset, moved: Offset, size: IntSize) {
+            kind = when {
+                abs(moved.x) > abs(moved.y) -> if (video.durationMs > 0) DragKind.SEEK else DragKind.NONE
+                start.x < size.width / 2f -> DragKind.BRIGHTNESS
+                else -> DragKind.VOLUME
+            }
+            startPosition = video.positionMs
+            startBrightness = controller.brightness()
+            startVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            seekSeconds = 0f
+            fingerSpeed = 0f
+        }
+
+        override fun onDrag(change: PointerInputChange, moved: Offset, size: IntSize) {
+            when (kind) {
+                DragKind.SEEK -> {
+                    val pxPerCm = (context.resources.displayMetrics.xdpi / 2.54f).coerceAtLeast(1f)
+                    val cm = (change.position.x - change.previousPosition.x) / pxPerCm
+                    fingerSpeed = VideoGestureMath.fingerSpeed(fingerSpeed, cm, change.uptimeMillis - change.previousUptimeMillis)
+                    seekSeconds += VideoGestureMath.seekSeconds(cm, fingerSpeed, size.width / pxPerCm)
+                    val target = (startPosition + (seekSeconds * 1000f).toLong()).coerceIn(0L, video.durationMs.coerceAtLeast(0L))
+                    scrubMs = target
+                    showFeedback(context.getString(R.string.video_player_time, formatMediaPreviewClock(target), formatMediaPreviewClock(video.durationMs)))
+                }
+                DragKind.BRIGHTNESS -> {
+                    val value = (startBrightness - moved.y / size.height).coerceIn(0.01f, 1f)
+                    controller.setBrightness(value)
+                    showFeedback(context.getString(R.string.video_player_brightness, (value * 100).roundToInt()))
+                }
+                DragKind.VOLUME -> {
+                    val value = (startVolume - moved.y / size.height * maxVolume * 1.2f).roundToInt().coerceIn(0, maxVolume)
+                    runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0) }
+                    showFeedback(context.getString(R.string.video_player_volume, value * 100 / maxVolume))
+                }
+                DragKind.NONE -> Unit
+            }
+        }
+
+        override fun onDragEnd(cancelled: Boolean) {
+            if (kind == DragKind.SEEK && !cancelled) scrubMs?.let { controller.seek(it) }
+            if (rememberLevels) {
+                if (kind == DragKind.BRIGHTNESS) VideoPlayerSettings.saveBrightness(context, controller.brightness())
+                if (kind == DragKind.VOLUME) VideoPlayerSettings.saveVolume(context, audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume)
+            }
+            scrubMs = null
+            kind = DragKind.NONE
+        }
+    }}
+
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(locked) {
-                    detectTapGestures(
-                        onTap = {
-                            controlsVisible = !controlsVisible
-                            panel = null
-                            touchStamp++
-                        },
-                        onDoubleTap = if (locked || !doubleTap) null else ({ offset ->
-                            val forward = offset.x > size.width / 2f
-                            controller.skip(if (forward) skip else -skip)
-                            showFeedback(context.getString(if (forward) R.string.video_player_skip_forward else R.string.video_player_skip_back, skip))
-                        }),
-                        onLongPress = if (locked || !holdBoost) null else ({
-                            if (!video.paused && !boosting) {
-                                boostRestore = video.rate
-                                boosting = true
-                                controller.setRate(2f)
-                            }
-                        }),
-                        onPress = {
-                            tryAwaitRelease()
-                            if (boosting) {
-                                boosting = false
-                                controller.setRate(boostRestore)
-                            }
-                        }
-                    )
-                }
-                .pointerInput(locked) {
-                    if (locked || !gestures) return@pointerInput
-                    var mode = 0
-                    var start = Offset.Zero
-                    var total = Offset.Zero
-                    var startPosition = 0L
-                    var startBrightness = 0f
-                    var startVolume = 0
-                    detectDragGestures(
-                        onDragStart = {
-                            start = it
-                            total = Offset.Zero
-                            mode = 0
-                        },
-                        onDragEnd = {
-                            if (mode == 1) scrubMs?.let { controller.seek(it) }
-                            if (rememberLevels) {
-                                if (mode == 2) VideoPlayerSettings.saveBrightness(context, controller.brightness())
-                                if (mode == 3) VideoPlayerSettings.saveVolume(context, audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume)
-                            }
-                            scrubMs = null
-                            mode = 0
-                        },
-                        onDragCancel = {
-                            scrubMs = null
-                            mode = 0
-                        },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            total += amount
-                            if (mode == 0) {
-                                mode = when {
-                                    abs(total.x) > abs(total.y) -> if (video.durationMs > 0) 1 else -1
-                                    start.x < size.width / 2f -> 2
-                                    else -> 3
-                                }
-                                startPosition = video.positionMs
-                                startBrightness = controller.brightness()
-                                startVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            }
-                            when (mode) {
-                                1 -> {
-                                    val target = (startPosition + (total.x / size.width * 90_000f).toLong()).coerceIn(0L, video.durationMs.coerceAtLeast(0L))
-                                    scrubMs = target
-                                    showFeedback(context.getString(R.string.video_player_time, formatMediaPreviewClock(target), formatMediaPreviewClock(video.durationMs)))
-                                }
-                                2 -> {
-                                    val value = (startBrightness - total.y / size.height).coerceIn(0.01f, 1f)
-                                    controller.setBrightness(value)
-                                    showFeedback(context.getString(R.string.video_player_brightness, (value * 100).roundToInt()))
-                                }
-                                3 -> {
-                                    val value = (startVolume - total.y / size.height * maxVolume * 1.2f).roundToInt().coerceIn(0, maxVolume)
-                                    runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0) }
-                                    showFeedback(context.getString(R.string.video_player_volume, value * 100 / maxVolume))
-                                }
-                            }
-                        }
+                .pointerInput(Unit) {
+                    detectVideoGestures(
+                        doubleTap = doubleTap,
+                        hold = holdBoost,
+                        drag = gestures,
+                        actions = gestureActions
                     )
                 }
         )
 
         AnimatedVisibility(
-            visible = controlsVisible && !locked,
+            visible = controlsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -417,6 +441,17 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                         touchStamp++
                         controller.skip(skip)
                     }
+                }
+
+                // Pod paskiem na dole, żeby na niskim ekranie nie zasłaniać suwaka.
+                if (quickButtons.isNotEmpty()) VideoQuickButtons(quickButtons, video.rate, quickMenu) { button, value ->
+                    touchStamp++
+                    when (button) {
+                        QuickButton.SPEED -> controller.setRate(value)
+                        QuickButton.BACK -> controller.skip(-value.roundToInt())
+                        QuickButton.FORWARD -> controller.skip(value.roundToInt())
+                    }
+                    showFeedback(quickValueLabel(button, value))
                 }
 
                 Column(
@@ -537,34 +572,9 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
             }
         }
 
-        if (VideoButton.LOCK.key !in hidden) AnimatedVisibility(
-            visible = controlsVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .windowInsetsPadding(WindowInsets.displayCutout)
-                .padding(end = 16.dp)
-        ) {
-            IconButton(
-                onClick = {
-                    locked = !locked
-                    panel = null
-                    touchStamp++
-                },
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
-            ) {
-                Icon(
-                    if (locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                    stringResource(if (locked) R.string.video_player_unlock else R.string.video_player_lock),
-                    tint = if (locked) activeColor else iconColor
-                )
-            }
-        }
-
         if (boosting) {
             OverlayChip(
-                text = stringResource(R.string.video_player_speed_value, formatRate(2f)),
+                text = stringResource(R.string.video_player_speed_value, formatRate(boostRate)),
                 icon = Icons.Filled.FastForward,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp)
             )

@@ -17,6 +17,7 @@ Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 - `browser/webview/ClintWebView.kt`, `ClintGecko.kt`: sesje Gecko i most do stron.
 - `browser/markers/`: znaczniki filmów, tagi, lista oznaczonych, TestLab.
 - `browser/videosearch/`: wyszukiwarka wideo. Logika bez Androida (scalanie, paginacja, dopasowanie) ma testy w `app/src/test/`. „Sprawdź stronę”: reguły w `SiteCheck.kt`, przebieg w `SiteCheckRunner.kt`, zapis i „Cofnij” w `SiteProfileStore.kt`. Etykiety w polu (aktorka, tytuł, tag) i ich zapis: `SearchParts.kt`, wygląd pola: `SearchFieldUi.kt`, a ocena filmów: `VideoSearchRequest.kt`. Tagi filmów (odczyt, pamięć, zawężanie listy): `VideoSearchTags.kt`.
+- `browser/video/`: odtwarzacz na pełnym ekranie. Gesty: `VideoGestures.kt` i `VideoGestureMath.kt`, przyciski z MpvG po lewej: `VideoQuickButtons.kt`.
 - `remotevideo/`: film ze strony pokazany w MpvG przez sesję Media3 („MpvG (test)”); start w `browser/delegates/MainRemoteVideoDelegate.kt`.
 - `mediacapture/`: wykrywanie strumieni. Przekazanie do MpvG: `browser/delegates/MainMediaCaptureDelegate.kt` i `PlayPlayerPrefs.kt`.
 - `tabs/`, `bookmarks/`, `downloads/`, `backup/`, `profiles/`, `settings/`, `blocker/`: według nazw.

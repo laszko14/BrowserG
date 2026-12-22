@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_quick_speed">Speed button on the left</string>
+    <string name="video_quick_back">Rewind button on the left</string>
+    <string name="video_quick_forward">Forward button on the left</string>
+</resources>

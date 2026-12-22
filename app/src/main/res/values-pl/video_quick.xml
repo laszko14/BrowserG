@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_quick_speed">Prędkość, przycisk z lewej</string>
+    <string name="video_quick_back">Cofanie, przycisk z lewej</string>
+    <string name="video_quick_forward">Przewijanie do przodu, przycisk z lewej</string>
+</resources>
