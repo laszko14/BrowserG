@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="video_search_title">Search videos</string>
-    <string name="video_search_intro">Type a title to search for videos on the sites you chose in the video search settings.</string>
+    <string name="video_search_intro">Pick a kind, type a name or words, and the app will look for videos on the sites chosen in the video search settings. Tap the picked kind again to search everything.</string>
     <string name="video_search_hint">Video title</string>
     <string name="video_search_button">Search</string>
     <string name="video_search_stop">Stop</string>
@@ -178,13 +178,12 @@
     <string name="video_search_fill_summary">When grouping by title and length, after the search it reads the length from the pages of up to 15 videos where it may decide about grouping.</string>
     <string name="video_search_trust_order">Use the order of this site</string>
     <string name="video_search_trust_order_help">Videos high on the site rank slightly higher when sorted by relevance. Turn off if the site shows the newest or random videos first.</string>
-    <string name="video_search_kind_all">All</string>
     <string name="video_search_kind_person">Actress</string>
     <string name="video_search_kind_title">Title</string>
-    <string name="video_search_kind_tag">Tags</string>
+    <string name="video_search_kind_tag">Tag</string>
     <string name="video_search_hint_person">First and last name</string>
     <string name="video_search_hint_title">Words from the title</string>
-    <string name="video_search_hint_tag">Tags, separated by commas</string>
+    <string name="video_search_hint_tag">Tag</string>
     <string name="video_search_people_all">All of them</string>
     <string name="video_search_people_any">Any of them</string>
     <string name="video_search_proof_title">in the title</string>
@@ -323,11 +322,14 @@
     <string name="video_search_pick_found_films">Videos marked: %1$d. Save if this is the whole list.</string>
     <string name="video_search_pick_found_next">Button for more results marked.</string>
     <string name="video_search_pick_found_section">Section address: %1$s</string>
-    <string name="video_search_hint_parts">Actress, title words, #tag, -without</string>
-    <string name="video_search_part_person">actress</string>
-    <string name="video_search_part_title">title</string>
-    <string name="video_search_part_tag">tag</string>
-    <string name="video_search_parts_help">Wrong color? Tap a label to change its kind.</string>
     <string name="video_search_no_words">Without the searched words (%1$d)</string>
     <string name="video_search_no_words_help">The rest matches, but the title lacks the words you typed.</string>
+    <string name="video_search_question">What are you typing now?</string>
+    <string name="video_search_question_all">Searching everything. Pick a kind to narrow it down.</string>
+    <string name="video_search_names_person">Actresses</string>
+    <string name="video_search_names_tag">Tags</string>
+    <string name="video_search_chip_remove">Remove %1$s</string>
+    <string name="video_search_chip_add">Add</string>
+    <string name="video_search_chip_edit">Edit text</string>
+    <string name="video_search_chips_limit">At most %1$d names of one kind</string>
 </resources>

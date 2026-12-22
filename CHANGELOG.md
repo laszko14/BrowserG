@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.57 (versionCode 66)
+
+- Szukaj wideo: nowe wpisywanie filtrów. Nad polem wybierasz „Aktorka”, „Tytuł” albo „Tag”, a to, co piszesz, dostaje ten rodzaj i kolor. Aplikacja już nie zgaduje, co jest czym.
+- Szukaj wideo: gotowe nazwy są w polu kolorowymi etykietami. „×” usuwa etykietę, a dotknięcie nazwy pozwala zmienić rodzaj albo poprawić tekst. Etykieta powstaje po wybraniu innego rodzaju, podpowiedzi, przecinku albo wyszukaniu.
+- Szukaj wideo: podpowiedzi są listą pod polem i dotyczą tylko wybranego rodzaju. W pustym polu pokazują nazwy z ostatnich szukań.
+- Szukaj wideo: po wyszukaniu zostają same etykiety. „+” dokłada następne, a usunięcie lub zmiana etykiety od razu szuka od nowa. „Wstecz” podczas wpisywania wraca do wyników.
+- Szukaj wideo: szukanie we wszystkim włącza się ponownym dotknięciem wybranego rodzaju, gdy w polu nie ma etykiet.
+
 # 0.9.56 (versionCode 65)
 
 - Szukaj wideo: filtry „Aktorka”, „Tytuł” i „Tagi” można włączyć razem, a wszystko wpisuje się w jedno pole. Na głównej liście są tylko filmy pasujące do wszystkich włączonych filtrów. „Wszystko” działa jak dotąd.

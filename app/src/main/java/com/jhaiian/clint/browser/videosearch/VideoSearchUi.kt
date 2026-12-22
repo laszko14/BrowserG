@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser.videosearch
 
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,20 +25,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,17 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,10 +74,10 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
     var showHistory by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(colors.background)) {
         Row(Modifier.fillMaxWidth().height(48.dp).background(colors.surface).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colors.onSurface) }
+            IconButton(onClick = { if (c.canCancelEditing) { focus.clearFocus(); showHistory = false; c.cancelEditing() } else onBack() }, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colors.onSurface) }
             Text(stringResource(R.string.video_search_title), color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (c.searched || c.query.isNotEmpty()) {
+            if (c.searched || c.query.isNotEmpty() || c.chips.isNotEmpty()) {
                 IconButton(onClick = { focus.clearFocus(); showHistory = false; c.clearSearch() }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Filled.DeleteSweep, stringResource(R.string.video_search_clear), tint = colors.iconTint, modifier = Modifier.size(22.dp))
                 }
@@ -99,55 +89,26 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
                 Icon(Icons.Filled.Settings, stringResource(R.string.video_search_settings), tint = colors.iconTint, modifier = Modifier.size(22.dp))
             }
         }
-        val requester = remember { FocusRequester() }
-        LaunchedEffect(Unit) { if (c.results.isEmpty()) runCatching { requester.requestFocus() } }
         val submit = { focus.clearFocus(); showHistory = false; c.search() }
-        // Pole wyszukiwania w formie „pigułki”: ikona, tekst, czyszczenie i przycisk szukaj/zatrzymaj w jednej linii.
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp).height(44.dp)
-                .clip(RoundedCornerShape(22.dp)).background(colors.surface).border(1.dp, colors.divider, RoundedCornerShape(22.dp))
-                .padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Filled.Search, null, tint = colors.secondaryText, modifier = Modifier.size(20.dp))
-            Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                if (c.query.isEmpty()) Text(searchHint(c.filters), color = colors.secondaryText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val partColors = partColors()
-                val painted = remember(c.parts, partColors) { PartsTransformation(c.parts, partColors) }
-                BasicTextField(
-                    value = c.typed, onValueChange = c::edit, singleLine = true, visualTransformation = painted,
-                    textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp), cursorBrush = SolidColor(colors.primary),
-                    modifier = Modifier.fillMaxWidth().focusRequester(requester),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit() })
-                )
-            }
-            if (c.query.isNotEmpty() && !c.searching) {
-                IconButton(onClick = { c.clearField() }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Close, null, tint = colors.secondaryText, modifier = Modifier.size(18.dp))
-                }
-            }
-            IconButton(
-                onClick = { if (c.searching) c.stop() else submit() },
-                modifier = Modifier.padding(start = 2.dp).size(36.dp).clip(CircleShape).background(colors.primary)
-            ) {
-                Icon(if (c.searching) Icons.Filled.Stop else Icons.AutoMirrored.Filled.ArrowForward,
-                    stringResource(if (c.searching) R.string.video_search_stop else R.string.video_search_button), tint = colors.onPrimary, modifier = Modifier.size(20.dp))
-            }
+        val editing = c.editing || !c.searched
+        if (editing) SearchEditor(c, submit) else SearchedBar(c)
+        LaunchedEffect(c.query, c.chips) { delay(400); c.warmUp() }
+        val hints = if (editing && !showHistory) remember(c.query, c.kind, c.chips, c.history) { c.hints() } else emptyList()
+        if (hints.isEmpty()) SourceChips(c)
+        if (!editing) {
+            if (c.progress.isNotEmpty()) ProgressList(c)
+            if (!showHistory) CachedNote(c)
         }
-        SearchFilterBar(c)
-        SourceChips(c)
-        LaunchedEffect(c.query) { delay(400); c.warmUp() }
-        if (c.progress.isNotEmpty()) ProgressList(c)
-        if (!showHistory) CachedNote(c)
         when {
             showHistory -> HistoryList(c) { text -> showHistory = false; focus.clearFocus(); c.search(text) }
             c.sources.none { it.enabled } -> EmptySources(onSettings)
-            c.searched && c.results.isEmpty() && !c.searching -> CenterText(stringResource(R.string.video_search_no_results))
-            !c.searched -> CenterText(stringResource(R.string.video_search_intro))
+            hints.isNotEmpty() -> HintList(hints) { c.pickHint(it) }
+            editing -> if (!c.searched) CenterText(stringResource(R.string.video_search_intro))
+            c.results.isEmpty() && !c.searching -> CenterText(stringResource(R.string.video_search_no_results))
             else -> ResultList(c)
         }
     }
+    BackHandler(enabled = c.canCancelEditing && !showHistory) { focus.clearFocus(); c.cancelEditing() }
     VideoSearchDialogs(c)
     ResultFilterDialog(c)
 }

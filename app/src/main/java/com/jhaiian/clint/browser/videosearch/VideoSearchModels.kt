@@ -133,7 +133,7 @@ internal object VideoSearchPrefs {
     const val PREF_SENSITIVITY = "video_search_sensitivity"
     const val PREF_PARALLEL = "video_search_parallel"
     const val PREF_HISTORY = "video_search_history"
-    const val PREF_FILTERS = "video_search_filters"
+    const val PREF_KIND = "video_search_kind"
     const val PREF_MERGE_ENABLED = "video_search_merge_enabled"
     const val PREF_MERGE_CRITERION = "video_search_merge_criterion"
     const val PREF_MERGE_TITLE_LEVEL = "video_search_merge_title_level"
@@ -331,11 +331,10 @@ internal object VideoSearchPrefs {
         prefs.edit().apply { if (ids == null) remove(PREF_SELECTED) else putString(PREF_SELECTED, ids.joinToString(",")) }.apply()
     }
 
-    /** Ostatnio włączone filtry; pusty zbiór to „Wszystko”. */
-    fun filters(prefs: SharedPreferences): Set<PartKind> =
-        prefs.getString(PREF_FILTERS, null).orEmpty().split(',').mapNotNull { PartKind.parse(it) }.filter { it in PartKind.FILTERS }.toSet()
+    /** Ostatnio wybrany rodzaj wpisywanego tekstu; null to szukanie we wszystkim. */
+    fun kind(prefs: SharedPreferences): PartKind? = prefs.getString(PREF_KIND, null).let { if (it == null) PartKind.PERSON else PartKind.parse(it) }
 
-    fun saveFilters(prefs: SharedPreferences, filters: Set<PartKind>) = prefs.edit().putString(PREF_FILTERS, filters.joinToString(",") { it.name }).apply()
+    fun saveKind(prefs: SharedPreferences, kind: PartKind?) = prefs.edit().putString(PREF_KIND, kind?.name ?: "ALL").apply()
 
     fun history(prefs: SharedPreferences): List<SearchHistoryEntry> {
         val raw = prefs.getString(PREF_HISTORY, null) ?: return emptyList()
