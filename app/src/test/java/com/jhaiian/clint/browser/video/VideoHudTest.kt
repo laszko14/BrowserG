@@ -33,4 +33,15 @@ class VideoHudTest {
         assertEquals(HudCorner.TOP_LEFT, VideoHudSettings.cornerOf(null, HudCorner.TOP_LEFT))
         assertEquals(HudCorner.BOTTOM_RIGHT, VideoHudSettings.cornerOf("bottom_right", null))
     }
+
+    @Test
+    fun hudAvoidsCameraOnlyInItsCorner() {
+        val hole = listOf(CameraHole(0, 930, 136, 1040))
+        fun shift(corner: HudCorner, from: Int = 21, to: Int = 126) = cameraShift(hole, corner, 2400, 1080, from, to)
+        assertEquals(136, shift(HudCorner.BOTTOM_LEFT))
+        assertEquals(0, shift(HudCorner.TOP_LEFT))
+        assertEquals(0, shift(HudCorner.BOTTOM_RIGHT))
+        assertEquals(0, shift(HudCorner.BOTTOM_LEFT, 300, 405))
+        assertEquals(136, cameraShift(listOf(CameraHole(2264, 40, 2400, 150)), HudCorner.TOP_RIGHT, 2400, 1080, 21, 126))
+    }
 }

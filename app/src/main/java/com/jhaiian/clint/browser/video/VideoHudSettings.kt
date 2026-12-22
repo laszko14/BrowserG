@@ -70,6 +70,26 @@ internal object VideoHudSettings {
         if (saved == HIDDEN) null else HudCorner.entries.firstOrNull { it.key == saved } ?: default
 }
 
+/** Położenie otworu aparatu w pikselach okna. */
+internal data class CameraHole(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+/**
+ * O ile odsunąć róg HUD w głąb ekranu, żeby nie wszedł pod otwór aparatu przy lewym lub prawym brzegu.
+ * [from] i [to] to odległość napisów od górnej (dla dolnych rogów: od dolnej) krawędzi.
+ */
+internal fun cameraShift(holes: List<CameraHole>, corner: HudCorner, width: Int, height: Int, from: Int, to: Int): Int =
+    holes.filter { hole ->
+        val near = if (corner.top) hole.top else height - hole.bottom
+        val far = if (corner.top) hole.bottom else height - hole.top
+        near < to && far > from
+    }.maxOfOrNull { hole ->
+        when {
+            corner.left && hole.right < width / 2 -> hole.right
+            !corner.left && hole.left > width / 2 -> width - hole.left
+            else -> 0
+        }
+    } ?: 0
+
 /** Czas do końca przy obecnej prędkości; null, gdy film idzie zwykłym tempem. */
 internal fun remainingAtRate(remainingMs: Long, rate: Float): Long? =
     if (rate > 0f && abs(rate - 1f) > 0.01f) (remainingMs / rate).toLong() else null

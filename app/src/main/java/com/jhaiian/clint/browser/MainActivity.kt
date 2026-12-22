@@ -465,7 +465,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         val launchIntent = intent
         setLocalizedContent {
             ClintComposeTheme(theme = startTheme) {
-                BrowserWindowContent(browserNavigationColor) {
+                BrowserWindowContent(browserNavigationColor, fullBleed = uiState.isFullscreen) {
                     if (tabSessionReady) {
                         MainScreen(activity = this@MainActivity, state = uiState)
                     } else {

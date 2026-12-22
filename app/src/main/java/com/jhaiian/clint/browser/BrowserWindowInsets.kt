@@ -42,8 +42,9 @@ import kotlin.math.roundToInt
 private fun WindowInsets.navigationEdges(density: Density, direction: LayoutDirection) =
     BrowserNavigationInsets(getLeft(density, direction), getRight(density, direction), getBottom(density))
 
+/** [fullBleed]: treść zajmuje też pas przy aparacie, np. film na pełnym ekranie; sterowanie samo go omija. */
 @Composable
-internal fun BrowserWindowContent(navigationColor: Color, content: @Composable BoxScope.() -> Unit) {
+internal fun BrowserWindowContent(navigationColor: Color, fullBleed: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val navigation = WindowInsets.navigationBars
     val direction = LocalLayoutDirection.current
     val horizontalCutout = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
@@ -62,7 +63,7 @@ internal fun BrowserWindowContent(navigationColor: Color, content: @Composable B
     ) {
         Box(
             Modifier.fillMaxSize()
-                .windowInsetsPadding(navigation.union(horizontalCutout))
+                .windowInsetsPadding(if (fullBleed) navigation else navigation.union(horizontalCutout))
                 .clipToBounds(),
             content = content
         )

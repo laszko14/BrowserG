@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,10 +37,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
 import com.jhaiian.clint.mediacapture.formatMediaPreviewClock
 import kotlinx.coroutines.delay
 import java.util.Date
@@ -53,6 +59,7 @@ import java.util.Locale
 private val HudBackground = Color(0xB30B1220)
 private const val EDGE_DP = 8
 private const val TOP_CONTROLS_DP = 56
+private const val CAPSULE_DP = 40
 
 /**
  * [controlsHeight] = wysokość dolnego sterowania, nad które odsuwają się dolne rogi.
@@ -108,11 +115,26 @@ internal fun VideoHud(video: VideoUiState, positionMs: Long, controlsVisible: Bo
     val topShift by animateDpAsState(if (controlsVisible) TOP_CONTROLS_DP.dp else 0.dp, label = "hudTop")
     val bottomShift by animateDpAsState(if (controlsVisible) controlsHeight else bottomSpace, label = "hudBottom")
     val leftShift by animateDpAsState(if (controlsVisible) bottomLeftGap else 0.dp, label = "hudLeft")
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val window = LocalWindowInfo.current.containerSize
+    val view = LocalView.current
+    // W pionie otwór jest u góry i omija go odstęp całego HUD.
+    val sideCutout = WindowInsets.displayCutout.let { it.getLeft(density, direction) > 0 || it.getRight(density, direction) > 0 }
+    val holes = remember(sideCutout, window) {
+        if (!sideCutout) emptyList()
+        else ViewCompat.getRootWindowInsets(view)?.displayCutout?.boundingRects.orEmpty().map { CameraHole(it.left, it.top, it.right, it.bottom) }
+    }
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
         HudCorner.entries.forEach { corner ->
             val texts = HudItem.entries.filter { placements.getValue(it).corner == corner }
                 .flatMap { item -> textsOf(item).map { Triple(it.first, it.second, placements.getValue(item).scalePercent) } }
             if (texts.isEmpty()) return@forEach
+            val fromEdge = EDGE_DP.dp + if (corner.top) topShift else bottomShift
+            val camera = with(density) {
+                val toEdge = fromEdge + (CAPSULE_DP * texts.maxOf { it.third } / 100).dp
+                cameraShift(holes, corner, window.width, window.height, fromEdge.roundToPx(), toEdge.roundToPx()).toDp()
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -126,10 +148,10 @@ internal fun VideoHud(video: VideoUiState, positionMs: Long, controlsVisible: Bo
                         }
                     )
                     .padding(
-                        start = EDGE_DP.dp + if (corner == HudCorner.BOTTOM_LEFT) leftShift else 0.dp,
-                        end = EDGE_DP.dp,
-                        top = EDGE_DP.dp + if (corner.top) topShift else 0.dp,
-                        bottom = EDGE_DP.dp + if (corner.top) 0.dp else bottomShift
+                        start = EDGE_DP.dp + maxOf(if (corner.left) camera else 0.dp, if (corner == HudCorner.BOTTOM_LEFT) leftShift else 0.dp),
+                        end = EDGE_DP.dp + if (corner.left) 0.dp else camera,
+                        top = if (corner.top) fromEdge else EDGE_DP.dp,
+                        bottom = if (corner.top) EDGE_DP.dp else fromEdge
                     )
                     .background(HudBackground, RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp)

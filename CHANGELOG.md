@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.63 (versionCode 72)
+
+- Pełny ekran: film zajmuje całą szerokość ekranu, bez szarego pasa przy aparacie. Przyciski i HUD omijają otwór aparatu.
+
 # 0.9.62 (versionCode 71)
 
 - Odtwarzacz: HUD w rogach jak w MpvG: godzina, bateria, prędkość filmu, pobieranie całej przeglądarki i czas do końca. Róg i rozmiar każdej pozycji można zmienić albo ją ukryć.
