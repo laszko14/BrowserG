@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,14 +10,15 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -26,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -60,18 +62,17 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.delegates.isPlayableVideo
 import com.jhaiian.clint.browser.delegates.mountMediaCaptureDialogForTab
@@ -85,7 +86,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.jhaiian.clint.ui.status.formatCompactCount
 import com.jhaiian.clint.ui.theme.LocalClintColors
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private const val POSITION_X_PREF = "media_capture_quick_play_x"
@@ -102,6 +102,12 @@ internal fun quickPlayTravel(
     if (space < 0) return null
     val margin = minOf(marginPx, space / 2)
     return (startInsetPx + margin)..(startInsetPx + space - margin)
+}
+
+/** Menu otwiera się w górę, a w dół tylko wtedy, gdy nad kółkiem brakuje miejsca i pod nim jest go więcej. */
+internal fun quickPlayOpensUp(circleTopPx: Int, circleBottomPx: Int, menuPx: Int, topLimitPx: Int, bottomLimitPx: Int): Boolean {
+    val above = circleTopPx - topLimitPx
+    return above >= menuPx || above >= bottomLimitPx - circleBottomPx
 }
 
 private suspend fun AwaitPointerEventScope.nextQuickPlayChange(pointerId: PointerId): PointerInputChange? {
@@ -165,23 +171,15 @@ internal fun QuickPlayFab(
     LaunchedEffect(markKey, markProfile, markRevision, markAvailable) {
         markedSlot = if (markAvailable && markKey != null) withContext(Dispatchers.IO) { PageMarkers.colorOf(appContext, markProfile, markKey) } else null
     }
-    val playWidth = 72.dp
-    val listWidth = 52.dp
-    val markWidth = if (markAvailable) 52.dp else 0.dp
-    val badgeTargetPx = with(density) { ceil(48.dp.toPx()).toInt() }
-    val badgeTarget = with(density) { badgeTargetPx.toDp() }
-    val buttonHeight = 52.dp
-    val bodyOverlap = 8.dp
-    val playWidthPx = with(density) { playWidth.roundToPx() }
-    val listWidthPx = with(density) { listWidth.roundToPx() }
-    val widthPx = playWidthPx + listWidthPx + with(density) { markWidth.roundToPx() }
-    val heightPx = badgeTargetPx + with(density) { buttonHeight.roundToPx() }
-    val capsuleWidth = with(density) { widthPx.toDp() }
-    val capsuleHeight = with(density) { heightPx.toDp() }
-    val marginPx = with(density) { 16.dp.roundToPx() }
-    val badgeSize = with(density) { (20.sp.toDp() + 8.dp).coerceIn(28.dp, badgeTarget) }
+    val circlePx = with(density) { CIRCLE.roundToPx() }
+    // Licznik wystaje poza kółko w prawym górnym rogu, a całe pole razem z nim jest dotykalne.
+    val fieldPx = circlePx + with(density) { BADGE_OUT.roundToPx() }
+    val fieldSize = with(density) { fieldPx.toDp() }
+    val marginPx = with(density) { 12.dp.roundToPx() }
+    val menuPx = circlePx * (if (markAvailable) 2 else 1)
     val playLabel = stringResource(R.string.media_capture_play_best)
     val listLabel = stringResource(R.string.media_capture_quick_open_list)
+    val moreLabel = stringResource(R.string.quick_play_more)
     val badgeLabel = stringResource(R.string.media_capture_quick_count, items.size)
     val markLabel = stringResource(if (markedSlot == null) R.string.video_markers_page_mark else R.string.video_markers_page_marked)
     val play: () -> Unit = {
@@ -199,15 +197,18 @@ internal fun QuickPlayFab(
         )
     }
     var rootOrigin by remember { mutableStateOf<Offset?>(null) }
+    var expanded by remember(tabId, pageUrl, generation) { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    BackHandler(enabled = expanded) { expanded = false }
     val currentVideoBarBounds by rememberUpdatedState(videoBarBounds)
     val currentMegaFabBounds by rememberUpdatedState(megaFabBounds)
 
     fun overlapsFloatingControl(bounds: Rect): Boolean =
         currentVideoBarBounds?.overlaps(bounds) == true || currentMegaFabBounds?.overlaps(bounds) == true
 
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.positionInRoot() }) {
-        val x = quickPlayTravel(constraints.maxWidth, leftPx, rightPx, widthPx, marginPx) ?: return@BoxWithConstraints
-        val y = quickPlayTravel(constraints.maxHeight, topPx, bottomPx, heightPx, marginPx) ?: return@BoxWithConstraints
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.positionInRoot() }, contentAlignment = AbsoluteAlignment.TopLeft) {
+        val x = quickPlayTravel(constraints.maxWidth, leftPx, rightPx, fieldPx, marginPx) ?: return@BoxWithConstraints
+        val y = quickPlayTravel(constraints.maxHeight, topPx, bottomPx, fieldPx, marginPx) ?: return@BoxWithConstraints
         val travel = IntOffset(x.last - x.first, y.last - y.first)
         var dragDelta by remember(tabId, pageUrl, generation, x, y) { mutableStateOf<Offset?>(null) }
 
@@ -219,7 +220,7 @@ internal fun QuickPlayFab(
 
         fun boundsAt(origin: Offset, position: IntOffset): Rect = Rect(
             origin + Offset(position.x.toFloat(), position.y.toFloat()),
-            Size(widthPx.toFloat(), heightPx.toFloat())
+            Size(fieldPx.toFloat(), fieldPx.toFloat())
         )
 
         val position = positionFor(dragDelta ?: Offset.Zero)
@@ -230,136 +231,167 @@ internal fun QuickPlayFab(
         DisposableEffect(Unit) {
             onDispose { onDrawerBoundsChanged(null) }
         }
-        val shape = RoundedCornerShape(percent = 50)
-        Box(
-            modifier = Modifier.absoluteOffset { position }.size(capsuleWidth, capsuleHeight)
-                .onGloballyPositioned { onDrawerBoundsChanged(it.boundsInWindow()) }
-                .alpha(if (overlapsControl) 0f else 1f)
-        ) {
+        var fieldBounds by remember { mutableStateOf<Rect?>(null) }
+        var menuBounds by remember { mutableStateOf<Rect?>(null) }
+        LaunchedEffect(fieldBounds, menuBounds, expanded) {
+            val field = fieldBounds
+            val menu = menuBounds.takeIf { expanded }
+            onDrawerBoundsChanged(
+                if (field == null || menu == null) field
+                else Rect(minOf(field.left, menu.left), minOf(field.top, menu.top), maxOf(field.right, menu.right), maxOf(field.bottom, menu.bottom))
+            )
+        }
+        val circleTop = position.y + fieldPx - circlePx
+        val opensUp = quickPlayOpensUp(circleTop, circleTop + circlePx, menuPx, topPx, constraints.maxHeight - bottomPx)
+        // Oznaczona strona ma obwódkę w kolorze znacznika, bo sama zakładka jest dopiero w menu.
+        val markColor = markedSlot?.takeIf { markAvailable }?.let { MarkerPalette.color(prefs, it) }
+
+        if (expanded) {
+            // Dotknięcie poza menu tylko je zamyka.
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    expanded = false
+                }
+            })
             Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).size(capsuleWidth, buttonHeight + bodyOverlap),
-                shape = shape,
+                modifier = Modifier.absoluteOffset { IntOffset(position.x, if (opensUp) circleTop - menuPx else circleTop) }
+                    .size(with(density) { circlePx.toDp() }, with(density) { (circlePx + menuPx).toDp() })
+                    .onGloballyPositioned { menuBounds = it.boundsInWindow() },
+                shape = CircleShape,
                 color = colors.buttonBackground,
                 border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
                 shadowElevation = 6.dp
-            ) {}
-            Box(
-                modifier = Modifier.absoluteOffset { IntOffset(playWidthPx, 0) }.align(AbsoluteAlignment.BottomLeft)
-                    .width(1.dp).height(buttonHeight + bodyOverlap - 6.dp)
-                    .background(colors.divider)
-            )
-            if (markAvailable) Box(
-                modifier = Modifier.absoluteOffset { IntOffset(playWidthPx + listWidthPx, 0) }.align(AbsoluteAlignment.BottomLeft)
-                    .width(1.dp).height(buttonHeight + bodyOverlap - 6.dp)
-                    .background(colors.divider)
-            )
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(Modifier.align(Alignment.BottomCenter).height(buttonHeight)) {
-                    Box(
-                        modifier = Modifier.size(playWidth, buttonHeight)
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = playLabel
-                                onClick(label = playLabel) { play(); true }
-                            }
-                            .onKeyEvent { event ->
-                                val activation = event.key == Key.Enter || event.key == Key.NumPadEnter ||
-                                    event.key == Key.Spacebar || event.key == Key.DirectionCenter
-                                if (activation && event.type == KeyEventType.KeyUp) play()
-                                activation
-                            }
-                            .focusable()
-                            .pointerInput(tabId, pageUrl, generation, x, y) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown()
-                                    down.consume()
-                                    val tapped = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                        awaitQuickPlayTap(down)
-                                    }
-                                    if (tapped != null) {
-                                        if (tapped) play()
-                                        return@awaitEachGesture
-                                    }
-
-                                    dragDelta = Offset.Zero
-                                    try {
-                                        while (true) {
-                                            val change = nextQuickPlayChange(down.id) ?: return@awaitEachGesture
-                                            if (!change.pressed) {
-                                                change.consume()
-                                                val movement = dragDelta ?: Offset.Zero
-                                                val finalOrigin = rootOrigin
-                                                if (movement != Offset.Zero && finalOrigin != null &&
-                                                    !overlapsFloatingControl(boundsAt(finalOrigin, positionFor(movement)))
-                                                ) {
-                                                    settled = Offset(
-                                                        if (travel.x == 0) settled.x else (settled.x + movement.x / travel.x).coerceIn(0f, 1f),
-                                                        if (travel.y == 0) settled.y else (settled.y + movement.y / travel.y).coerceIn(0f, 1f)
-                                                    )
-                                                    prefs.edit().putFloat(POSITION_X_PREF, settled.x)
-                                                        .putFloat(POSITION_Y_PREF, settled.y).apply()
-                                                }
-                                                return@awaitEachGesture
-                                            }
-                                            val movement = (dragDelta ?: Offset.Zero) + change.positionChange()
-                                            change.consume()
-                                            val settledX = settled.x * travel.x
-                                            val settledY = settled.y * travel.y
-                                            dragDelta = Offset(
-                                                movement.x.coerceIn(-settledX, travel.x - settledX),
-                                                movement.y.coerceIn(-settledY, travel.y - settledY)
-                                            )
-                                        }
-                                    } finally {
-                                        dragDelta = null
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = colors.buttonIconTint, modifier = Modifier.size(30.dp))
+            ) {
+                val openListItem: @Composable () -> Unit = {
+                    QuickPlayMenuItem("$listLabel. $badgeLabel", { expanded = false; openList() }) {
+                        Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null, tint = colors.buttonIconTint, modifier = Modifier.size(22.dp))
                     }
-                    Box(
-                        modifier = Modifier.size(listWidth, buttonHeight)
-                            .clip(if (markAvailable) RoundedCornerShape(0.dp) else RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
-                            .clickable(role = Role.Button, onClickLabel = listLabel, onClick = openList)
-                            .semantics { contentDescription = listLabel },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null, tint = colors.buttonIconTint)
-                    }
-                    if (markAvailable) Box(
-                        modifier = Modifier.size(markWidth, buttonHeight)
-                            .clip(RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
-                            .clickable(role = Role.Button, onClickLabel = markLabel) { markDialog = true }
-                            .semantics { contentDescription = markLabel },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val slot = markedSlot
+                }
+                val markItem: @Composable () -> Unit = {
+                    if (markAvailable) QuickPlayMenuItem(markLabel, { expanded = false; markDialog = true }) {
                         Icon(
-                            if (slot == null) Icons.Filled.BookmarkBorder else Icons.Filled.Bookmark,
+                            if (markColor == null) Icons.Filled.BookmarkBorder else Icons.Filled.Bookmark,
                             contentDescription = null,
-                            tint = if (slot == null) colors.buttonIconTint else MarkerPalette.color(prefs, slot),
-                            modifier = Modifier.size(28.dp)
+                            tint = markColor ?: colors.buttonIconTint,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-            }
-            Box(
-                modifier = Modifier.absoluteOffset { IntOffset(playWidthPx - badgeTargetPx / 2, 0) }.size(badgeTarget)
-                    .clickable(role = Role.Button, onClickLabel = listLabel, onClick = openList)
-                    .semantics { contentDescription = badgeLabel },
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Box(Modifier.size(badgeSize).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = formatCompactCount(items.size.toLong()),
-                        color = colors.onPrimary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        modifier = Modifier.clearAndSetSemantics {}
-                    )
+                Column {
+                    if (opensUp) { markItem(); openListItem(); Spacer(Modifier.size(CIRCLE)) }
+                    else { Spacer(Modifier.size(CIRCLE)); openListItem(); markItem() }
                 }
+            }
+        }
+        Box(
+            modifier = Modifier.absoluteOffset { position }.size(fieldSize)
+                .onGloballyPositioned { fieldBounds = it.boundsInWindow() }
+                .alpha(if (overlapsControl) 0f else 1f)
+        ) {
+            Surface(
+                modifier = Modifier.align(AbsoluteAlignment.BottomLeft).size(CIRCLE),
+                shape = CircleShape,
+                color = colors.buttonBackground,
+                border = if (markColor != null) BorderStroke(2.5.dp, markColor) else if (expanded) null else BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                shadowElevation = if (expanded) 0.dp else 6.dp
+            ) {}
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = playLabel
+                        onClick(label = playLabel) { play(); true }
+                        onLongClick(label = moreLabel) { expanded = !expanded; true }
+                    }
+                    .onKeyEvent { event ->
+                        val activation = event.key == Key.Enter || event.key == Key.NumPadEnter ||
+                            event.key == Key.Spacebar || event.key == Key.DirectionCenter
+                        if (activation && event.type == KeyEventType.KeyUp) play()
+                        if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) expanded = !expanded
+                        activation || event.key == Key.Menu
+                    }
+                    .focusable()
+                    .pointerInput(tabId, pageUrl, generation, x, y) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            down.consume()
+                            val tapped = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                awaitQuickPlayTap(down)
+                            }
+                            if (tapped != null) {
+                                if (tapped) {
+                                    expanded = false
+                                    play()
+                                }
+                                return@awaitEachGesture
+                            }
+
+                            // Przytrzymanie otwiera menu, a ruch palca zamyka je i przesuwa guzik.
+                            val wasExpanded = expanded
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            expanded = true
+                            var travelled = Offset.Zero
+                            try {
+                                while (true) {
+                                    val change = nextQuickPlayChange(down.id) ?: return@awaitEachGesture
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        if (dragDelta == null && wasExpanded) expanded = false
+                                        val movement = dragDelta ?: Offset.Zero
+                                        val finalOrigin = rootOrigin
+                                        if (movement != Offset.Zero && finalOrigin != null &&
+                                            !overlapsFloatingControl(boundsAt(finalOrigin, positionFor(movement)))
+                                        ) {
+                                            settled = Offset(
+                                                if (travel.x == 0) settled.x else (settled.x + movement.x / travel.x).coerceIn(0f, 1f),
+                                                if (travel.y == 0) settled.y else (settled.y + movement.y / travel.y).coerceIn(0f, 1f)
+                                            )
+                                            prefs.edit().putFloat(POSITION_X_PREF, settled.x)
+                                                .putFloat(POSITION_Y_PREF, settled.y).apply()
+                                        }
+                                        return@awaitEachGesture
+                                    }
+                                    val step = change.positionChange()
+                                    travelled += step
+                                    change.consume()
+                                    if (dragDelta == null) {
+                                        if (travelled.getDistance() <= viewConfiguration.touchSlop) continue
+                                        expanded = false
+                                    }
+                                    val movement = if (dragDelta == null) travelled else (dragDelta ?: Offset.Zero) + step
+                                    val settledX = settled.x * travel.x
+                                    val settledY = settled.y * travel.y
+                                    dragDelta = Offset(
+                                        movement.x.coerceIn(-settledX, travel.x - settledX),
+                                        movement.y.coerceIn(-settledY, travel.y - settledY)
+                                    )
+                                }
+                            } finally {
+                                dragDelta = null
+                            }
+                        }
+                    },
+                contentAlignment = AbsoluteAlignment.BottomLeft
+            ) {
+                Box(Modifier.size(CIRCLE), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = colors.buttonIconTint, modifier = Modifier.size(26.dp))
+                }
+            }
+            if (!expanded) Box(
+                Modifier.align(AbsoluteAlignment.TopRight).height(BADGE).widthIn(min = BADGE).background(colors.buttonIconTint, CircleShape)
+                    .border(1.dp, colors.buttonBackground, CircleShape).padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = formatCompactCount(items.size.toLong()),
+                    color = colors.buttonBackground,
+                    // Stały rozmiar: przy dużej czcionce systemowej liczba nie zmieściłaby się w kółku.
+                    fontSize = with(density) { 11.dp.toSp() },
+                    lineHeight = with(density) { 12.dp.toSp() },
+                    maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
             }
         }
     }
@@ -380,4 +412,18 @@ internal fun QuickPlayFab(
             onCancel = { markDialog = false }
         )
     }
+}
+
+private val CIRCLE = 44.dp
+private val BADGE = 18.dp
+private val BADGE_OUT = 6.dp
+
+@Composable
+private fun QuickPlayMenuItem(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier.size(CIRCLE).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) { icon() }
 }

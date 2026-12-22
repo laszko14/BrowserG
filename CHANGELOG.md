@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.73 (versionCode 82)
+
+- Pływający guzik odtwarzania jest małym kółkiem z licznikiem filmów. Dotknięcie odtwarza film, przytrzymanie rozwija listę multimediów i zakładkę, a przytrzymanie i przeciągnięcie przesuwa guzik. Menu zamyka dotknięcie obok albo „Wstecz”. Kółko oznaczonej strony ma obwódkę w kolorze znacznika.
+
 # 0.9.72 (versionCode 81)
 
 - Wykrywanie filmów: zwykłe pliki wideo pobierane przez stronę (np. MP4) znów trafiają na listę multimediów. Od 0.9.65 były brane za nieczytelną listę DASH i pomijane, chyba że ich adres był w kodzie strony.
