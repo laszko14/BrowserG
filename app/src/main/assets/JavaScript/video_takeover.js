@@ -157,8 +157,14 @@
     var v = act;
     if (!v) return;
     fitPin();
+    syncAmbient();
     var d = v.duration, b = 0;
-    try { if (v.buffered.length) b = v.buffered.end(v.buffered.length - 1); } catch (e) {}
+    try {
+      // Tylko odcinek z bieżącą pozycją; po przewinięciu dalsze kawałki nie znaczą, że wczytano wszystko po drodze.
+      for (var n = 0; n < v.buffered.length; n++) {
+        if (v.buffered.start(n) <= v.currentTime + 0.5 && v.buffered.end(n) >= v.currentTime) b = v.buffered.end(n);
+      }
+    } catch (e) {}
     var tt = [];
     try {
       for (var i = 0; i < v.textTracks.length; i++) {
@@ -178,6 +184,18 @@
       h: v.videoHeight || 0,
       f: fit
     }));
+  }
+
+  var ambientOn = false, ambient = null, ambientFor = null;
+
+  // W małym okienku (pin) nie ma pasów do wypełnienia.
+  function syncAmbient() {
+    var v = ambientOn && !pinned ? act : null;
+    if (v && !v.videoWidth) v = null;
+    if (v === ambientFor) return;
+    if (ambient) ambient.stop();
+    ambientFor = v;
+    ambient = v && window.__clintAmbient ? window.__clintAmbient.start(v, function () { return fit; }) : null;
   }
 
   function attach(target) {
@@ -207,6 +225,7 @@
     if (!act) return;
     var v = act;
     act = null;
+    syncAmbient();
     clearInterval(timer);
     clearTimeout(resumeTimer);
     try { delete v.pause; } catch (e) {}
@@ -280,6 +299,8 @@
   }
 
   function cmd(c, x) {
+    // Także bez filmu, bo następny może ruszyć w innej ramce strony.
+    if (c === "ambient") ambientOn = !!x;
     var v = act;
     if (!v) return;
     try {
@@ -292,7 +313,7 @@
         var p = v.requestFullscreen ? v.requestFullscreen() : v.mozRequestFullScreen();
         if (p && p.catch) p.catch(function () {});
       }
-      else if (c === "fit") { fit = String(x); v.setAttribute("data-clint-vt", fit); }
+      else if (c === "fit") { fit = String(x); v.setAttribute("data-clint-vt", fit); if (ambient) ambient.redraw(); }
       else if (c === "sub") {
         for (var j = 0; j < v.textTracks.length; j++) {
           var t = v.textTracks[j];

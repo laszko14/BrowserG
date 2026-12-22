@@ -37,7 +37,7 @@ private val CANDIDATE_ID = Regex("[a-z0-9-]{1,48}")
 internal fun MainActivity.addVideoTakeoverScript() {
     val enabled = VideoPlayerSettings.isEnabled(this)
     val code = if (enabled) {
-        loadJsAsset("video_takeover.js")
+        loadJsAsset("video_ambient.js") + "\n" + loadJsAsset("video_takeover.js")
             .replace("var TAKE_SITE = true;", "var TAKE_SITE = ${VideoPlayerSettings.isSiteFullscreen(this)};")
     } else null
     ClintGecko.setScript("videoTakeover", code)
@@ -105,6 +105,7 @@ internal fun MainActivity.onVideoState(webView: ClintWebView, json: String?) {
         video.candidate = null
         video.fit = VideoPlayerSettings.fit(this)
         if (o.optString("f") != video.fit.key) videoCommand("fit", "'${video.fit.key}'")
+        videoCommand("ambient", VideoPlayerSettings.isAmbient(this).toString())
         if (video.pipPending) {
             video.pipPending = false
             enterVideoPip()
@@ -276,6 +277,11 @@ internal fun MainActivity.videoPlayerController(): VideoPlayerController = objec
     override fun skip(seconds: Int) = skipVideo(seconds)
     override fun setRate(rate: Float) = setVideoRate(rate)
     override fun setFit(fit: VideoFit) = setVideoFit(fit)
+    override val canAmbient: Boolean = true
+    override fun switchAmbient(on: Boolean) {
+        VideoPlayerSettings.saveAmbient(this@videoPlayerController, on)
+        videoCommand("ambient", on.toString())
+    }
     override fun enterPip() = enterVideoPip()
     override fun playInBackground() = playVideoInBackground()
     override fun toggleRotation() = toggleVideoRotation()

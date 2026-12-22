@@ -4,5 +4,10 @@
     <string name="video_quick_back">Cofanie, przycisk z lewej</string>
     <string name="video_quick_forward">Przewijanie do przodu, przycisk z lewej</string>
     <string name="video_quick_always_title">Guziki z lewej zawsze widoczne</string>
-    <string name="video_quick_always_summary">Prędkość, cofanie i przewijanie zostają na filmie, gdy reszta sterowania znika</string>
+    <string name="video_quick_always_summary">Prędkość, cofanie i przewijanie zostają na filmie, gdy reszta sterowania znika. Rozmieścisz je w odtwarzaczu ikoną z czterema strzałkami na dole</string>
+    <string name="video_quick_edit">Rozmieszczanie guzików</string>
+    <string name="video_quick_edit_hint">Przeciągnij guziki tam, gdzie chcesz</string>
+    <string name="video_quick_size">Rozmiar: %1$d dp</string>
+    <string name="video_quick_opacity">Widoczność: %1$d%%</string>
+    <string name="video_quick_reset">Domyślne</string>
 </resources>

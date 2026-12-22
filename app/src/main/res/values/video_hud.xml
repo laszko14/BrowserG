@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_hud_title">HUD in the corners</string>
+    <string name="video_hud_summary">Clock, battery, speeds and time left, always visible on the video</string>
+    <string name="video_hud_clock">Clock</string>
+    <string name="video_hud_battery">Battery</string>
+    <string name="video_hud_speed">Playback speed</string>
+    <string name="video_hud_download">Download speed of the whole browser</string>
+    <string name="video_hud_remaining">Time left (normal and at the current speed)</string>
+    <string name="video_hud_elapsed">Time from the start</string>
+    <string name="video_hud_top_left">Top left</string>
+    <string name="video_hud_top_right">Top right</string>
+    <string name="video_hud_bottom_left">Bottom left</string>
+    <string name="video_hud_bottom_right">Bottom right</string>
+    <string name="video_hud_hidden">Hidden</string>
+    <string name="video_hud_placement">%1$s, %2$d%%</string>
+    <string name="video_hud_size">Size: %1$d%%</string>
+    <string name="video_mini_bar_title">Mini progress bar</string>
+    <string name="video_mini_bar_summary">Thin bar at the bottom when the controls are hidden</string>
+    <string name="video_mini_bar_look">Mini bar thickness and color</string>
+    <string name="video_mini_bar_thickness">Thickness: %1$d dp</string>
+</resources>

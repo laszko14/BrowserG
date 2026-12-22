@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.62 (versionCode 71)
+
+- Odtwarzacz: HUD w rogach jak w MpvG: godzina, bateria, prędkość filmu, pobieranie całej przeglądarki i czas do końca. Róg i rozmiar każdej pozycji można zmienić albo ją ukryć.
+- Odtwarzacz: cienki mini pasek postępu na dole, gdy sterowanie jest schowane. Grubość i kolor do wyboru.
+- Odtwarzacz: trzy guziki z lewej można przeciągnąć w dowolne miejsce oraz zmienić ich rozmiar i widoczność (ikona z czterema strzałkami na dole). Układ zapamiętuje się osobno dla ekranu poziomego i pionowego.
+- Odtwarzacz: ambient jak w MpvG. Przycisk na dole wypełnia czarne pasy kolorami z krawędzi filmu; film zostaje bez zmian. Wybór jest zapamiętywany.
+- Odtwarzacz: część „już wczytana” po przewinięciu nie obejmuje odcinków, których nie pobrano.
+
 # 0.9.61 (versionCode 70)
 
 - Odtwarzacz: nowe ustawienie „Guziki z lewej zawsze widoczne”. Prędkość, cofanie i przewijanie zostają na filmie, gdy reszta sterowania znika.

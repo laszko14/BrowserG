@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_hud_title">HUD w rogach</string>
+    <string name="video_hud_summary">Godzina, bateria, prędkości i czas do końca, zawsze widoczne na filmie</string>
+    <string name="video_hud_clock">Godzina</string>
+    <string name="video_hud_battery">Bateria</string>
+    <string name="video_hud_speed">Prędkość filmu</string>
+    <string name="video_hud_download">Pobieranie całej przeglądarki</string>
+    <string name="video_hud_remaining">Czas do końca (zwykły i przy obecnej prędkości)</string>
+    <string name="video_hud_elapsed">Czas od początku</string>
+    <string name="video_hud_top_left">Lewy górny róg</string>
+    <string name="video_hud_top_right">Prawy górny róg</string>
+    <string name="video_hud_bottom_left">Lewy dolny róg</string>
+    <string name="video_hud_bottom_right">Prawy dolny róg</string>
+    <string name="video_hud_hidden">Ukryte</string>
+    <string name="video_hud_placement">%1$s, %2$d%%</string>
+    <string name="video_hud_size">Rozmiar: %1$d%%</string>
+    <string name="video_mini_bar_title">Mini pasek postępu</string>
+    <string name="video_mini_bar_summary">Cienki pasek na dole, gdy sterowanie jest schowane</string>
+    <string name="video_mini_bar_look">Grubość i kolor mini paska</string>
+    <string name="video_mini_bar_thickness">Grubość: %1$d dp</string>
+</resources>

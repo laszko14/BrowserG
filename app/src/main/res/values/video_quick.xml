@@ -4,5 +4,10 @@
     <string name="video_quick_back">Rewind button on the left</string>
     <string name="video_quick_forward">Forward button on the left</string>
     <string name="video_quick_always_title">Left buttons always visible</string>
-    <string name="video_quick_always_summary">Speed, rewind and forward stay on the video when the other controls hide</string>
+    <string name="video_quick_always_summary">Speed, rewind and forward stay on the video when the other controls hide. Arrange them in the player with the four-arrow icon at the bottom</string>
+    <string name="video_quick_edit">Arrange left buttons</string>
+    <string name="video_quick_edit_hint">Drag the buttons where you want them</string>
+    <string name="video_quick_size">Size: %1$d dp</string>
+    <string name="video_quick_opacity">Opacity: %1$d%%</string>
+    <string name="video_quick_reset">Reset</string>
 </resources>

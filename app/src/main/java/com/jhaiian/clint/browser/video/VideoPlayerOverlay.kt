@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Close
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Forward5
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -219,6 +221,14 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
     val quickMenu = remember { QuickMenuState() }
     val quickButtons = remember { QuickButton.entries.filter { it.setting.key !in hidden } }
     val quickAlways = remember { VideoPlayerSettings.isQuickAlways(context) }
+    var ambient by remember { mutableStateOf(VideoPlayerSettings.isAmbient(context)) }
+    var quickLook by remember { mutableStateOf(QuickLook.load(context)) }
+    var quickEditing by remember { mutableStateOf(false) }
+    val hudEnabled = remember { VideoHudSettings.isEnabled(context) }
+    val miniBar = remember { VideoHudSettings.isMiniBar(context) }
+    val miniBarThickness = remember { VideoHudSettings.miniBarThickness(context) }
+    val miniBarColor = remember { Color(VideoHudSettings.miniBarColor(context)) }
+    var bottomControlsPx by remember { mutableIntStateOf(0) }
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<VideoPanel?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -230,8 +240,8 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
     var boostRate by remember { mutableFloatStateOf(HOLD_RATE) }
     val title = controller.title
 
-    LaunchedEffect(controlsVisible, video.paused, touchStamp, panel, quickMenu.button) {
-        if (controlsVisible && panel == null && quickMenu.button == null && !video.paused) {
+    LaunchedEffect(controlsVisible, video.paused, touchStamp, panel, quickMenu.button, quickEditing) {
+        if (controlsVisible && panel == null && quickMenu.button == null && !quickEditing && !video.paused) {
             delay(hideDelayMs)
             controlsVisible = false
         }
@@ -371,6 +381,19 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                 }
         )
 
+        val shownPosition = scrubMs ?: video.positionMs
+        if (hudEnabled) VideoHud(
+            video = video,
+            positionMs = shownPosition,
+            controlsVisible = controlsVisible,
+            controlsHeight = with(LocalDensity.current) { bottomControlsPx.toDp() },
+            bottomLeftGap = if (quickButtons.isNotEmpty() && quickLook.landscape.isEmpty() && LocalConfiguration.current.screenHeightDp < 480) (quickLook.sizeDp + 16).dp else 0.dp,
+            bottomSpace = if (miniBar) miniBarThickness.dp else 0.dp
+        )
+        if (miniBar && !controlsVisible && video.durationMs > 0) {
+            VideoMiniBar(shownPosition, video.bufferedMs, video.durationMs, miniBarThickness, miniBarColor, Modifier.align(Alignment.BottomCenter))
+        }
+
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
@@ -448,6 +471,7 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { bottomControlsPx = it.height }
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
                         .windowInsetsPadding(WindowInsets.displayCutout)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -524,7 +548,8 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
-                        modifier = Modifier.fillMaxWidth()
+                        // Na wąskim ekranie komplet przycisków może się nie zmieścić.
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     ) {
                         if (VideoButton.SPEED.key !in hidden) Text(
                             stringResource(R.string.video_player_speed_value, formatRate(video.rate)),
@@ -547,6 +572,16 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                             touchStamp++
                             panel = if (panel == VideoPanel.FIT) null else VideoPanel.FIT
                         }
+                        if (controller.canAmbient && VideoButton.AMBIENT.key !in hidden) PlayerIcon(
+                            Icons.Filled.BlurOn,
+                            stringResource(R.string.video_ambient),
+                            tint = if (ambient) activeColor else iconColor
+                        ) {
+                            touchStamp++
+                            ambient = !ambient
+                            controller.switchAmbient(ambient)
+                            showFeedback(context.getString(if (ambient) R.string.video_ambient_on else R.string.video_ambient_off))
+                        }
                         if (canPip) {
                             PlayerIcon(Icons.Filled.PictureInPictureAlt, stringResource(R.string.video_player_popup)) { controller.enterPip() }
                         }
@@ -557,6 +592,12 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                             touchStamp++
                             controller.toggleRotation()
                         }
+                        if (quickButtons.isNotEmpty() && VideoButton.QUICK_EDIT.key !in hidden) {
+                            PlayerIcon(Icons.Filled.OpenWith, stringResource(R.string.video_quick_edit)) {
+                                panel = null
+                                quickEditing = true
+                            }
+                        }
                     }
                 }
             }
@@ -564,12 +605,12 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
 
         // Osobno od reszty sterowania, bo mogą zostać na ekranie na stałe. Otwarty panel na dole potrzebuje ich miejsca.
         AnimatedVisibility(
-            visible = quickButtons.isNotEmpty() && panel == null && (controlsVisible || quickAlways),
+            visible = quickButtons.isNotEmpty() && panel == null && !quickEditing && (controlsVisible || quickAlways),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
-            VideoQuickButtons(quickButtons, video.rate, quickMenu) { button, value ->
+            VideoQuickButtons(quickButtons, video.rate, quickLook, quickMenu) { button, value ->
                 touchStamp++
                 when (button) {
                     QuickButton.SPEED -> controller.setRate(value)
@@ -579,6 +620,17 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                 showFeedback(quickValueLabel(button, value))
             }
         }
+        if (quickEditing) VideoQuickEditor(
+            buttons = quickButtons,
+            rate = video.rate,
+            saved = quickLook,
+            onDone = {
+                QuickLook.save(context, it)
+                quickLook = it
+                quickEditing = false
+            },
+            onCancel = { quickEditing = false }
+        )
 
         if (boosting) {
             OverlayChip(

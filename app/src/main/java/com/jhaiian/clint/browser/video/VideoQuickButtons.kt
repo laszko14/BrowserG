@@ -89,9 +89,8 @@ private val Accent = Color(0xFF5CC4C0)
 private const val OPEN_SLOP_DP = 8f
 private const val LONG_PRESS_MS = 350L
 private const val OPTIONS_WAIT_MS = 3000
-private const val BUTTON_DP = 44f
-private const val BUTTON_STEP_DP = 54f
-private const val SIDE_MARGIN_DP = 16f
+private const val MIN_OPTION_DP = 44
+private const val MAX_OPTION_DP = 52
 
 /** Od góry, w kolejności na ekranie. [options] to sekundy przewinięcia albo prędkość. */
 internal enum class QuickButton(val setting: VideoButton, val tapValue: Float, val options: List<Float>) {
@@ -113,25 +112,24 @@ internal fun quickValueLabel(button: QuickButton, value: Float): String = when (
     QuickButton.SPEED -> formatQuickNumber(value) + "\u00D7"
 }
 
-/** Kolumna przycisków przy lewej krawędzi, na środku wysokości, razem z opcjami otwartego przycisku. */
+/** Przyciski w miejscach z [look] (na początku kolumna przy lewej krawędzi), razem z opcjami otwartego przycisku. */
 @Composable
-internal fun VideoQuickButtons(buttons: List<QuickButton>, rate: Float, menu: QuickMenuState, onChoose: (QuickButton, Float) -> Unit) {
+internal fun VideoQuickButtons(buttons: List<QuickButton>, rate: Float, look: QuickLook, menu: QuickMenuState, onChoose: (QuickButton, Float) -> Unit) {
     val density = LocalDensity.current
     val d = density.density
-    val insetLeft = WindowInsets.displayCutout.getLeft(density, LocalLayoutDirection.current)
+    val insetLeft = WindowInsets.displayCutout.getLeft(density, LocalLayoutDirection.current).toFloat()
     DisposableEffect(Unit) { onDispose { menu.close() } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
-        val size = BUTTON_DP * d
+        val size = look.sizeDp * d
+        val centers = look.centers(buttons, width, height, insetLeft, d)
         fun layoutOf(index: Int) = quickMenuLayout(
             button = buttons[index],
-            center = Offset(
-                insetLeft + (SIDE_MARGIN_DP + BUTTON_DP / 2f) * d,
-                height / 2f + (index - (buttons.size - 1) / 2f) * BUTTON_STEP_DP * d
-            ),
+            center = centers[index],
             buttonSize = size,
-            optionSize = size,
+            // Opcje przy małym guziku muszą zostać czytelne, a przy dużym zmieścić się na ekranie.
+            optionSize = look.sizeDp.coerceIn(MIN_OPTION_DP, MAX_OPTION_DP) * d,
             widthPx = width,
             heightPx = height,
             marginPx = 4f * d
@@ -154,7 +152,7 @@ internal fun VideoQuickButtons(buttons: List<QuickButton>, rate: Float, menu: Qu
                 Box(
                     Modifier
                         .offset { corner.toIntOffset() }
-                        .size(BUTTON_DP.dp)
+                        .size(look.sizeDp.dp)
                         .semantics {
                             contentDescription = label
                             role = Role.Button
@@ -162,22 +160,7 @@ internal fun VideoQuickButtons(buttons: List<QuickButton>, rate: Float, menu: Qu
                         }
                         .quickButtonInput(button, menu, layout, corner, source, onTap = { choose(button.tapFor(rate)) }, onChoose = choose)
                 )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .offset { (corner + shift).toIntOffset() }
-                        .size(BUTTON_DP.dp)
-                        .clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(Color(0x8C14141C), Color(0x6614141C))))
-                        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), CircleShape)
-                        .indication(source, ripple())
-                ) {
-                    when (button) {
-                        QuickButton.SPEED -> SpeedGauge(rate, BUTTON_DP, Color.White)
-                        QuickButton.BACK -> Icon(Icons.Filled.FastRewind, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                        QuickButton.FORWARD -> Icon(Icons.Filled.FastForward, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                    }
-                }
+                QuickButtonFace(button, rate, look, Modifier.offset { (corner + shift).toIntOffset() }, source)
             }
         }
         val open = buttons.indexOf(menu.button)
@@ -191,6 +174,28 @@ internal fun VideoQuickButtons(buttons: List<QuickButton>, rate: Float, menu: Qu
                 onTap = { onChoose(buttons[open], buttons[open].tapFor(rate)) },
                 onChoose = { onChoose(buttons[open], it) }
             )
+        }
+    }
+}
+
+/** Sam wygląd przycisku, bez obsługi dotyku. */
+@Composable
+internal fun QuickButtonFace(button: QuickButton, rate: Float, look: QuickLook, modifier: Modifier = Modifier, source: MutableInteractionSource? = null) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(look.sizeDp.dp)
+            .graphicsLayer { alpha = look.opacityPercent / 100f }
+            .clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(Color(0x8C14141C), Color(0x6614141C))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), CircleShape)
+            .then(if (source != null) Modifier.indication(source, ripple()) else Modifier)
+    ) {
+        val icon = Modifier.size((look.sizeDp * 0.6f).dp)
+        when (button) {
+            QuickButton.SPEED -> SpeedGauge(rate, look.sizeDp.toFloat(), Color.White)
+            QuickButton.BACK -> Icon(Icons.Filled.FastRewind, null, tint = Color.White, modifier = icon)
+            QuickButton.FORWARD -> Icon(Icons.Filled.FastForward, null, tint = Color.White, modifier = icon)
         }
     }
 }
@@ -234,6 +239,7 @@ internal data class QuickMenuLayout(
 /**
  * Przewijanie: zawsze 60 wprost w lewo, 30 w górę i 90 wprost w prawo; przy krawędzi cały układ odsuwa się od niej.
  * Prędkość: łuk nad przyciskiem, a gdy się nie mieści: w stronę środka ekranu, w dół albo ćwiartka w rogu.
+ * Gdy żaden układ się nie mieści, przycisk odsuwa się od krawędzi tak jak przy przewijaniu.
  */
 internal fun quickMenuLayout(
     button: QuickButton,
@@ -251,7 +257,7 @@ internal fun quickMenuLayout(
         val need = radius + half
         val shifted = Offset(
             center.x.coerceAtMost(widthPx - need).coerceAtLeast(need),
-            center.y.coerceAtLeast(need),
+            center.y.coerceAtMost(heightPx - half).coerceAtLeast(need),
         )
         return QuickMenuLayout(center, shifted, listOf(0f, -90f, 90f), radius, optionSize, buttonSize)
     }
@@ -265,13 +271,17 @@ internal fun quickMenuLayout(
         listOf(0f, 22.5f, 45f, 67.5f, 90f).map { it * side } to far,
         listOf(90f, 112.5f, 135f, 157.5f, 180f).map { it * side } to far,
     )
-    val layouts = candidates.map { (angles, r) -> QuickMenuLayout(center, center, angles, base * r, optionSize, buttonSize) }
-    return layouts.firstOrNull { l ->
-        l.angles.indices.all {
-            val c = l.optionCenter(it)
-            c.x - half >= 0f && c.x + half <= widthPx && c.y - half >= 0f && c.y + half <= heightPx
-        }
-    } ?: layouts.first()
+    val layouts = candidates.map { (angles, r) ->
+        val options = QuickMenuLayout(center, center, angles, base * r, optionSize, buttonSize)
+        val all = angles.indices.map { options.optionCenter(it) - center } + Offset.Zero
+        val shifted = Offset(
+            center.x.coerceAtMost(widthPx - half - all.maxOf { it.x }).coerceAtLeast(half - all.minOf { it.x }),
+            center.y.coerceAtMost(heightPx - half - all.maxOf { it.y }).coerceAtLeast(half - all.minOf { it.y }),
+        )
+        options.copy(center = shifted)
+    }
+    // Najpierw układ, który mieści się bez ruszania przycisku, a w ostateczności ten z najmniejszym odsunięciem.
+    return layouts.minBy { (it.center - it.anchor).getDistance() }
 }
 
 /** Stan otwartych opcji (najwyżej jeden przycisk naraz). */

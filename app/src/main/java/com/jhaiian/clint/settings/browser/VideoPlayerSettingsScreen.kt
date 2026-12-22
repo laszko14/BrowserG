@@ -187,12 +187,13 @@ fun VideoPlayerSettingsPane(activity: SettingsActivity) {
                     flip(VideoPlayerSettings.PREF_ACCENT_ICONS, accentIcons) { accentIcons = it }
                 }
             }
+            VideoHudSettingsSections(hideStatusBar, hideSystemNavigation)
         }
     }
 }
 
 @Composable
-private fun VideoToggleRow(icon: ImageVector, title: Int, summary: Int, checked: Boolean, onClick: () -> Unit) {
+internal fun VideoToggleRow(icon: ImageVector, title: Int, summary: Int, checked: Boolean, onClick: () -> Unit) {
     SettingsRow(
         icon = icon,
         title = stringResource(title),

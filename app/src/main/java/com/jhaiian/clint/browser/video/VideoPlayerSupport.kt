@@ -21,12 +21,15 @@ internal interface VideoPlayerController {
     val title: String
     val canPip: Boolean
     val canBackground: Boolean
+    /** Ambient rysuje się na stronie, więc zwykły podgląd pliku go nie ma. */
+    val canAmbient: Boolean get() = false
     fun exit()
     fun setPaused(paused: Boolean)
     fun seek(positionMs: Long)
     fun skip(seconds: Int)
     fun setRate(rate: Float)
     fun setFit(fit: VideoFit)
+    fun switchAmbient(on: Boolean) = Unit
     fun enterPip()
     fun playInBackground()
     fun toggleRotation()

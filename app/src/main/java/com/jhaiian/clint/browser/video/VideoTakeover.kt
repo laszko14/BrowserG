@@ -30,6 +30,7 @@ object VideoPlayerSettings {
     const val PREF_SKIP_SECONDS = "video_player_skip_seconds"
     const val PREF_HIDDEN_BUTTONS = "video_player_hidden_buttons"
     const val PREF_QUICK_ALWAYS = "video_player_quick_always"
+    private const val PREF_AMBIENT = "video_player_ambient"
     const val DEFAULT_SKIP_SECONDS = 10
     const val PREF_SEEK_STYLE = "video_player_seek_style"
     const val PREF_ACCENT_ICONS = "video_player_accent_icons"
@@ -69,6 +70,13 @@ object VideoPlayerSettings {
 
     fun isQuickAlways(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_QUICK_ALWAYS, false)
+
+    fun isAmbient(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_AMBIENT, false)
+
+    internal fun saveAmbient(context: Context, on: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(PREF_AMBIENT, on).apply()
+    }
 
     fun skipSeconds(context: Context): Int =
         PreferenceManager.getDefaultSharedPreferences(context).getInt(PREF_SKIP_SECONDS, DEFAULT_SKIP_SECONDS).takeIf { it in SKIP_OPTIONS } ?: DEFAULT_SKIP_SECONDS
@@ -116,7 +124,9 @@ internal enum class VideoButton(val key: String, val label: Int) {
     ROTATE("rotate", R.string.video_player_rotate),
     QUICK_SPEED("quick_speed", R.string.video_quick_speed),
     QUICK_BACK("quick_back", R.string.video_quick_back),
-    QUICK_FORWARD("quick_forward", R.string.video_quick_forward)
+    QUICK_FORWARD("quick_forward", R.string.video_quick_forward),
+    QUICK_EDIT("quick_edit", R.string.video_quick_edit),
+    AMBIENT("ambient", R.string.video_ambient)
 }
 
 internal enum class VideoSeekStyle(val key: String, val label: Int) {

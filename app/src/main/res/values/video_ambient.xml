@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_ambient">Ambient (colors on the black bars)</string>
+    <string name="video_ambient_on">Ambient: on</string>
+    <string name="video_ambient_off">Ambient: off</string>
+</resources>
