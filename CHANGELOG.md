@@ -4,6 +4,17 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.70 (versionCode 79)
+
+- Szukaj wideo, miniatury: te na ekranie pobierają się pierwsze i nie czekają już za setkami miniatur pobieranych do scalania. Kilkanaście następnych na liście pobiera się na zapas. Każda miniatura pobiera się raz i zostaje w telefonie (do 60 MB, najwyżej 14 dni od ostatniego użycia), więc przy przewijaniu i kolejnym szukaniu jest od razu. Wyczyszczenie historii wyszukiwania usuwa też miniatury.
+- Do scalania porównywane są tylko miniatury filmów, które mogą się połączyć, i dopiero po zakończeniu szukania.
+- Lżejsze dane ze stron: pobrany kod traci skrypty, style i komentarze przed odczytem, a strony filmów są pobierane po dwie naraz, najwyżej 700 kB każda, po miniaturach i tylko przy widocznym ekranie wyszukiwarki.
+- Po szukaniu aplikacja sama czyta do 30 stron filmów (wcześniej 100), najwyżej 6 z jednej strony, zaczynając od niepewnych. Resztę tagów pobiera przycisk nad listą.
+- Lista odświeża się rzadziej podczas szukania, a liczenie tagów, porównywanie tytułów i odczyt odpowiedzi stron mniej obciążają telefon.
+- Szybszy koniec szukania: gdy kolejna strona wyników ma już tylko znane filmy, aplikacja nie otwiera ukrytej karty i nie szuka przycisku ani przewijania. Zapamiętuje też na 30 dni strony, które pokazują wszystko od razu. Strona z jednym lub dwoma pasującymi filmami nie wymaga już karty.
+- Wytwórnia jest rozpoznawana także na końcu tytułu („Osoba – Tytuł – Wytwórnia”), po przecinku i przed „presents”, więc takie filmy nie trafiają do niepotwierdzonych.
+- Scalanie nie łączy już różnych filmów tej samej osoby tylko dlatego, że mają podobną długość.
+
 # 0.9.69 (versionCode 78)
 
 - Szukaj wideo, wybór strony: dotknięcie strony pokazuje tylko ją, a ponowne dotknięcie wszystkie. „Wszystkie” jest zawsze widoczne z lewej. Przytrzymanie dokłada lub zdejmuje stronę, gdy ma być kilka. W menu filmu jest „Pokaż tylko tę stronę”.

@@ -90,6 +90,8 @@ internal object ResultMerger {
     /** Ile poniżej progu może być wynik porównania z kotwicą grupy, gdy pasuje do innego członka. */
     private const val CHAIN_SLACK = 0.1f
     private const val MIN_THRESHOLD = 0.35f
+    /** O tyle obniża próg ta sama miniatura. */
+    private const val THUMB_WEIGHT = 0.3f
     /** Najwyżej tyle słów tytułu: użyte słowa pary są bitami liczby 64-bitowej. */
     private const val MAX_WORDS = 60
     /** Od tylu wyników wagi słów liczą się z rzadkości; przy mniejszej liczbie każde słowo waży tyle samo. */
@@ -205,8 +207,10 @@ internal object ResultMerger {
     /**
      * Podobieństwo tytułów 0..1. [allowShortContainment]: zawieranie liczy się już od 2 słów krótszego tytułu (gdy długość
      * filmu potwierdza parę); inaczej od 3, żeby samo „imię nazwisko” nie łączyło wszystkich filmów tej osoby.
+     * Słowa zapytania ([queryWords]) są w większości tytułów, więc się tu nie liczą. [minCoverage]: jaka część krótszego
+     * tytułu musi się powtórzyć w dłuższym.
      */
-    internal fun titleScore(a: Prepared, b: Prepared, allowShortContainment: Boolean = false): Float {
+    internal fun titleScore(a: Prepared, b: Prepared, allowShortContainment: Boolean = false, queryWords: Set<String> = emptySet(), minCoverage: Float = 0f): Float {
         if (a.words.isEmpty() || b.words.isEmpty()) {
             // Tytuły z samych numerów: muszą być takie same.
             val numbersA = a.parts + a.ids
@@ -256,10 +260,10 @@ internal object ResultMerger {
         val dice = (ma + mb) / (wa + wb)
         // Zawieranie: jaka część krótszego tytułu (mniej słów) znalazła się w dłuższym.
         val shorterIsA = a.words.size <= b.words.size
-        val shortWords = if (shorterIsA) a.words.size else b.words.size
+        val shortWords = (if (shorterIsA) a else b).stems.count { it !in queryWords }
         val coverage = if (shorterIsA) ma / wa else mb / wb
         val minWords = if (allowShortContainment) 2 else 3
-        val contained = if (shortWords >= minWords) coverage * 0.95f else 0f
+        val contained = if (shortWords >= minWords && coverage >= minCoverage) coverage * 0.95f else 0f
         return max(dice, contained).coerceAtMost(1f)
     }
 
@@ -322,9 +326,11 @@ internal object ResultMerger {
         if (useDuration && abs(da - db) <= max(2, max(da, db) / 200)) threshold -= 0.15f
         if (a.hash != null && b.hash != null) {
             val d = a.hash.distance(b.hash)
-            threshold -= when { d <= ThumbHash.SAME -> 0.3f; d <= ThumbHash.SIMILAR -> 0.15f; else -> 0f }
+            threshold -= when { d <= ThumbHash.SAME -> THUMB_WEIGHT; d <= ThumbHash.SIMILAR -> 0.15f; else -> 0f }
         }
-        val score = titleScore(a, b, allowShortContainment = useDuration)
+        // Długość podobna, ale nie ta sama, to słaby dowód: dwa filmy jednej osoby mają wspólne nazwisko, a resztę tytułu inną.
+        val minCoverage = if (useDuration && abs(da - db) > max(2, max(da, db) / 200)) 0.9f else 0f
+        val score = titleScore(a, b, allowShortContainment = useDuration, queryWords = cfg.queryWords, minCoverage = minCoverage)
         // Ten sam film pod innym tytułem: od stopnia „luźne” wystarczy ta sama długość (od 5 minut) i wspólny temat
         // ([sharesTopic]), np. nazwisko i jeszcze jedno słowo. Pomyłka jest możliwa, dlatego ostrzejsze stopnie tego nie robią.
         if (useDuration && cfg.titleLevel >= 2 && abs(da - db) <= 1 && da >= 300 && sharesTopic(a, b, abs(da - db), cfg.queryWords)) return Verdict(max(score, MIN_THRESHOLD), MIN_THRESHOLD)
@@ -474,6 +480,25 @@ internal object ResultMerger {
             if (distance > margin) continue
             val rank = if (missing.size == 1) distance else distance + margin
             for (r in missing) need[r] = kotlin.math.min(need[r] ?: Float.MAX_VALUE, rank)
+        }
+        return need.entries.sortedBy { it.value }.map { it.key }
+    }
+
+    /**
+     * Wyniki, których miniatury mogą rozstrzygnąć o połączeniu: para z różnych grup, której do progu brakuje najwyżej tyle,
+     * o ile obniża go ta sama miniatura. Od najbliższych progu. Reszty miniatur nie trzeba porównywać.
+     */
+    fun missingThumbs(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, ThumbHash> = emptyMap(), notSame: NotSame = NotSame.EMPTY): List<SearchResult> {
+        if (!cfg.enabled || cfg.criterion == MergeCriterion.DURATION) return emptyList()
+        val groups = build(results, cfg, detached, hashes, notSame).map { g -> g.prepared.filter { it.result.thumbUrl.isNotEmpty() } }
+        val need = LinkedHashMap<SearchResult, Float>()
+        for (i in groups.indices) for (j in i + 1 until groups.size) for (a in groups[i]) for (b in groups[j]) {
+            if ((a.hash != null && b.hash != null) || b.key in a.separated) continue
+            if (a.result.sourceId == b.result.sourceId && !repeatedOnSite(a, b, cfg)) continue
+            val v = evaluate(a, b, cfg) ?: continue
+            val gap = -v.margin
+            if (gap > THUMB_WEIGHT || v.score < MIN_THRESHOLD) continue
+            for (p in listOf(a, b)) if (p.hash == null) need[p.result] = kotlin.math.min(need[p.result] ?: Float.MAX_VALUE, gap)
         }
         return need.entries.sortedBy { it.value }.map { it.key }
     }

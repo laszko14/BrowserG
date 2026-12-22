@@ -269,9 +269,9 @@ internal class SiteChecker(
         val infos = films.mapNotNull { film ->
             delay(PAUSE_MS)
             val url = film.optString("u")
-            val page = try { GeckoFetch.get(url, "$origin/", 1_500_000, truncate = true) } catch (e: CancellationException) { throw e } catch (e: Throwable) { return@mapNotNull null }
+            val page = try { GeckoFetch.get(url, "$origin/", LightWork.MAX_PAGE_BYTES, truncate = true) } catch (e: CancellationException) { throw e } catch (e: Throwable) { return@mapNotNull null }
             if (page.code == 429) throw Halt(CheckStatus.UNCHECKED, Note(CheckNote.TOO_MANY))
-            if (page.code !in 200..299) null else withContext(Dispatchers.Default) { FilmReader.read(PageText.decode(page.bytes, page.type), film.optString("t"), name, source.host, pick) }
+            if (page.code !in 200..299) null else withContext(Dispatchers.Default) { FilmReader.read(LightWork.text(page), film.optString("t"), name, source.host, pick) }
         }
         if (infos.isEmpty()) return set(CheckStep.VIDEO, CheckStatus.UNCHECKED, Note(CheckNote.NO_ANSWER))
         val f = FilmFacts(infos).also { facts = it }

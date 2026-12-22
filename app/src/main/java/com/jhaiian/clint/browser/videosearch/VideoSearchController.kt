@@ -18,10 +18,13 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** Stan ekranu „Szukaj wideo” i jego akcje. Silnik ([VideoSearchEngine]) podpina ekran po utworzeniu ukrytego kontenera kart. */
@@ -107,7 +110,10 @@ internal class VideoSearchController(
     /** Odciski miniatur (adres miniatury → odcisk) do scalania; liczone w tle, tylko przy włączonym scalaniu. */
     private var hashes: Map<String, ThumbHash> = emptyMap()
     private val hashAttempted = HashSet<String>()
-    private var hashRecomputeQueued = false
+    private var hashJob: Job? = null
+    private var hashAgain = false
+    /** Wyniki i ustawienia, dla których miniatury są już porównane. */
+    private var hashedFor: Pair<List<SearchResult>, MergeConfig>? = null
     private var computing = false
     private var recomputeAgain = false
     private var activeRuns = 0
@@ -462,6 +468,7 @@ internal class VideoSearchController(
         detached = emptySet()
         hashes = emptyMap()
         hashAttempted.clear()
+        stopHashes()
         expanded = emptySet()
         rememberQuery(q)
         VideoSearchThumbs.reset()
@@ -628,6 +635,7 @@ internal class VideoSearchController(
                 progress[id]?.let { append("status=").append(it.status).append(" reason=").append(it.reason).append(" found=").append(it.found).append('\n') }
                 lines.forEach { append("  ").append(it).append('\n') }
             }
+            append('\n').append(VideoSearchThumbs.summary()).append('\n')
             append("\n[merge] enabled=").append(cfg.enabled).append(" criterion=").append(cfg.criterion).append(" title=").append(cfg.titleLevel)
                 .append(" duration=").append(cfg.durationLevel).append(" results=").append(snapshot.size).append(" rows=").append(rows.size).append(" unsure=").append(unsureRows.size).append(" noWords=").append(noWordsRows.size).append(" other=").append(otherRows.size).append(" hidden=").append(totalRows - rows.size)
                 .append(" studios=").append(studioCounts.size).append(" tags=").append(tagCounts.size).append(" thumbHashes=").append(known.size).append(" notSame=").append(notSame.size).append('\n')
@@ -649,7 +657,7 @@ internal class VideoSearchController(
     private fun missingHashes(snapshot: List<SearchResult>, known: Map<String, ThumbHash>): List<String> =
         snapshot.filter { it.thumbUrl !in known }.groupBy { it.sourceName }.map { (name, list) ->
             val reasons = list.groupingBy {
-                if (it.thumbUrl.isEmpty()) "no thumbnail" else VideoSearchThumbs.hashError(it.thumbUrl) ?: "not computed"
+                if (it.thumbUrl.isEmpty()) "no thumbnail" else VideoSearchThumbs.hashError(it.thumbUrl) ?: "not needed"
             }.eachCount().entries.sortedByDescending { it.value }
             "no thumb hash $name: " + reasons.take(4).joinToString(", ") { "${it.key} x${it.value}" }
         } + snapshot.filter { VideoSearchThumbs.usedGecko(it.thumbUrl) }.groupBy { it.sourceName }.map { (name, list) -> "thumbs via gecko $name: ${list.size}" }
@@ -734,7 +742,7 @@ internal class VideoSearchController(
             val list = rows + unsureRows + noWordsRows + untaggedRows
             val skip = pausedSources() + filler.refused
             val asked = request
-            val films = withContext(Dispatchers.Default) { FilmQueue.missing(list, asked, skip, FILMS_PER_SOURCE, FILMS_TOTAL, useful()) }
+            val films = withContext(Dispatchers.Default) { FilmQueue.missing(list, asked, skip, if (auto) AUTO_PER_SOURCE else FILMS_PER_SOURCE, if (auto) AUTO_TOTAL else FILMS_TOTAL, useful()) }
             if (films.isEmpty()) return@launch
             tagProgress = 0 to films.size
             var shown = System.currentTimeMillis()
@@ -814,6 +822,7 @@ internal class VideoSearchController(
         fillJob = scope.launch {
             // Chwila na odciski miniatur: część par rozstrzygną one same.
             delay(FILL_DELAY_MS)
+            withTimeoutOrNull(HASH_WAIT_MS) { hashJob?.join() }
             val snapshot = results
             val cfg = activeMerge
             val det = detached
@@ -846,7 +855,6 @@ internal class VideoSearchController(
      * zastosuje się po zakończeniu, żeby lista nie skakała pod palcem.
      */
     private fun recompute() {
-        requestHashes(results)
         // Jedno przeliczenie naraz: zmiany w trakcie zbierają się w jedno kolejne, więc przy tysiącach wyników praca się nie piętrzy.
         if (computing) { recomputeAgain = true; return }
         computing = true
@@ -894,34 +902,47 @@ internal class VideoSearchController(
                         rows = view.parts[0]; unsureRows = view.parts[1]; noWordsRows = view.parts[2]; otherRows = view.parts[3]; totalRows = view.total
                         untaggedRows = view.untagged; tagCounts = view.tags; studioCounts = view.studios; tagsLeft = view.left
                     }
+                    // Podczas szukania partie przychodzą jedna po drugiej: wystarczy odświeżyć listę raz na chwilę.
+                    if (live && recomputeAgain) delay(LIVE_PAUSE_MS)
                 } while (recomputeAgain)
             } finally {
                 computing = false
             }
+            requestHashes()
         }
     }
 
     /**
-     * Liczy w tle odciski miniatur nowych wyników (podobna miniatura obniża próg scalania). Po napływie odcisków wiersze
-     * przeliczają się raz na chwilę, nie po każdym obrazku.
+     * Po szukaniu porównuje miniatury, ale tylko tych filmów, w których mogą rozstrzygnąć o połączeniu
+     * ([ResultMerger.missingThumbs]). Miniatury na ekranie mają pierwszeństwo, a lista odświeża się raz, po wszystkich.
      */
-    private fun requestHashes(list: List<SearchResult>) {
-        val cfg = mergeConfig
-        if (!cfg.enabled || cfg.criterion == MergeCriterion.DURATION) return
-        for (r in list) {
-            val thumb = r.thumbUrl
-            if (hashAttempted.size >= MAX_HASHES) return
-            if (thumb.isEmpty() || !hashAttempted.add(thumb)) continue
-            scope.launch {
-                val h = VideoSearchThumbs.hash(thumb, VideoSearchThumbs.refererOf(r.url)) ?: return@launch
-                hashes = hashes + (thumb to h)
-                if (hashRecomputeQueued) return@launch
-                hashRecomputeQueued = true
-                delay(HASH_RECOMPUTE_DELAY_MS)
-                hashRecomputeQueued = false
-                recompute()
-            }
+    private fun requestHashes() {
+        if (searching || computing || !mergeConfig.enabled || hashedFor.let { it != null && it.first === results && it.second == mergeConfig }) return
+        if (hashJob?.isActive == true) { hashAgain = true; return }
+        hashJob = scope.launch {
+            do {
+                hashAgain = false
+                delay(HASH_DELAY_MS)
+                val snapshot = results
+                val cfg = activeMerge
+                hashedFor = snapshot to mergeConfig
+                val det = detached
+                val apart = notSame
+                val before = hashes
+                val wanted = withContext(Dispatchers.Default) { ResultMerger.missingThumbs(if (snapshot.size <= MAX_COMPARED) snapshot else snapshot.sortedByDescending { it.score }.take(MAX_COMPARED), cfg, det, before, apart).distinctBy { it.thumbUrl } }
+                    .filter { it.thumbUrl !in hashAttempted }.take((MAX_HASHES - hashAttempted.size).coerceAtLeast(0))
+                wanted.forEach { hashAttempted += it.thumbUrl }
+                val found = coroutineScope { wanted.map { r -> async { VideoSearchThumbs.hash(r.thumbUrl, VideoSearchThumbs.refererOf(r.url))?.let { r.thumbUrl to it } } }.awaitAll() }.filterNotNull()
+                if (found.isNotEmpty()) { hashes = hashes + found; recompute() }
+            } while (hashAgain)
         }
+    }
+
+    private fun stopHashes() {
+        hashJob?.cancel()
+        hashJob = null
+        hashAgain = false
+        hashedFor = null
     }
 
     fun applySort(mode: ResultSort) {
@@ -992,7 +1013,7 @@ internal class VideoSearchController(
         updateNames { KnownNames() }
         VideoSearchPrefs.clearHistory(prefs)
         stopTags()
-        scope.launch(saver) { VideoSearchCache.clear(context); filmStore.clear() }
+        scope.launch(saver) { VideoSearchCache.clear(context); filmStore.clear(); VideoSearchThumbs.clear() }
         history = emptyList()
     }
 
@@ -1004,6 +1025,7 @@ internal class VideoSearchController(
         detached = emptySet()
         hashes = emptyMap()
         hashAttempted.clear()
+        stopHashes()
         searched = false
         cachedAt = null
         stale = emptySet()
@@ -1027,7 +1049,10 @@ internal class VideoSearchController(
         /** Ile stron filmów otworzyć za jednym razem: z jednej strony i łącznie. */
         const val FILMS_PER_SOURCE = 20
         const val FILMS_TOTAL = 100
-        const val FILMS_SHOW_MS = 3_000L
+        const val FILMS_SHOW_MS = 6_000L
+        /** Po szukaniu, bez pytania: tylko tyle, żeby ocenić niepewne filmy i zebrać tagi do zawężania; resztę daje przycisk. */
+        const val AUTO_PER_SOURCE = 6
+        const val AUTO_TOTAL = 30
         const val MAX_LOG_LINES = 200
         const val MAX_TEXT = 200
         private const val MAX_HINTS = 6
@@ -1035,8 +1060,12 @@ internal class VideoSearchController(
         const val MAX_WARM = 8
         const val WARM_EVERY_MS = 30_000L
         const val FILL_DELAY_MS = 2_000L
-        const val HASH_RECOMPUTE_DELAY_MS = 600L
+        const val LIVE_PAUSE_MS = 400L
+        const val HASH_DELAY_MS = 500L
+        const val HASH_WAIT_MS = 10_000L
         /** Najwyżej tyle miniatur na wyszukiwanie pobieramy do porównań; przy wynikach bez limitu chroni transfer. */
-        const val MAX_HASHES = 1000
+        const val MAX_HASHES = 200
+        /** Porównanie każdego filmu z każdym: przy większej liczbie tylko najtrafniejsze. */
+        const val MAX_COMPARED = 1500
     }
 }

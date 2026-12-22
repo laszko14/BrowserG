@@ -12,6 +12,7 @@ import com.jhaiian.clint.browser.webview.ClintWebViewClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -93,6 +94,8 @@ private class SourceCursor(val source: SearchSource, val request: SearchRequest)
     var actions = 0
     var lastData: JSONObject? = null
     var lastAdded = 0
+    /** Ile ostatnich stron z rzędu miało same znane filmy ([RepeatedPage]). */
+    var repeats = 0
     /** Karta pokazuje inną stronę niż [goodUrl] (kolejne strony pobrane w tle): przed klikaniem/przewijaniem wracamy na [goodUrl]. */
     var viewStale = false
     /** Odsiane w ostatnim odczycie pozycje niebędące filmami (reklamy, działy, obce domeny). */
@@ -431,7 +434,7 @@ internal class VideoSearchEngine(
 
     private fun lightNote(r: JSONObject): String =
         if (r.has("error")) "error ${r.optString("error")} ms=${r.optInt("ms")}"
-        else "code=${r.optInt("code")} len=${r.optInt("len")} items=${r.optJSONArray("items")?.length() ?: 0} challenge=${r.optBoolean("cf")} ms=${r.optInt("ms")}"
+        else "code=${r.optInt("code")} len=${r.optInt("len")} slim=${r.optInt("slim")} items=${r.optJSONArray("items")?.length() ?: 0} challenge=${r.optBoolean("cf")} ms=${r.optInt("ms")}"
 
     private suspend fun openGate(t: Tab) {
         if (t.gate != null) return
@@ -462,7 +465,9 @@ internal class VideoSearchEngine(
         val route = VideoSearchPrefs.route(prefs, c.source.id)
         val r = withTimeoutOrNull(route.limitMs) { LightReader.read(url, wantedNames(c), hintOf(c)) } ?: JSONObject().put("error", "slow").put("ms", route.limitMs)
         val items = r.optJSONArray("items")?.length() ?: 0
-        val ok = r.optInt("code") in 200..299 && !r.optBoolean("cf") && items >= MIN_LIGHT && !LightPage.suspicious(LightPage.quality(images(r)))
+        // Jeden lub dwa filmy to mogą być reklamy, ale nie wtedy, gdy któryś pasuje do zapytania.
+        val enough = items >= MIN_LIGHT || (0 until items).any { i -> VideoSearchMatcher.score(c.query, r.optJSONArray("items")?.optJSONObject(i)?.optString("t").orEmpty()) >= threshold() }
+        val ok = r.optInt("code") in 200..299 && !r.optBoolean("cf") && enough && !LightPage.suspicious(LightPage.quality(images(r)))
         log(c, listener, "p1 light ${lightNote(r)} ok=$ok")
         c.lastCode = r.optInt("code")
         c.lastRetryAfter = r.optString("ra")
@@ -705,6 +710,14 @@ internal class VideoSearchEngine(
             return false
         }
         val learned = VideoSearchPrefs.learnedPaging(prefs, c.source.id)
+        // Pierwsza strona bez śladu dalszych: sprawdzanie tego w karcie trwa kilkanaście sekund, więc wynik zostaje zapamiętany.
+        val plain = next == 2 && c.source.mode == PagingMode.AUTO && learned == null && !c.source.hasPagePlaceholder && c.found + c.unsure > 0 &&
+            !good.optString("next").startsWith("http") && (good.optJSONArray("pl")?.length() ?: 0) == 0 && good.optString("more").isEmpty()
+        if (plain && VideoSearchPrefs.singlePage(prefs, c.source.id)?.covers(goodItems, System.currentTimeMillis()) == true) {
+            log(c, listener, "p2 known single page (items=$goodItems), end")
+            c.reason = StopReason.END
+            return false
+        }
         val base = if (c.source.hasPagePlaceholder) listOf(PagingMode.URL, PagingMode.NEXT, PagingMode.BUTTON, PagingMode.SCROLL) else PagingMode.AUTO_ORDER
         val order = when {
             c.source.mode != PagingMode.AUTO -> listOf(c.source.mode)
@@ -738,6 +751,7 @@ internal class VideoSearchEngine(
             if (m == PagingMode.URL && known == null && guesses.isNotEmpty()) guesses.map { m to it } else listOf(m to known)
         }
         var diagnosed = false
+        var scrolled = false
         var missingPages = 0
         for ((mode, stepPattern) in steps) {
             if (SystemClock.elapsedRealtime() > deadline) { c.reason = StopReason.TIMEOUT; return false }
@@ -777,7 +791,7 @@ internal class VideoSearchEngine(
                     loaded.first
                 }
                 PagingMode.BUTTON -> clickMore(v!!, current, next, c, listener)?.also { applicable = true }
-                PagingMode.SCROLL -> { applicable = true; scrollMore(v!!, current) }
+                PagingMode.SCROLL -> { applicable = true; scrolled = true; scrollMore(v!!, current) }
                 PagingMode.AUTO -> null
             }
             if (attempt == null) {
@@ -813,7 +827,27 @@ internal class VideoSearchEngine(
             if (mode == PagingMode.URL && unverified && stepPattern != null && !verifyGuess(t, c, listener, stepPattern, next, attempt)) continue
             val (fresh, accepted) = take(c, attempt, threshold, limitTotal, listener)
             log(c, listener, "p$next $mode${if (fetched) " bg" else ""} items=${attempt.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted junk=${c.lastJunk}")
-            if (fresh == 0) continue
+            if (fresh == 0) {
+                val guess = known == null && mode == PagingMode.URL
+                if (!navigation || guess || (attempt.optJSONArray("items")?.length() ?: 0) == 0 || good.optString("more").isNotEmpty()) continue
+                val moved = mainKeys(attempt) != mainKeys(good)
+                val covered = c.extras.orEmpty().any { it.isSection && it.trusted && it.page > 0 && it.next == null }
+                if (RepeatedPage.ends(moved, c.mode == mode, covered, attempt.optString("next").startsWith("http"), c.repeats)) {
+                    log(c, listener, "p$next $mode only known videos, end")
+                    c.reason = StopReason.END
+                    return false
+                }
+                if (!moved) continue
+                c.repeats++
+                c.viewStale = fetched
+                c.goodUrl = attempt.optString("url").ifEmpty { target!! }
+                c.visited += PagePatterns.canonical(c.goodUrl)
+                c.lastData = attempt
+                c.lastAdded = 0
+                listener.onPage(c.source.id, PageReport(next, mode, 0, 0))
+                return true
+            }
+            c.repeats = 0
             if (accepted == 0) {
                 // Same nowe, ale żaden nie pasuje: strona podsuwa inne filmy zamiast wyników (koniec wyników albo zły wzorzec).
                 if (mode == PagingMode.URL && known == null && stepPattern != null) { log(c, listener, "p$next URL guess no matches"); continue }
@@ -839,6 +873,7 @@ internal class VideoSearchEngine(
             return true
         }
         c.reason = if (applicable) StopReason.NO_NEW else StopReason.NO_PAGINATION
+        if (plain && scrolled) VideoSearchPrefs.saveSinglePage(prefs, c.source.id, SinglePage(goodItems, System.currentTimeMillis()))
         return false
     }
 
@@ -1399,10 +1434,18 @@ internal class VideoSearchEngine(
         var grown: JSONObject? = null
         var resources = -1
         var activeAt = 0L
+        var seen: JSONObject? = null
+        var seenAt = -1.0
+        var skipped = 0
         while (elapsed < timeout) {
             delay(POLL_MS)
             elapsed += POLL_MS
-            val data = evaluate(view) ?: continue
+            // Pełny odczyt jest ciężki dla strony, więc bez zmian w dokumencie zostaje poprzedni; co kilka prób mimo to sprawdzamy,
+            // bo listy wirtualne potrafią podmieniać same adresy i teksty.
+            val state = act(view, "state")
+            val changed = state == null || state.optString("doc") != seen?.optString("doc") || state.optDouble("mut") != seenAt || ++skipped >= MAX_SKIPPED
+            val data = if (changed) evaluate(view)?.also { seen = it; seenAt = state?.optDouble("mut") ?: -1.0; skipped = 0 } ?: continue
+                else seen.put("quiet", state.optLong("quiet"))
             val count = data.optJSONArray("items")?.length() ?: 0
             val quiet = data.optLong("quiet")
             if (data.optString("doc") != prevDoc) {
@@ -1415,7 +1458,6 @@ internal class VideoSearchEngine(
                 grown = data
                 if (quiet >= GROWTH_QUIET_MS) return data
             }
-            val state = act(view, "state")
             val res = state?.optInt("res") ?: -1
             if (state == null || state.optBoolean("busy") || res != resources || quiet < POLL_MS) activeAt = elapsed
             resources = res
@@ -1485,11 +1527,13 @@ internal class VideoSearchEngine(
 
     private fun extractFor(view: ClintWebView): String = (wanted[view]?.let { "window.__bgvsWant=$it;\n" } ?: "") + (hints[view]?.let { "window.__bgvsHint=$it;\n" } ?: "") + extractScript
 
-    private suspend fun evaluate(view: ClintWebView, script: String = extractFor(view)): JSONObject? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-        view.evaluateJavascript(script) { raw ->
-            val parsed = runCatching { if (raw.isNullOrEmpty() || raw == "null") null else JSONObject(raw) }.getOrNull()
-            if (cont.isActive) cont.resumeWith(Result.success(parsed))
+    private suspend fun evaluate(view: ClintWebView, script: String = extractFor(view)): JSONObject? {
+        val raw = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            view.evaluateJavascript(script) { if (cont.isActive) cont.resumeWith(Result.success(it)) }
         }
+        fun parsed(): JSONObject? = runCatching { if (raw.isNullOrEmpty() || raw == "null") null else JSONObject(raw) }.getOrNull()
+        // Odczyt listy ma dziesiątki kilobajtów: rozbiór na głównym wątku byłoby widać przy przewijaniu.
+        return if ((raw?.length ?: 0) < SMALL_ANSWER) parsed() else withContext(Dispatchers.Default) { parsed() }
     }
 
     private fun createView(c: SourceCursor): ClintWebView {
@@ -1532,6 +1576,9 @@ internal class VideoSearchEngine(
         private const val PAGE_TIMEOUT_MS = 25_000L
         private const val FIRST_POLL_MS = 900L
         private const val POLL_MS = 500L
+        private const val MAX_SKIPPED = 4
+        /** Krótszą odpowiedź strony (w znakach) szybciej rozłożyć od razu niż przekazywać do innego wątku. */
+        private const val SMALL_ANSWER = 4_000
         private const val QUIET_MS = 800L
         private const val GROWTH_QUIET_MS = 600L
         private const val EMPTY_MIN_MS = 5_000L

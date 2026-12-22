@@ -214,6 +214,7 @@
         var net = window.__bgvsNet || { pending: 0, leaving: false };
         return {
             ok: true, url: location.href.split('#')[0], hash: location.hash.length, res: res,
+            doc: window.__bgvsDoc || '', mut: window.__bgvsMut, quiet: Date.now() - (window.__bgvsMut || 0),
             busy: net.leaving || net.pending > 0 || document.readyState !== 'complete'
         };
     }

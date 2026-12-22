@@ -19,8 +19,10 @@ class StudiosTest {
         assertEquals(listOf("Dobra Wytwórnia"), StudioNames.clean(listOf("Filmy Example", "filmy.example", " Dobra Wytwórnia ", "DobraWytwornia.com", "7"), "Filmy Example", "filmy.example"))
     }
 
-    @Test fun titleProvesOnlyInBracketsOrAtTheStart() {
+    @Test fun titleProvesOnlyInBracketsOrAsItsOwnPart() {
         listOf("[Dobra Wytwórnia] Spacer", "Spacer (DobraWytwornia)", "Dobra Wytwórnia - Spacer", "Dobra Wytwórnia: Spacer").forEach { assertTrue(it, StudioNames.inTitle("Dobra Wytwórnia", it)) }
+        listOf("Jan Nowak – Spacer – Dobra Wytwórnia", "Spacer – Dobra Wytwórnia 4238", "Dobra Wytwórnia- Jan Nowak- Spacer", "Jan Nowak - Długi spacer, Dobra Wytwórnia 4840", "Dobra Wytwórnia presents Spacer").forEach { assertTrue(it, StudioNames.inTitle("Dobra Wytwórnia", it)) }
+        listOf("Inna Dobra Wytwórnia – Spacer", "Spacer – w stylu Dobra Wytwórnia", "Spacer 4238").forEach { assertFalse(it, StudioNames.inTitle("Dobra Wytwórnia", it)) }
         listOf("Spacer jak dobra wytwórnia", "Dobra Wytwórnia spacer", "[Inna] Dobra Wytwórnia").forEach { assertFalse(it, StudioNames.inTitle("Dobra Wytwórnia", it)) }
     }
 

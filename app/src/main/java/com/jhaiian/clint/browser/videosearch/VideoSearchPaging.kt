@@ -58,6 +58,28 @@ internal data class PagePattern(val template: String, val start: Int = 1, val st
 /** Zapamiętany dla danej strony sposób przechodzenia dalej (z trybu automatycznego). */
 internal data class LearnedPaging(val mode: PagingMode, val pattern: PagePattern? = null)
 
+/**
+ * Strona, która pokazuje wszystkie wyniki od razu: przy [items] filmach nie zadziałał żaden sposób przejścia dalej.
+ * Przy tylu samo albo mniej nie trzeba sprawdzać tego znowu w karcie; dłuższa lista może już mieć dalszy ciąg.
+ */
+internal data class SinglePage(val items: Int, val at: Long) {
+    fun covers(count: Int, now: Long): Boolean = count in 1..items && now - at in 0..KEEP_MS
+
+    companion object {
+        const val KEEP_MS = 30L * 24 * 3_600_000
+    }
+}
+
+/** Co zrobić z kolejną stroną wyników, na której wszystkie filmy są już znane. */
+internal object RepeatedPage {
+    /**
+     * Czy to koniec wyników. [moved]: strona ma inne filmy niż poprzednia, więc przejście zadziałało; [proven]: ten sposób dał już
+     * wcześniej nowe filmy; [covered]: wszystkie filmy podał wcześniej dział; [repeats]: ile takich stron było tuż przed nią.
+     */
+    fun ends(moved: Boolean, proven: Boolean, covered: Boolean, hasNext: Boolean, repeats: Int): Boolean =
+        if (moved) covered || !hasNext || repeats >= 1 else proven
+}
+
 /** Czyste funkcje paginacji: wyznaczanie wzorca adresu z linków paginacji i klucz deduplikacji adresów. */
 internal object PagePatterns {
     private val NUMBER = Regex("^\\d{1,7}$")

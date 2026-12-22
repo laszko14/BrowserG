@@ -44,6 +44,7 @@ internal class VideoSearchActivity : ClintActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         ClintGecko.init(this)
+        VideoSearchThumbs.init(applicationContext)
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val profile = ActiveProfile.id(this)
         val theme = prefs.getString("app_theme", "system") ?: "system"
@@ -88,6 +89,16 @@ internal class VideoSearchActivity : ClintActivity() {
         // Po powrocie z ustawień odśwież listę stron i zaznaczenie.
         controller?.load()
         controller?.pageClosed()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        LightWork.setVisible(true)
+    }
+
+    override fun onStop() {
+        LightWork.setVisible(false)
+        super.onStop()
     }
 
     override fun onDestroy() {

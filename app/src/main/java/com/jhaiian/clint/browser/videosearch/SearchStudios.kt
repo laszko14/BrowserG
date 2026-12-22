@@ -5,7 +5,11 @@ internal object StudioNames {
     /** Dopiski, które strony raz podają, a raz nie. */
     private val EXTRA = setOf("studio", "studios", "production", "productions", "com", "net", "org", "pl", "tv")
     private val BRACKET = Regex("[\\[(]([^\\])]{2,60})[\\])]")
-    private val LEAD = Regex("^\\s*(.{2,60}?)\\s*(?:\\s[-–—]\\s|[:|–—])")
+    /** Myślnik z odstępem choć z jednej strony, długa kreska, dwukropek albo kreska pionowa rozdziela części tytułu. */
+    private val PARTS = Regex("\\s+-\\s*|-\\s+|[–—|:]")
+    /** Numer, który strona dopisuje na końcu tytułu. */
+    private val SITE_NUMBER = Regex("\\s+\\d{4,}\\s*$")
+    private val PRESENTS = Regex("^\\s*(.{2,60}?)\\s+(?:presents|przedstawia)\\b", RegexOption.IGNORE_CASE)
 
     /** Zapis do porównań: bez odstępów, wielkości liter i dopisków; sam dopisek („Studio”) zostaje. */
     fun key(name: String): String {
@@ -16,9 +20,12 @@ internal object StudioNames {
 
     fun same(a: String, b: String): Boolean = key(a).let { it.isNotEmpty() && it == key(b) }
 
-    /** Nazwa w nawiasie albo na początku tytułu przed myślnikiem lub dwukropkiem, np. „[Nazwa] Tytuł”. */
-    fun inTitle(name: String, title: String): Boolean =
-        BRACKET.findAll(title).any { same(name, it.groupValues[1]) } || LEAD.find(title)?.let { same(name, it.groupValues[1]) } == true
+    /** Nazwa w nawiasie albo jako osobna część tytułu, np. „[Nazwa] Tytuł”, „Nazwa: Tytuł”, „Osoba – Tytuł – Nazwa”; na końcu także po przecinku. */
+    fun inTitle(name: String, title: String): Boolean {
+        if (BRACKET.findAll(title).any { same(name, it.groupValues[1]) } || PRESENTS.find(title)?.let { same(name, it.groupValues[1]) } == true) return true
+        val parts = title.replace(SITE_NUMBER, "").split(PARTS)
+        return parts.size > 1 && parts.any { same(name, it) } || ',' in parts.last() && same(name, parts.last().substringAfterLast(','))
+    }
 
     /** Nazwa gdzieś w tekście jako całe słowa. */
     fun mentioned(name: String, text: String): Boolean = VideoSearchMatcher.tokens(name).let { n ->

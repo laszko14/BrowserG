@@ -94,9 +94,11 @@ internal object LightReader {
             return error(e.message ?: e.javaClass.simpleName)
         }
         val address = page.url.ifEmpty { url }
-        val read = if (page.html.isEmpty()) JSONObject() else withContext(Dispatchers.Main) { parse(page.html, address, want, hint) } ?: return error("no reader")
+        // Kod strony przechodzi do rozszerzenia przez główny wątek, więc najpierw traci wszystko, czego odczyt nie używa.
+        val slim = withContext(Dispatchers.Default) { PageSlim.html(page.html) }
+        val read = if (slim.isEmpty()) JSONObject() else withContext(Dispatchers.Main) { parse(slim, address, want, hint) } ?: return error("no reader")
         if (read.has("error")) return error(read.optString("error"))
-        return read.put("code", page.code).put("ra", page.retryAfter).put("cf", page.challenge).put("len", page.html.length).put("rs", "complete")
+        return read.put("code", page.code).put("ra", page.retryAfter).put("cf", page.challenge).put("len", page.html.length).put("slim", slim.length).put("rs", "complete")
             .put("fetched", true).put("url", address).put("ms", SystemClock.elapsedRealtime() - started)
     }
 

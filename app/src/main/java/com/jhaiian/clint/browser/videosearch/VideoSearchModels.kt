@@ -153,6 +153,7 @@ internal object VideoSearchPrefs {
     const val PREF_MERGE_PREFERRED = "video_search_merge_preferred_source"
     const val PREF_DEFAULT_SORT = "video_search_default_sort"
     const val PREF_LEARNED_PAGING = "video_search_learned_paging"
+    const val PREF_SINGLE_PAGE = "video_search_single_page"
     const val PREF_COOLDOWNS = "video_search_cooldowns"
     const val PREF_LIGHT_TABS = "video_search_light_tabs"
     const val PREF_FAST_FETCH = "video_search_fast_fetch"
@@ -265,6 +266,18 @@ internal object VideoSearchPrefs {
             learned.pattern?.let { put("pattern", it.template).put("start", it.start).put("step", it.step) }
         })
         prefs.edit().putString(PREF_LEARNED_PAGING, root.toString()).apply()
+        saveSinglePage(prefs, id, null)
+    }
+
+    /** Strona, na której po wszystkich próbach nie było dalszych wyników; null, gdy nic o tym nie wiadomo ([SinglePage]). */
+    fun singlePage(prefs: SharedPreferences, id: String): SinglePage? = runCatching {
+        JSONObject(prefs.getString(PREF_SINGLE_PAGE, null) ?: return null).optJSONObject(id)?.let { SinglePage(it.getInt("n"), it.getLong("t")) }
+    }.getOrNull()
+
+    fun saveSinglePage(prefs: SharedPreferences, id: String, value: SinglePage?) {
+        val root = runCatching { JSONObject(prefs.getString(PREF_SINGLE_PAGE, null) ?: "{}") }.getOrDefault(JSONObject())
+        if (value == null) { if (root.remove(id) == null) return } else root.put(id, JSONObject().put("n", value.items).put("t", value.at))
+        prefs.edit().putString(PREF_SINGLE_PAGE, root.toString()).apply()
     }
 
     /** Czy po szukaniu sprawdzać brakujące długości na stronach filmów (tylko przy scalaniu po nazwie i długości). */

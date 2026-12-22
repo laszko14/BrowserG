@@ -75,17 +75,24 @@ internal object TagIndex {
 
     /** Tagi i tytuły jednej pozycji przygotowane do wielu porównań. */
     class Prepared(val row: ResultRow) {
-        private val tags = row.members.flatMap { it.tags }.map { stems(it) }
-        private val keys = tags.mapTo(HashSet()) { it.joinToString("") }
-        private val titles = row.members.map { m -> " " + stems(m.title).joinToString(" ") + " " }
-        val hasTags: Boolean get() = tags.isNotEmpty()
+        // Liczone dopiero przy porównaniu: podczas szukania nikt o to nie pyta.
+        private val tags by lazy(LazyThreadSafetyMode.NONE) { row.members.flatMap { it.tags }.map { stems(it) } }
+        private val keys by lazy(LazyThreadSafetyMode.NONE) { tags.mapTo(HashSet()) { it.joinToString("") } }
+        private val titles by lazy(LazyThreadSafetyMode.NONE) { row.members.map { m -> " " + stems(m.title).joinToString(" ") + " " } }
+        val hasTags: Boolean get() = row.members.any { it.tags.isNotEmpty() }
 
         /** Ten sam tag, dłuższy tag z tymi słowami („plaża” i „plaża nocą”) albo te słowa w tytule. */
-        fun fits(tag: String): Boolean {
-            val words = stems(tag)
-            if (words.isEmpty()) return true
-            return words.joinToString("") in keys || tags.any { it.size > words.size && it.containsAll(words) } || titles.any { " ${words.joinToString(" ")} " in it }
-        }
+        fun fits(tag: String): Boolean = fits(Wanted(tag))
+
+        fun fits(tag: Wanted): Boolean =
+            tag.words.isEmpty() || tag.key in keys || tags.any { it.size > tag.words.size && it.containsAll(tag.words) } || titles.any { tag.phrase in it }
+    }
+
+    /** Tag rozłożony raz, a porównywany ze wszystkimi pozycjami. */
+    class Wanted(name: String) {
+        val words: List<String> = stems(name)
+        val key: String = words.joinToString("")
+        val phrase: String = " ${words.joinToString(" ")} "
     }
 
     /** Tagi pozycji [rows], od najczęstszych, a na końcu te, które mają wszystkie pozycje, bo niczego nie zawężą; bez nazw z [skip] (np. szukana osoba) i bez osób podanych przy filmach. */
@@ -100,7 +107,8 @@ internal object TagIndex {
         }
         return names.values.sortedByDescending { it.values.sum() }.take(MAX_COUNTED).map { forms ->
             val name = forms.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).first().key
-            TagCount(name, rows.count { it.fits(name) })
+            val wanted = Wanted(name)
+            TagCount(name, rows.count { it.fits(wanted) })
         }.sortedWith(compareBy<TagCount> { it.count == rows.size }.thenByDescending { it.count }.thenBy { it.name.lowercase() })
     }
 }

@@ -321,7 +321,9 @@ private fun HistoryList(c: VideoSearchController, onPick: (String) -> Unit) {
 private fun ResultList(c: VideoSearchController) {
     val colors = LocalClintColors.current
     val rows = c.rows
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val list = rememberLazyListState()
+    PrefetchThumbnails(list, rows)
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "count") {
             val groups = rows.count { it.sources > 1 }
             val cfg = c.mergeConfig
@@ -392,7 +394,7 @@ private fun ResultList(c: VideoSearchController) {
 }
 
 private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<ResultRow>) {
-    items(rows, key = { it.key }) { row ->
+    items(rows, key = { it.key }, contentType = { if (it.sources == 1) "video" else "group" }) { row ->
         // Przy filtrze długości film bez podanego czasu zostaje, ale jest to widoczne.
         val unknown = c.filter.byDuration && row.members.none { it.durationSec > 0 }
         val proof = proofLabel(row.proof, c.request.mode)

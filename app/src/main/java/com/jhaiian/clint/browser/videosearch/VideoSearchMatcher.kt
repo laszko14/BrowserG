@@ -14,10 +14,22 @@ internal object VideoSearchMatcher {
     private val nonWord = Regex("[^\\p{L}\\p{N}]+")
 
     fun normalize(text: String): String {
+        if (text.all { it.code < 128 }) return plain(text)
         val lowered = text.lowercase(Locale.ROOT)
             .replace('ł', 'l').replace('ø', 'o').replace('đ', 'd').replace('ß', 's')
         val folded = Normalizer.normalize(lowered, Normalizer.Form.NFD).replace(combining, "")
         return folded.replace(nonWord, " ").trim()
+    }
+
+    /** To samo dla tekstu bez znaków spoza ASCII, czyli większości tytułów, w jednym przejściu. */
+    private fun plain(text: String): String {
+        val out = StringBuilder(text.length)
+        for (ch in text) {
+            if (ch in 'a'..'z' || ch in '0'..'9') out.append(ch)
+            else if (ch in 'A'..'Z') out.append(ch + 32)
+            else if (out.isNotEmpty() && out[out.length - 1] != ' ') out.append(' ')
+        }
+        return if (out.isNotEmpty() && out[out.length - 1] == ' ') out.substring(0, out.length - 1) else out.toString()
     }
 
     fun tokens(text: String): List<String> = normalize(text).split(' ').filter { it.isNotEmpty() }

@@ -11,7 +11,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
 import kotlin.random.Random
 
 /** Długość filmu z danych jego strony: tylko pola przeznaczone na długość, bez zgadywania z tekstu. Bez zależności od Androida. */
@@ -106,8 +105,7 @@ internal class DurationStore(private val file: File) {
         if (runCatching { file.writeText(root.toString()) }.isSuccess) changed = false
     }
 
-    private fun key(url: String): String =
-        MessageDigest.getInstance("SHA-256").digest(PagePatterns.canonical(url).toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    private fun key(url: String): String = UrlHash.video(url)
 
     companion object {
         const val FILE = "video_search_durations.json"
@@ -163,7 +161,7 @@ internal class DurationFiller(context: Context, private val onPage: (SearchResul
         for ((i, r) in list.withIndex()) {
             if (i > 0) delay(Random.nextLong(PAUSE_MS, PAUSE_MS * 2))
             val page = try {
-                GeckoFetch.get(r.url, VideoSearchThumbs.refererOf(r.url), MAX_BYTES, truncate = true)
+                LightWork.filmPage(r)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -177,7 +175,7 @@ internal class DurationFiller(context: Context, private val onPage: (SearchResul
                 continue
             }
             val sec = withContext(Dispatchers.Default) {
-                val html = PageText.decode(page.bytes, page.type)
+                val html = LightWork.text(page)
                 onPage(r, html)
                 DurationReader.read(html, r.title)
             }
@@ -192,7 +190,6 @@ internal class DurationFiller(context: Context, private val onPage: (SearchResul
     private companion object {
         const val MAX_TOTAL = 15
         const val MAX_PER_SOURCE = 5
-        const val MAX_BYTES = 1_500_000
         const val PAUSE_MS = 700L
         val REFUSALS = setOf(401, 403, 429, 503)
     }

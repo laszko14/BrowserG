@@ -94,6 +94,7 @@ internal class ThumbRoute {
 
     fun prefersGecko(host: String): Boolean = (rescued[host] ?: 0) >= PREFER_AFTER
     fun rescued(host: String) { rescued.merge(host, 1, Int::plus) }
+    fun forget(host: String) { rescued.remove(host) }
     fun reset() = rescued.clear()
 
     companion object {
@@ -102,6 +103,18 @@ internal class ThumbRoute {
         /** Odmowa albo coś innego niż obraz; brak pliku (404, 410) i błędy serwera się nie poprawią. */
         fun worthRetry(code: Int, type: String, bytes: ByteArray): Boolean =
             if (code in 200..299) isNotImage(type, bytes) else code == 401 || code == 403 || code == 429
+
+        /** Rodzaj pliku z jego pierwszych bajtów, do logu. */
+        fun format(bytes: ByteArray): String {
+            val head = String(bytes, 0, minOf(bytes.size, 12), Charsets.ISO_8859_1)
+            return when {
+                head.startsWith("\u00FF\u00D8") -> "jpeg"
+                head.startsWith("\u0089PNG") -> "png"
+                head.startsWith("RIFF") -> "webp"
+                head.drop(4).startsWith("ftyp") -> head.drop(8).filter { it.isLetterOrDigit() }
+                else -> "unknown"
+            }
+        }
 
         /** Strona HTML lub JSON zamiast obrazka (wyzwanie, logowanie); sam nagłówek bywa błędny, więc liczy się też treść. */
         fun isNotImage(type: String, bytes: ByteArray): Boolean {

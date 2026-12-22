@@ -1,0 +1,179 @@
+package com.jhaiian.clint.browser.videosearch
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Odchudzona wyszukiwarka: kolejka i pamięć miniatur, skracanie kodu stron, wybór miniatur do porównania. */
+class LightSearchTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun visibleThumbnailsGoBeforeSpareOnes() = runBlocking<Unit> {
+        val gate = ThumbGate(limit = 2, perHost = 2, spare = 1)
+        val order = ArrayList<String>()
+        val hold = HashMap<String, CompletableDeferred<Unit>>()
+        fun add(name: String, host: String, urgent: Boolean): ThumbGate.Ticket {
+            val ticket = ThumbGate.Ticket(host, urgent)
+            val done = CompletableDeferred<Unit>().also { hold[name] = it }
+            launch(start = CoroutineStart.UNDISPATCHED) { gate.pass(ticket) { order += name; done.await() } }
+            return ticket
+        }
+        suspend fun settle() = repeat(10) { yield() }
+        add("spare1", "a", false)
+        add("spare2", "a", false)
+        val third = add("spare3", "b", false)
+        settle()
+        // Na zapas idzie najwyżej jedna, więc drugie miejsce czeka na widoczną.
+        assertEquals(listOf("spare1"), order)
+        assertFalse(gate.busy)
+        add("seen1", "b", true)
+        add("seen2", "b", true)
+        settle()
+        assertEquals(listOf("spare1", "seen1"), order)
+        assertTrue(gate.busy)
+        gate.promote(third)
+        hold.getValue("seen1").complete(Unit)
+        settle()
+        // Przyspieszona zgłosiła się wcześniej niż druga widoczna.
+        assertEquals(listOf("spare1", "seen1", "spare3"), order)
+        hold.values.forEach { it.complete(Unit) }
+        settle()
+        assertEquals(listOf("spare1", "seen1", "spare3", "seen2", "spare2"), order)
+        assertFalse(gate.busy)
+    }
+
+    @Test fun cancelledDownloadGivesItsPlaceBack() = runBlocking<Unit> {
+        val gate = ThumbGate(limit = 1, perHost = 1, spare = 1)
+        val never = CompletableDeferred<Unit>()
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { gate.pass(ThumbGate.Ticket("a", true)) { never.await() } }
+        val waiting = launch(start = CoroutineStart.UNDISPATCHED) { gate.pass(ThumbGate.Ticket("a", true)) { never.await() } }
+        waiting.cancel(); waiting.join()
+        first.cancel(); first.join()
+        var ran = false
+        launch(Dispatchers.Default) { gate.pass(ThumbGate.Ticket("a", false)) { ran = true } }.join()
+        assertTrue(ran)
+        assertFalse(gate.busy)
+    }
+
+    @Test fun oneServerCannotTakeAllPlaces() = runBlocking<Unit> {
+        val gate = ThumbGate(limit = 3, perHost = 2, spare = 1)
+        val started = ArrayList<String>()
+        val end = CompletableDeferred<Unit>()
+        for (host in listOf("a", "a", "a", "b")) launch(start = CoroutineStart.UNDISPATCHED) { gate.pass(ThumbGate.Ticket(host, true)) { started += host; end.await() } }
+        repeat(10) { yield() }
+        assertEquals(listOf("a", "a", "b"), started)
+        end.complete(Unit)
+    }
+
+    @Test fun diskKeepsRecentThumbnailsWithinItsLimit() {
+        val dir = folder.newFolder()
+        val disk = ThumbDisk(dir, 1000)
+        assertNull(disk.get("https://a.example/1.jpg"))
+        disk.put("https://a.example/1.jpg", ByteArray(400) { 1 })
+        assertArrayEquals(ByteArray(400) { 1 }, disk.get("https://a.example/1.jpg"))
+        assertTrue(dir.list()!!.none { "example" in it || it.endsWith(".tmp") })
+        disk.put("https://a.example/2.jpg", ByteArray(400) { 2 })
+        val now = System.currentTimeMillis()
+        dir.listFiles()!!.forEach { if (it.readBytes()[0].toInt() == 1) it.setLastModified(now - 60_000) else it.setLastModified(now - 120_000) }
+        disk.put("https://a.example/3.jpg", ByteArray(400) { 3 })
+        disk.trim()
+        // Najdawniej używana odpadła.
+        assertNotNull(disk.get("https://a.example/1.jpg"))
+        assertNull(disk.get("https://a.example/2.jpg"))
+        disk.trim(now + ThumbDisk.KEEP_MS + 60_000)
+        assertEquals(0, dir.list()!!.size)
+    }
+
+    @Test fun pageLosesOnlyWhatReadingDoesNotUse() {
+        val data = "A".repeat(500)
+        val html = "<html><head><style>.a{color:red}</style><script src=\"/wp-includes/a.js\"></script><SCRIPT>if (a<b) document.write('<a href=\"/x\">x</a>');</SCRIPT>" +
+            "<script type=\"application/ld+json\">{\"@type\":\"VideoObject\",\"name\":\"A\"}</script></head><body data-x=\"a>b\"><!-- <a href=\"/old\">old</a> -->" +
+            "<img src=\"data:image/gif;base64,$data\" data-src=\"/1.jpg\"><img src=\"data:image/gif;base64,R0lG\"><styled-box>x</styled-box><a href=\"/film/1\">Film</a></body></html>"
+        assertEquals("<html><head><style></style><script src=\"/wp-includes/a.js\"></script><SCRIPT></SCRIPT>" +
+            "<script type=\"application/ld+json\">{\"@type\":\"VideoObject\",\"name\":\"A\"}</script></head><body data-x=\"a>b\">" +
+            "<img src=\"data:image/gif;base64,\" data-src=\"/1.jpg\"><img src=\"data:image/gif;base64,R0lG\"><styled-box>x</styled-box><a href=\"/film/1\">Film</a></body></html>", PageSlim.html(html))
+    }
+
+    @Test fun cutPageIsStillReadable() {
+        assertEquals("", PageSlim.html(""))
+        assertEquals("a < b", PageSlim.html("a < b"))
+        assertEquals("<p>x</p><script>", PageSlim.html("<p>x</p><script>var a = 1;"))
+        assertEquals("<p>x</p>", PageSlim.html("<p>x</p><!-- ucięty"))
+        assertEquals("<p>x</p><script src='a", PageSlim.html("<p>x</p><script src='a"))
+    }
+
+    @Test fun plainTextIsNormalizedTheSameWay() {
+        // Znak spoza ASCII na końcu wymusza dłuższą drogę, a potem znika jako znak przestankowy.
+        for (t in listOf("Morning WALK, part 2!", "  --a__b--  ", "", "...", "x", "Don't [HD] 1080p\n"))
+            assertEquals(t, VideoSearchMatcher.normalize("$t…"), VideoSearchMatcher.normalize(t))
+    }
+
+    private fun film(title: String, sec: Int, source: String, n: Int) =
+        SearchResult("https://$source.com/$n", title, "https://$source.com/$n.jpg", sec, source, source, 0.8f)
+
+    @Test fun onlyDecidingThumbnailsAreCompared() {
+        val cfg = MergeConfig(enabled = true, criterion = MergeCriterion.NAME)
+        val a = film("Morning walk in the city park", 0, "a", 1)
+        val near = film("Morning walk in old city streets", 0, "b", 1)
+        val other = film("Cooking soup at home", 0, "c", 1)
+        val same = film("Morning walk in the city park", 0, "d", 1)
+        fun urls(c: MergeConfig, hashes: Map<String, ThumbHash> = emptyMap(), vararg list: SearchResult) = ResultMerger.missingThumbs(list.toList(), c, hashes = hashes).map { it.url }.toSet()
+        assertEquals(setOf(a.url, near.url), urls(cfg, emptyMap(), a, near, other))
+        // Połączone już po tytule i takie, których miniatury są znane, nie wymagają pobierania.
+        assertEquals(emptySet<String>(), urls(cfg, emptyMap(), a, same, other))
+        assertEquals(setOf(near.url), urls(cfg, mapOf(a.thumbUrl to ThumbHash(1L, 1L)), a, near))
+        assertEquals(emptySet<String>(), urls(cfg.copy(criterion = MergeCriterion.DURATION), emptyMap(), a, near))
+        assertEquals(emptySet<String>(), urls(cfg.copy(enabled = false), emptyMap(), a, near))
+    }
+
+    @Test fun differentFilmsOfOnePersonStaySeparate() {
+        val cfg = MergeConfig(enabled = true, criterion = MergeCriterion.BOTH, titleLevel = 2, queryWords = setOf("acme"))
+        fun rows(vararg list: SearchResult) = ResultMerger.group(list.toList(), cfg).size
+        val a = film("Acme – Anna Kowalska – Evening Garden Party", 2663, "a", 1)
+        // Wspólne są tylko wytwórnia i osoba, a długość podobna, nie ta sama.
+        assertEquals(2, rows(a, film("Anna Kowalska – Reading With Anna – Acme", 2700, "b", 1)))
+        assertEquals(1, rows(a, film("Anna Kowalska – Evening Garden Party – Acme", 2690, "b", 1)))
+        // Tytuł z samej osoby i szukanej wytwórni nie wskazuje jednego filmu.
+        assertEquals(2, rows(film("Acme – Anna Kowalska", 0, "a", 1), film("Acme – Anna Kowalska And Jan Nowak – Lake House", 0, "b", 1)))
+    }
+
+    @Test fun pageWithOnlyKnownVideosEndsTheSearch() {
+        // Te same filmy podał wcześniej dział albo nie ma już linku dalej.
+        assertTrue(RepeatedPage.ends(moved = true, proven = false, covered = true, hasNext = true, repeats = 0))
+        assertTrue(RepeatedPage.ends(moved = true, proven = false, covered = false, hasNext = false, repeats = 0))
+        assertFalse(RepeatedPage.ends(moved = true, proven = true, covered = false, hasNext = true, repeats = 0))
+        assertTrue(RepeatedPage.ends(moved = true, proven = true, covered = false, hasNext = true, repeats = 1))
+        // Serwer, który pomija numer strony: inny sposób może jeszcze zadziałać, chyba że ten już działał.
+        assertFalse(RepeatedPage.ends(moved = false, proven = false, covered = true, hasNext = true, repeats = 0))
+        assertTrue(RepeatedPage.ends(moved = false, proven = true, covered = false, hasNext = true, repeats = 0))
+    }
+
+    @Test fun singlePageIsRememberedForShortLists() {
+        val page = SinglePage(20, 1_000)
+        assertTrue(page.covers(11, 2_000))
+        assertFalse(page.covers(21, 2_000))
+        assertFalse(page.covers(0, 2_000))
+        assertFalse(page.covers(11, 2_000 + SinglePage.KEEP_MS))
+    }
+
+    /** Miniatura wybrana do porównania rzeczywiście może połączyć parę. */
+    @Test fun comparedThumbnailCanMerge() {
+        val cfg = MergeConfig(enabled = true, criterion = MergeCriterion.NAME)
+        val list = listOf(film("Morning walk in the city park", 0, "a", 1), film("Morning walk in old city streets", 0, "b", 1))
+        assertEquals(2, ResultMerger.group(list, cfg).size)
+        val hash = ThumbHash(5L, 9L)
+        assertEquals(1, ResultMerger.group(list, cfg, hashes = ResultMerger.missingThumbs(list, cfg).associate { it.thumbUrl to hash }).size)
+    }
+}

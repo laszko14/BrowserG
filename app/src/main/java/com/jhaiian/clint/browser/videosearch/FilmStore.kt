@@ -8,7 +8,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.security.MessageDigest
 import kotlin.random.Random
 
 /** Dane filmu z listy wyników i z jego strony razem, bez menu serwisu. */
@@ -159,8 +158,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         runCatching { old?.delete() }
     }
 
-    private fun key(url: String): String =
-        MessageDigest.getInstance("SHA-256").digest(PagePatterns.canonical(url).toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    private fun key(url: String): String = UrlHash.video(url)
 
     companion object {
         const val FILE = "video_search_films.txt"
@@ -254,10 +252,10 @@ internal class FilmFiller(private val store: FilmStore) {
             if (i > 0) delay(Random.nextLong(PAUSE_MS, PAUSE_MS * 2))
             var duration: Int? = null
             val note = try {
-                val page = GeckoFetch.get(r.url, VideoSearchThumbs.refererOf(r.url), MAX_BYTES, truncate = true)
+                val page = LightWork.filmPage(r)
                 if (page.code in REFUSALS) refused += r.sourceId
                 if (page.code !in 200..299) "http ${page.code}" else {
-                    val info = withContext(Dispatchers.Default) { read(store, r, PageText.decode(page.bytes, page.type), pick) }
+                    val info = withContext(Dispatchers.Default) { read(store, r, LightWork.text(page), pick) }
                     if (info == null) "other page" else {
                         duration = info.duration
                         listOf(info.tags.names, info.people.names, info.studios.names).forEachIndexed { n, l -> if (l.isNotEmpty()) counts[n]++ }
@@ -286,7 +284,6 @@ internal class FilmFiller(private val store: FilmStore) {
             return info
         }
 
-        private const val MAX_BYTES = 1_500_000
         private const val PAUSE_MS = 700L
         private val REFUSALS = setOf(401, 403, 429, 503)
     }
