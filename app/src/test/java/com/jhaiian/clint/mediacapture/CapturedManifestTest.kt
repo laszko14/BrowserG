@@ -18,6 +18,12 @@ class CapturedManifestTest {
         assertTrue(CapturedManifest.isProtected("<MPD><cenc:ContentProtection schemeIdUri=\"x\"/></MPD>"))
     }
 
+    /** Zwykły plik wideo przychodzi bez listy, a brak pola dociera jako „null”. */
+    @Test fun missingListIsNotAList() {
+        for (text in listOf("null", "", "undefined", "<html></html>")) assertNull(CapturedManifest.listOrNull(text))
+        for (text in listOf("#EXTM3U\n#EXTINF:4,\na.ts", "\uFEFF<?xml version=\"1.0\"?><MPD type=\"static\"></MPD>", "<x:MPD></x:MPD>")) assertEquals(text, CapturedManifest.listOrNull(text))
+    }
+
     @Test fun livePlaylistIsNotKept() {
         assertFalse(CapturedManifest.staysValid("#EXTM3U\n#EXTINF:4,\na.ts"))
         assertTrue(CapturedManifest.staysValid("#EXTM3U\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST"))

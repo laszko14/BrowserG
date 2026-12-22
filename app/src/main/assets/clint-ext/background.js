@@ -541,10 +541,13 @@
   browser.webRequest.onHeadersReceived.addListener(extendFreshness, { urls: ["<all_urls>"] }, ["blocking", "responseHeaders"]);
 
   function observe(d, headers, contentType, body) {
-    send({
+    var msg = {
       k: "obs", u: d.url, mt: d.method, t: typeMap[d.type] || "other", tab: d.tabId,
-      h: headers, page: pageUrlOf(d), ct: contentType, body: body
-    }).catch(function () {});
+      h: headers, page: pageUrlOf(d), ct: contentType
+    };
+    // Pole bez wartości dotarłoby do aplikacji jako tekst „null”.
+    if (body) msg.body = body;
+    send(msg).catch(function () {});
   }
 
   function responseInfo(headers) {

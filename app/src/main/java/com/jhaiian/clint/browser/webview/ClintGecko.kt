@@ -502,7 +502,7 @@ object ClintGecko {
             msg.optString("t", "other"),
             headers,
             msg.optString("ct").takeIf { it.isNotBlank() },
-            msg.optString("body").takeIf { it.isNotBlank() }
+            com.jhaiian.clint.mediacapture.CapturedManifest.listOrNull(msg.optString("body"))
         )
         val page = msg.optString("page").takeIf { it.isNotEmpty() && msg.optInt("tab", -1) >= 0 }
         client.onMediaObserved(request, page)

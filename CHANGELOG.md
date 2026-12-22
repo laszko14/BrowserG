@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.72 (versionCode 81)
+
+- Wykrywanie filmów: zwykłe pliki wideo pobierane przez stronę (np. MP4) znów trafiają na listę multimediów. Od 0.9.65 były brane za nieczytelną listę DASH i pomijane, chyba że ich adres był w kodzie strony.
+- Szukaj wideo, tryb „Wszystko”: film pasuje także wtedy, gdy szukana wytwórnia, osoba albo tag jest w danych strony, a nie w tytule.
+- Scalanie: dwa filmy z różnych stron, które łączy samo nazwisko, zostają osobno, gdy ich długość różni się o więcej niż sekundę.
+- Strona bez dalszych wyników szybciej kończy sprawdzanie przewijania.
+- Logi: czytelne nazwy zamkniętych procesów, bez „0 MB”, i informacja, że pamięci procesów stron silnik nie podaje.
+
 # 0.9.71 (versionCode 80)
 
 - Przewijanie stron: aplikacja nie wysyła już wiadomości ze strony przy każdej klatce, a jej odpowiedzi mają format, który silnik przyjmuje. Wcześniej każde takie wywołanie kończyło się błędem. Strony dostają też prawdziwy stan zgody na powiadomienia zamiast zawsze „nie zapytano”.

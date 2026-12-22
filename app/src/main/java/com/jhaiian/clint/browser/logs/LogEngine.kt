@@ -120,6 +120,6 @@ internal object LogEngineText {
             val cpu = it.optInt("cpu", -1)
             val count = it.optInt("count", 1)
             it.optString("type") + (if (count > 1) " x$count" else "") + " ${it.optInt("mb")} MB" + if (cpu >= 0) ", procesor $cpu%" else ""
-        }
+        } + if (items.all { it.optString("type") == "browser" }) "; procesy stron: silnik nie podaje" else ""
     }
 }

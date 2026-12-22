@@ -191,6 +191,29 @@ class LightSearchTest {
         assertEquals(1, ResultMerger.group(person, cfg).size)
     }
 
+    /** Wspólne nazwisko i kilka sekund różnicy to dwa filmy tej osoby, a prawie ten sam tytuł nadal łączy. */
+    @Test fun sharedNameIsNotTheSameFilm() {
+        val cfg = MergeConfig(enabled = true, titleLevel = 2, queryWords = ResultMerger.queryWords("wytwornia"))
+        val night = listOf(film("Anna Kowal – Movie Night With Anna – Wytwornia", 2604, "a", 1), film("Anna Kowal – Movie Night with Anna – Wytwornia", 2605, "b", 1))
+        assertEquals(2, ResultMerger.group(night + film("Ewa Lis And Anna Kowal – Persuasion PT 3 – Wytwornia", 2608, "c", 1), cfg).size)
+        // Przy dłuższej liście wagi słów zależą od ich rzadkości.
+        val names = "abcdefghijklmnopqrstuvwxyz".map { "$it$it${it}ora ${it}elt$it" }
+        val list = names.mapIndexed { i, who -> film("${who} – Plot${who.takeLast(3)} – Wytwornia", 400 + i * 40, "a", 10 + i) }
+        assertEquals(list.size + 2, ResultMerger.group(list + night + film("Ewa Lis And Anna Kowal – Persuasion PT 3 – Wytwornia", 2608, "c", 1), cfg).size)
+        assertEquals(1, ResultMerger.group(night + film("Anna Kowal Movie Night Wytwornia", 2608, "c", 1), cfg).size)
+        assertEquals(1, ResultMerger.group(listOf(film("Ana Kowal – Obedient Student", 2604, "a", 1), film("Anna Kowal – Obedient Student HD", 2608, "b", 1)), cfg).size)
+    }
+
+    @Test fun plainSearchUsesDataFromTheList() {
+        val studio = SearchRequest.plain("Wytwornia")
+        assertTrue(studio.fieldScore("Nocny spacer", emptyList(), emptyList(), listOf("Wytwornia Studio")) > 0.9f)
+        assertEquals(0f, studio.fieldScore("Nocny spacer", listOf("Anna Kowal"), listOf("noc"), listOf("Inna")), 0f)
+        assertTrue(studio.fieldScore("Nocny spacer", emptyList(), listOf("Wytwor Nia"), emptyList()) > 0.9f)
+        val mixed = SearchRequest.plain("anna spacer")
+        assertTrue(mixed.fieldScore("Nocny spacer", listOf("Anna Kowal"), emptyList(), emptyList()) > 0.7f)
+        assertEquals(0f, mixed.fieldScore("Nocny bieg", listOf("Anna Kowal"), emptyList(), emptyList()), 0f)
+    }
+
     @Test fun onlyNextLinkProvesTheEnd() {
         assertTrue(LearnedPaging(PagingMode.NEXT).showsNext)
         assertFalse(LearnedPaging(PagingMode.URL).showsNext)

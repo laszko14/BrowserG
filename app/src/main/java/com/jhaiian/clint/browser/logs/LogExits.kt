@@ -29,9 +29,16 @@ internal object LogExits {
         context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, MAX)
             .filter { it.timestamp >= from }
             .map {
-                val process = it.processName.substringAfter(':', "główny")
-                "zamknięty proces $process, ${reason(it.reason)}, pamięć ${it.pss / 1024} MB, ważność ${it.importance}, ${time(it.timestamp)}"
+                // Android często nie zna już pamięci zamkniętego procesu i podaje zero.
+                val memory = maxOf(it.pss, it.rss) / 1024
+                "zamknięty proces ${processLabel(it.processName)}, ${reason(it.reason)}, ${if (memory > 0) "pamięć $memory MB, " else ""}ważność ${it.importance}, ${time(it.timestamp)}"
             }
+
+    /** Krótka nazwa procesu: silnik dopisuje do niej ustawienia i klasę usługi, a tak długą log by ukrył. */
+    internal fun processLabel(name: String): String {
+        val own = name.substringAfter(':', "").substringBefore(':').substringBefore("_disable_")
+        return if (own.isEmpty()) "główny" else if (own.contains("tab", ignoreCase = true) || own.contains("isolated", ignoreCase = true)) "strony ($own)" else own
+    }
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun reason(code: Int): String = when (code) {

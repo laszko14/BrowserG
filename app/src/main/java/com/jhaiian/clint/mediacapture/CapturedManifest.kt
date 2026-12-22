@@ -8,6 +8,11 @@ internal object CapturedManifest {
     private val DRM_METHOD = Regex("""^#EXT-X-(SESSION-)?KEY:.*METHOD=SAMPLE-AES""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
     private val DASH_PROTECTION = Regex("""<([\w.-]+:)?ContentProtection[\s/>]""")
 
+    private val DASH_ROOT = Regex("""<([\w.-]+:)?MPD[\s>]""")
+
+    /** Treść listy z wiadomości rozszerzenia. Brak listy przychodzi stamtąd jako tekst „null”, a takie żądanie to zwykły plik. */
+    fun listOrNull(body: String): String? = body.takeIf { isHls(it) || DASH_ROOT.containsMatchIn(it) }
+
     fun isHls(text: String): Boolean = text.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith("#EXTM3U")
 
     /** DRM. Zwykłe szyfrowanie HLS (AES-128 z kluczem pod adresem w liście) nim nie jest: odtwarzacz radzi sobie z nim sam. */

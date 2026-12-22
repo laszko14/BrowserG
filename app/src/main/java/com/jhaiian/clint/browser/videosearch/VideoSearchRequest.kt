@@ -201,6 +201,18 @@ internal class SearchRequest(val form: SearchForm) {
     fun raised(title: String, description: String, score: Float): Float =
         if (score < DESCRIPTION_SCORE && words.text.isNotBlank() && described(title, description)) DESCRIPTION_SCORE else score
 
+    /**
+     * Trafność w zwykłym szukaniu według danych z listy strony: wytwórni, osób i tagów, gdy w tytule brakuje szukanych słów.
+     * Każde słowo musi być w tytule albo w tych danych, bez tolerancji literówek; 0, gdy któregoś nie ma.
+     */
+    fun fieldScore(title: String, people: List<String>, labels: List<String>, studios: List<String>): Float {
+        val asked = VideoSearchMatcher.tokens(words.text)
+        if (asked.isEmpty()) return 0f
+        if ((studios + labels).any { StudioNames.same(words.text, it) } || people.any { NameMatcher.person(words.text, it) == NameFit.YES }) return FIELD_SCORE
+        val there = (studios + people + labels + title).flatMapTo(HashSet()) { VideoSearchMatcher.tokens(it) }
+        return if (asked.filter { it.length > 2 }.ifEmpty { asked }.all { it in there }) DESCRIPTION_SCORE else 0f
+    }
+
     private fun studioProof(name: String, title: String, studios: List<String>, labels: List<String>, description: String): Proof = when {
         // Część stron trzyma wytwórnie w kategoriach.
         (studios + labels).any { StudioNames.same(name, it) } -> Proof.FIELD
@@ -231,6 +243,7 @@ internal class SearchRequest(val form: SearchForm) {
 
     companion object {
         private const val DESCRIPTION_SCORE = 0.8f
+        private const val FIELD_SCORE = 0.97f
 
         fun plain(text: String) = SearchRequest(SearchForm(SearchMode.ALL, text))
     }

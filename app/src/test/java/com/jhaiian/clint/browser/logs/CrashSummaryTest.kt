@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CrashSummaryTest {
+    @Test fun nazwyProcesow() {
+        assertEquals("główny", LogExits.processLabel("io.example.app"))
+        assertEquals("gpu", LogExits.processLabel("io.example.app:gpu_disable_art_image_"))
+        assertEquals("strony (isolatedTab12)", LogExits.processLabel("io.example.app:isolatedTab12_disable_art_image_:org.mozilla.gecko.Service\$isolatedTab12"))
+    }
+
     @Test fun raportSilnika() {
         val report = "BrowserG ENGINE CRASH REPORT\nApp Version   : 0.9.70 (build 79)\nProcess Type  : content\nCrash Reason  : MOZ_CRASH(oom)\n"
         assertEquals("wersja 0.9.70 (build 79), silnik, proces content, MOZ_CRASH(oom)", CrashSummary.of(report))

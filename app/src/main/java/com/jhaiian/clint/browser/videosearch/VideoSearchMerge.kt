@@ -322,6 +322,15 @@ internal object ResultMerger {
         return own >= 2 || (own == 1 && all >= 3 && diff == 0)
     }
 
+    /** Poza słowami zapytania tytuły łączą najwyżej dwa słowa (imię i nazwisko), a każdy ma jeszcze własne. */
+    private fun onlyNameInCommon(a: Prepared, b: Prepared, queryWords: Set<String>): Boolean {
+        fun own(p: Prepared, other: Prepared) = p.stems.indices.filter { p.factors[it] >= 1f && p.stems[it] !in queryWords && p.stems[it] !in other.joined }
+        fun paired(p: Prepared, i: Int, other: Prepared) = other.words.any { it == p.words[i] || closeWords(it, p.words[i]) }
+        val (sharedA, restA) = own(a, b).partition { paired(a, it, b) }
+        val restB = own(b, a).filterNot { paired(b, it, a) }
+        return sharedA.size <= 2 && restA.isNotEmpty() && restB.isNotEmpty()
+    }
+
     /** Ocena pary; null, gdy coś wyklucza scalenie (inne numery, lata albo zbyt różna długość). */
     internal fun evaluate(a: Prepared, b: Prepared, cfg: MergeConfig): Verdict? {
         val da = a.result.durationSec
@@ -336,14 +345,17 @@ internal object ResultMerger {
         val sameLength = known && abs(da - db) <= 2
         if (!sameLength && a.ids.isNotEmpty() && b.ids.isNotEmpty() && a.ids != b.ids) return null
         var threshold = cfg.titleThreshold
-        // Prawie identyczna długość (±2 s lub 0,5%) to mocny sygnał: wystarczy słabiej podobny tytuł.
-        val bonus = if (useDuration && abs(da - db) <= max(2, max(da, db) / 200)) 0.15f else 0f
+        // Prawie identyczna długość (±2 s lub 0,5%) to mocny sygnał: wystarczy słabiej podobny tytuł. Nie wtedy, gdy wspólne jest
+        // samo nazwisko, a długość różni się choć trochę: to dwa filmy jednej osoby.
+        val close = useDuration && abs(da - db) <= max(2, max(da, db) / 200)
+        val certain = close && (abs(da - db) <= 1 || !onlyNameInCommon(a, b, cfg.queryWords))
+        val bonus = if (certain) 0.15f else 0f
         if (a.hash != null && b.hash != null) {
             val d = a.hash.distance(b.hash)
             threshold -= when { d <= ThumbHash.SAME -> THUMB_WEIGHT; d <= ThumbHash.SIMILAR -> 0.15f; else -> 0f }
         }
         // Długość podobna, ale nie ta sama, to słaby dowód: dwa filmy jednej osoby mają wspólne nazwisko, a resztę tytułu inną.
-        val minCoverage = if (useDuration && abs(da - db) > max(2, max(da, db) / 200)) 0.9f else 0f
+        val minCoverage = if (useDuration && !certain) 0.9f else 0f
         val score = titleScore(a, b, allowShortContainment = useDuration, queryWords = cfg.queryWords, minCoverage = minCoverage)
         val strong = score >= max(threshold, MIN_THRESHOLD)
         // Ten sam film pod innym tytułem: od stopnia „luźne” wystarczy ta sama długość (od 5 minut) i wspólny temat

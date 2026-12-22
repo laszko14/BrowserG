@@ -1122,7 +1122,7 @@ internal class VideoSearchEngine(
                 candidates += key to result
                 continue
             }
-            var score = VideoSearchMatcher.score(c.query, title)
+            var score = maxOf(VideoSearchMatcher.score(c.query, title), c.request.fieldScore(title, people, tags, studios))
             // Boczne listy (polecane, podobne) są mniej wiarygodne niż główna lista wyników strony.
             if (o.optInt("g") > 0) score -= 0.15f * o.optInt("g").coerceAtMost(2)
             if (score < threshold) {
@@ -1515,7 +1515,7 @@ internal class VideoSearchEngine(
     private suspend fun scrollMore(view: ClintWebView, before: JSONObject): JSONObject? {
         view.keepRenderingHidden()
         act(view, "scroll")
-        waitGrowth(view, before, SCROLL_WAIT_MS, IDLE_MS)?.let { return it }
+        waitGrowth(view, before, SCROLL_WAIT_MS, SCROLL_IDLE_MS)?.let { return it }
         // Część stron zamiast przewijania pokazuje po chwili przycisk „Pokaż więcej”.
         if (before.optString("more").isNotEmpty() || evaluate(view)?.optString("more")?.isNotEmpty() == true) clickMore(view, before)?.let { return it }
         // Krokami z przerwami, ze zdarzeniami kółka i dotyku: część stron doładowuje dopiero po „prawdziwym” przewijaniu.
@@ -1524,7 +1524,7 @@ internal class VideoSearchEngine(
             delay(SCROLL_STEP_MS)
             act(view, "step")
         }
-        return waitGrowth(view, before, SCROLL_RETRY_MS, IDLE_MS)
+        return waitGrowth(view, before, SCROLL_RETRY_MS, SCROLL_IDLE_MS)
     }
 
     private suspend fun act(view: ClintWebView, action: String, arg: String = ""): JSONObject? =
@@ -1607,6 +1607,8 @@ internal class VideoSearchEngine(
         private const val LAZY_WAIT_MS = 1_600L
         /** Tyle strona może nic nie robić po kliknięciu lub przewinięciu, zanim uznamy, że nic nie doładuje. */
         private const val IDLE_MS = 2_500L
+        /** Po przewinięciu strona zaczyna pobierać od razu, a w razie czego jest jeszcze druga próba, więc cisza może być krótsza. */
+        private const val SCROLL_IDLE_MS = 1_500L
         /** Najdłużej tyle od startu albo ostatniej udanej strony wyników. */
         private const val SOURCE_STALL_MS = 100_000L
         /** Sufit czasu jednej strony w jednym przebiegu; „Załaduj więcej” może potem czytać dalej. */
