@@ -2,6 +2,7 @@ package com.jhaiian.clint.crash
 
 import android.content.Context
 import android.util.Log
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CancellationException
 import java.io.PrintWriter
@@ -22,6 +23,7 @@ object AppCoroutineExceptionHandler {
     val handler: CoroutineExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         if (throwable is CancellationException) return@CoroutineExceptionHandler
         Log.e("BrowserG", "Unhandled coroutine exception", throwable)
+        BrowserLogs.error("zadanie w tle", throwable)
         val context = appContext ?: return@CoroutineExceptionHandler
         runCatching {
             val sw = StringWriter()

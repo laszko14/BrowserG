@@ -1,5 +1,7 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.browser.logs.BrowserLogs
+import com.jhaiian.clint.browser.logs.LogPages
 import com.jhaiian.clint.ui.ResourceText
 import com.jhaiian.clint.browser.markers.markersSafely
 
@@ -138,14 +140,17 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
         when (val route = PlayRouter.choose(items.filter { it.isPlayableVideo(pageUrl) }, page)) {
             is PlayRoute.Stream -> route.media
             PlayRoute.PagePlayer -> {
+                LogPages.action(tab.webView, "Play: odtwarzacz BrowserG")
                 enterVideoTakeover(pip = false)
                 return true
             }
             PlayRoute.OnlyPreviews -> {
+                BrowserLogs.problem("Play", "są tylko podglądy")
                 Toast.makeText(this, R.string.play_route_only_previews, Toast.LENGTH_LONG).show()
                 return false
             }
             PlayRoute.Protected -> {
+                BrowserLogs.problem("Play", "film z DRM")
                 Toast.makeText(this, R.string.play_route_protected, Toast.LENGTH_LONG).show()
                 return false
             }
@@ -155,6 +160,7 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
         items.firstOrNull { it.id == selected.id && it.url == selected.url && it.isPlayableVideo(pageUrl) }
     }
     if (media == null || generation != MediaCaptureStore.generation(tabId)) {
+        BrowserLogs.problem("Play", if (media == null) "brak filmu do otwarcia" else "strona zmieniła się w trakcie")
         Toast.makeText(this, R.string.media_capture_play_unavailable, Toast.LENGTH_SHORT).show()
         return false
     }
@@ -172,6 +178,7 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
         media.url
     }
     val bridged = throughBrowser || media.refusedOutsidePage
+    LogPages.action(tab.webView, "Play: ${media.format}" + if (bridged) " przez BrowserG" else "")
     return openMpvAlpha(media, playbackUrl, tab.webView, tab.title, tabId, PlayRouter.startPositionMs(media, page), bridged)
 }
 
@@ -274,18 +281,22 @@ private fun MainActivity.launchMpvAlpha(
             if (chosen != null) throw ActivityNotFoundException()
             startActivity(Intent.createChooser(viewIntent(null), null))
         }
-    } catch (_: ActivityNotFoundException) {
+    } catch (e: ActivityNotFoundException) {
+        BrowserLogs.error("otwarcie odtwarzacza", e)
         val missing = if (chosen != null) R.string.media_capture_player_missing else R.string.media_capture_mpv_missing
         Toast.makeText(this, missing, Toast.LENGTH_SHORT).show()
         return false
-    } catch (_: SecurityException) {
+    } catch (e: SecurityException) {
+        BrowserLogs.error("otwarcie odtwarzacza", e)
         val blocked = if (chosen != null) R.string.media_capture_player_blocked else R.string.media_capture_mpv_blocked
         Toast.makeText(this, blocked, Toast.LENGTH_SHORT).show()
         return false
-    } catch (_: RuntimeException) {
+    } catch (e: RuntimeException) {
+        BrowserLogs.error("otwarcie odtwarzacza", e)
         Toast.makeText(this, R.string.media_capture_play_unavailable, Toast.LENGTH_SHORT).show()
         return false
     }
+    LogPages.action(source, "film przekazany do odtwarzacza")
     markersSafely { markersTestLab.recordMpvHandoff(source, url, media) }
     markersSafely { markersTestLab.requestStop("MPV_HANDOFF") }
     source.evaluateJavascript(TabMediaControl.PAUSE_SCRIPT, null)

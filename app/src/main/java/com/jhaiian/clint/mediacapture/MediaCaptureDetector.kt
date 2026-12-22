@@ -1,6 +1,8 @@
 package com.jhaiian.clint.mediacapture
 
 import android.net.Uri
+import com.jhaiian.clint.browser.logs.BrowserLogs
+import com.jhaiian.clint.browser.logs.logged
 import com.jhaiian.clint.browser.webview.ClintRequest
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import java.util.UUID
@@ -235,7 +237,8 @@ object MediaCaptureDetector {
                 resp.header("Content-Disposition")
             )
         }
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        BrowserLogs.error("sprawdzanie filmu", e)
         null
     }
 
@@ -253,7 +256,8 @@ object MediaCaptureDetector {
                 HeadResult(resp.header("Content-Type"), size, resp.header("Content-Disposition"))
             }
         }
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        BrowserLogs.error("sprawdzanie filmu", e)
         null
     }
 
@@ -315,7 +319,8 @@ object MediaCaptureDetector {
                 if (total == 0) null else buffer.copyOf(total)
             }
         }
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        BrowserLogs.error("sprawdzanie filmu", e)
         null
     }
 
@@ -471,7 +476,8 @@ object MediaCaptureDetector {
                 sb.toString()
             }
         }
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        BrowserLogs.error("sprawdzanie filmu", e)
         null
     }
 
@@ -500,7 +506,8 @@ object MediaCaptureDetector {
                     ManifestType.HLS -> MediaManifestParser.parseHls(text, manifestUrl)
                     ManifestType.DASH -> MediaManifestParser.parseDash(text, manifestUrl)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                BrowserLogs.error("lista filmu", e)
                 emptyList()
             }
             val now = System.currentTimeMillis()
@@ -560,7 +567,7 @@ object MediaCaptureDetector {
         if (!needsFileMetadata(media)) return media
         val job = ClintDownloadManager.applicationScope.async(Dispatchers.IO) {
             enrichmentPermits.withPermit {
-                runCatching { readFileMetadata(media, pageUrl) }.getOrNull() ?: media
+                runCatching { readFileMetadata(media, pageUrl) }.logged("dane pliku filmu").getOrNull() ?: media
             }
         }
         return withTimeoutOrNull(ENRICHMENT_TIMEOUT_MILLIS) { job.await() } ?: media

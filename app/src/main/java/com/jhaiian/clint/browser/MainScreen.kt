@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 
 import com.jhaiian.clint.browser.find.FindBar
+import com.jhaiian.clint.browser.logs.LogsUi
 import com.jhaiian.clint.browser.markers.MarkersTestLabUi
 import com.jhaiian.clint.browser.find.onSuggestionFindChosen
 import com.jhaiian.clint.browser.delegates.*
@@ -310,6 +311,11 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         FindBar(activity, state, tabSwitcherOpen)
 
         MarkersTestLabUi(
+            activity,
+            Modifier.align(Alignment.TopEnd)
+                .padding(top = with(density) { state.contentPaddingTopPx.toDp() } + 8.dp, end = 12.dp)
+        )
+        LogsUi(
             activity,
             Modifier.align(Alignment.TopEnd)
                 .padding(top = with(density) { state.contentPaddingTopPx.toDp() } + 8.dp, end = 12.dp)

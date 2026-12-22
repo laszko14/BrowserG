@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
 import com.jhaiian.clint.R
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -78,6 +79,7 @@ object WebsiteBlockerDownloader {
                 )
             }
         } catch (e: Exception) {
+            BrowserLogs.error("blokada stron, pobieranie listy", e)
             Log.w("WebsiteBlocker", "List download failed: ${e.javaClass.simpleName}")
             Result.Failure(R.string.website_blocker_download_failed)
         }

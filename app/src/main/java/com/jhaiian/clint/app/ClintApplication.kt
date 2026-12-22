@@ -45,6 +45,7 @@ class ClintApplication : Application() {
         if (mainProcess) {
             com.jhaiian.clint.crash.CrashHandler.install(this)
             com.jhaiian.clint.crash.AppCoroutineExceptionHandler.install(this)
+            com.jhaiian.clint.browser.logs.BrowserLogs.install(this)
         }
         if (!mainProcess) return
         applyNightMode()

@@ -1,5 +1,6 @@
 package com.jhaiian.clint.streambridge
 
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -52,7 +53,8 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
                 (it.status == 200 || it.status == 206) && it.header("content-type")?.startsWith("text/", ignoreCase = true) != true
             }
         }
-    } catch (_: IOException) {
+    } catch (e: IOException) {
+        BrowserLogs.error("most MpvG, próba", e)
         false
     }
 
@@ -68,11 +70,13 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
             clients += client
             try {
                 workers.execute {
-                    try { client.use(::serve) } catch (_: IOException) {
+                    try { client.use(::serve) } catch (e: IOException) {
                         // Odtwarzacz przewinął film i zamknął połączenie albo serwer filmu przerwał wysyłanie.
+                        if (e !is PlayerGoneException) BrowserLogs.error("most MpvG, wysyłanie", e)
                     } finally { release(client) }
                 }
-            } catch (_: RejectedExecutionException) {
+            } catch (e: RejectedExecutionException) {
+                BrowserLogs.error("most MpvG, za dużo połączeń", e)
                 runCatching { client.close() }
                 release(client)
             }
@@ -289,7 +293,10 @@ internal class StreamBridgeServer(private val session: BridgeSession) : Closeabl
     private class PlayerGoneException(cause: IOException) : IOException(cause)
 
     private inline fun <T> answer(block: () -> T): T =
-        try { block() } catch (_: IOException) { throw NoAnswerException() }
+        try { block() } catch (e: IOException) {
+            BrowserLogs.error("most MpvG, serwer filmu", e)
+            throw NoAnswerException()
+        }
 
     companion object {
         private const val MAX_CLIENTS = 24

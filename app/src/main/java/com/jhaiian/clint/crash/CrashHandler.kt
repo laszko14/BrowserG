@@ -3,6 +3,7 @@ package com.jhaiian.clint.crash
 import android.content.Context
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -113,6 +114,7 @@ class CrashHandler(private val context: Context) : Thread.UncaughtExceptionHandl
 
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
         try {
+            BrowserLogs.crashed(thread, throwable)
             val sw = StringWriter()
             throwable.printStackTrace(PrintWriter(sw))
             val stackTrace = sw.toString()

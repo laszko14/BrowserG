@@ -471,6 +471,10 @@
       cookieOp(m);
     } else if (m.k === "unsigned") {
       installUnsigned(m);
+    } else if (m.k === "logs") {
+      if (m.moved) ClintLogs.moved();
+      else if (m.on) ClintLogs.start(m.hz, function (msg) { if (port) port.postMessage(msg); });
+      else ClintLogs.stop();
     }
   }
 

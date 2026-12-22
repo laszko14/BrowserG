@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logs_title">Logs</string>
+    <string name="logs_about">Records stutters, errors, page smoothness, network, videos and memory to a file on this phone. The file has no addresses, titles or cookies, and nothing is sent anywhere.</string>
+    <string name="logs_start">Start recording</string>
+    <string name="logs_stop_recording">Finish recording</string>
+    <string name="logs_stop">Finish</string>
+    <string name="logs_mark">It froze</string>
+    <string name="logs_marked">Marked in the log</string>
+    <string name="logs_bar_time">Log %1$d:%2$02d</string>
+    <string name="logs_saved">Log saved in Downloads</string>
+    <string name="logs_saved_in_app">Log saved in the app. Share it from the Logs window.</string>
+    <string name="logs_failed">The log could not be saved</string>
+    <string name="logs_saved_title">Saved logs</string>
+    <string name="logs_none">None yet</string>
+    <string name="logs_share">Share log</string>
+    <string name="logs_delete">Delete log</string>
+    <string name="logs_close">Close</string>
+</resources>

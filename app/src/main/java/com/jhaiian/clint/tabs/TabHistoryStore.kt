@@ -1,6 +1,7 @@
 package com.jhaiian.clint.tabs
 
 import android.content.Context
+import com.jhaiian.clint.browser.logs.logged
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -45,7 +46,7 @@ internal object TabHistoryStore {
     fun load(context: Context, tabId: String): String? {
         if (!safeId(tabId)) return null
         val file = File(dir(context), "$tabId.json")
-        return runCatching { if (file.isFile && file.length() <= MAX_BYTES) file.readText() else null }.getOrNull()
+        return runCatching { if (file.isFile && file.length() <= MAX_BYTES) file.readText() else null }.logged("odczyt historii karty").getOrNull()
     }
 
     fun clearAll(context: Context) {

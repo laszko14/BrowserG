@@ -1,5 +1,6 @@
 package com.jhaiian.clint.streambridge
 
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.downloads.ClintDownloadManager
 import java.io.ByteArrayInputStream
@@ -35,7 +36,10 @@ internal class BridgeFetcher(
     override fun fetch(url: String, range: String?, large: Boolean): Upstream {
         val host = url.toHttpUrlOrNull()?.host ?: throw IOException("bad address")
         if (!useGecko || large || host in plainHosts) return plain(url, range)
-        val gecko = try { gecko(url, range) } catch (_: IOException) { null }
+        val gecko = try { gecko(url, range) } catch (e: IOException) {
+            BrowserLogs.error("most MpvG, pobieranie przez silnik", e)
+            null
+        }
         if (gecko != null && gecko.status !in REFUSED) return gecko
         gecko?.close()
         return plain(url, range).also { if (it.status in 200..299) plainHosts += host }
@@ -74,7 +78,8 @@ internal class BridgeFetcher(
                     },
                     { done.countDown() }
                 )
-            } catch (_: RuntimeException) {
+            } catch (e: RuntimeException) {
+                BrowserLogs.error("most MpvG, pobieranie przez silnik", e)
                 done.countDown()
             }
         }

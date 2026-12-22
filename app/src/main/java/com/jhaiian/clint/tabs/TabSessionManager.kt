@@ -3,6 +3,7 @@ package com.jhaiian.clint.tabs
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import com.jhaiian.clint.browser.logs.logged
 import com.jhaiian.clint.profiles.ProfileRepository
 import com.jhaiian.clint.profiles.WebProfiles
 import java.util.concurrent.Executors
@@ -80,7 +81,7 @@ object TabSessionManager {
             // Skip the full database rewrite when nothing but the activity clock moved since the last save.
             val key = SaveKey(request.tabs.map { it.copy(lastActiveAt = it.lastActiveAt / ACTIVITY_BUCKET_MS) }, request.groups, request.preserve)
             if (key == lastSaved) return@execute
-            val saved = runCatching { save(appContext, request.tabs, request.groups, request.preserve) }.isSuccess
+            val saved = runCatching { save(appContext, request.tabs, request.groups, request.preserve) }.logged("zapis kart").isSuccess
             lastSaved = if (saved) key else null
         }
     }
@@ -96,7 +97,7 @@ object TabSessionManager {
     fun clearAsync(context: Context) {
         val appContext = context.applicationContext
         pendingSave.set(null)
-        writer.execute { lastSaved = null; runCatching { clear(appContext) } }
+        writer.execute { lastSaved = null; runCatching { clear(appContext) }.logged("czyszczenie kart") }
     }
 
     fun addClosedAsync(context: Context, entries: List<ClosedTab>) {
@@ -160,7 +161,7 @@ object TabSessionManager {
 
     fun clearClosedAsync(context: Context) {
         val appContext = context.applicationContext
-        writer.execute { runCatching { clearClosed(appContext) } }
+        writer.execute { runCatching { clearClosed(appContext) }.logged("zamknięte karty") }
     }
 
     fun loadClosed(context: Context): List<ClosedTab> = writer.submit<List<ClosedTab>> {

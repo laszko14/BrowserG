@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.webview
 
+import com.jhaiian.clint.browser.logs.LogPages
 import com.jhaiian.clint.util.LocaleHelper
 import com.jhaiian.clint.browser.markers.markersSafely
 
@@ -755,6 +756,7 @@ class ClintWebView(
         if (!canHibernate(force)) return false
         markersSafely { videoMarkerController?.onViewDestroyed(this) }
         markersSafely { markersObserver?.onSessionDestroyed(this) }
+        LogPages.action(this, "uśpienie karty")
         invalidateWebPress()
         sessionGeneration++
         recoveryPending = true
@@ -1141,6 +1143,7 @@ class ClintWebView(
             val target = uri ?: return null
             val parsed = Uri.parse(target)
             val lookup = error.code == WebRequestError.ERROR_UNKNOWN_HOST
+            LogPages.failed(this@ClintWebView, target, error.category, error.code)
             if (webViewClient?.onReceivedError(this@ClintWebView, parsed, lookup) == true) return null
             lastFailedUrl = target
             return GeckoResult.fromValue(ClintErrorPage.build(LocaleHelper.wrapContext(context), target, error))
@@ -1160,6 +1163,7 @@ class ClintWebView(
             if (url.startsWith(ERROR_PAGE_PREFIX)) hideCover() else if (url != "about:blank" && !isClintHomeUrl(url) && !pagePainted) showCover()
             if (!url.startsWith(ERROR_PAGE_PREFIX)) lastFailedUrl = null
             val mapped = mapUrl(url) ?: return
+            LogPages.started(this@ClintWebView, mapped)
             markersSafely { videoMarkerController?.onPageStarted(this@ClintWebView) }
             markersSafely { markersObserver?.onPageStarted(this@ClintWebView, mapped) }
             webViewClient?.onPageStarted(this@ClintWebView, mapped)
@@ -1167,6 +1171,7 @@ class ClintWebView(
 
         override fun onPageStop(session: GeckoSession, success: Boolean) {
             if ((awaitingRealLoad && (currentUrl.isNullOrEmpty() || isClintHomeUrl(currentUrl))) || recoveryPending || !session.isOpen) return
+            LogPages.stopped(this@ClintWebView, success)
             markersSafely { videoMarkerController?.onPageStopped(this@ClintWebView, success) }
             progress = 100
             if (!isClintHomeUrl(currentUrl)) hideCover()
@@ -1221,6 +1226,7 @@ class ClintWebView(
 
     private val scrollDelegate = object : GeckoSession.ScrollDelegate {
         override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+            LogPages.scrolled(this@ClintWebView)
             val old = scrollYValue
             scrollYValue = scrollY
             scrollListener?.invoke(scrollY, old)
@@ -1234,6 +1240,7 @@ class ClintWebView(
 
         override fun onFirstContentfulPaint(session: GeckoSession) {
             if (session === this@ClintWebView.session) {
+                LogPages.painted(this@ClintWebView)
                 markersSafely { videoMarkerController?.onPagePainted(this@ClintWebView) }
             }
             if (!isClintHomeUrl(currentUrl)) {
@@ -1307,6 +1314,7 @@ class ClintWebView(
             markersSafely { videoMarkerController?.onViewDestroyed(this@ClintWebView) }
             markersSafely { markersObserver?.onSessionDestroyed(this@ClintWebView) }
             com.jhaiian.clint.browser.delegates.perfLog("geckoContentProcess crash")
+            LogPages.processGone(this@ClintWebView, killed = false)
             com.jhaiian.clint.crash.GeckoCrashReports.onContentProcessGone(context, killed = false)
             markForRecovery()
         }
@@ -1315,6 +1323,7 @@ class ClintWebView(
             markersSafely { videoMarkerController?.onViewDestroyed(this@ClintWebView) }
             markersSafely { markersObserver?.onSessionDestroyed(this@ClintWebView) }
             com.jhaiian.clint.browser.delegates.perfLog("geckoContentProcess killed")
+            LogPages.processGone(this@ClintWebView, killed = true)
             com.jhaiian.clint.crash.GeckoCrashReports.onContentProcessGone(context, killed = true)
             markForRecovery()
         }

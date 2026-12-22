@@ -255,7 +255,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onDownloads = { dismiss(); onMenuDownloads() },
     onOpenDownloadSettings = { dismiss(); onMenuOpenDownloadSettings() },
     onMediaCapture = { dismiss(); onMenuMediaCapture() },
-    onMarkersTest = { dismiss(); onMenuTestMarkers() },
+    onMarkersTest = { dismiss(); onMenuLogs() },
     onExtensionClick = { id, actionable -> dismiss(); onMenuExtensionClick(id, actionable) },
     onOpenExtensionSettings = { id -> dismiss(); onMenuOpenExtensionSettings(id) },
     onOpenExtensionsSettings = { dismiss(); onMenuOpenExtensionsSettings() },

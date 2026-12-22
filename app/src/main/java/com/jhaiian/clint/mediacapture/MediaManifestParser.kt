@@ -1,6 +1,7 @@
 package com.jhaiian.clint.mediacapture
 
 import android.util.Xml
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import java.io.StringReader
 import java.net.URI
 import java.util.UUID
@@ -285,7 +286,8 @@ object MediaManifestParser {
                 }
                 eventType = parser.next()
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            BrowserLogs.error("lista DASH", e)
         }
         return results
     }

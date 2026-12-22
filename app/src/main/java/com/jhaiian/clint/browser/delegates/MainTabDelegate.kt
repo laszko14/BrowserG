@@ -1,5 +1,8 @@
 package com.jhaiian.clint.browser.delegates
 
+import com.jhaiian.clint.browser.logs.BrowserLogs
+import com.jhaiian.clint.browser.logs.LogKind
+import com.jhaiian.clint.browser.logs.LogPages
 import com.jhaiian.clint.browser.markers.markersSafely
 import com.jhaiian.clint.browser.find.closeFindForTab
 import com.jhaiian.clint.browser.MainActivity
@@ -67,6 +70,7 @@ internal fun MainActivity.saveTabs() {
     } finally {
         val elapsed = android.os.SystemClock.elapsedRealtime() - perfStart
         TabPerfStats.saveMs = elapsed
+        BrowserLogs.event(LogKind.ACTION, null, "zapis kart ${tabManager.count}, $elapsed ms")
         if (android.util.Log.isLoggable("BrowserGPerf", android.util.Log.DEBUG)) {
             android.util.Log.d("BrowserGPerf", "saveTabs tabs=${tabManager.count} ms=$elapsed")
         }
@@ -519,6 +523,10 @@ internal fun MainActivity.attachActiveWebView() {
     }
     updateIncognitoState(tab.isIncognito)
     uiState.activeTabId = tab.id
+    if (BrowserLogs.active) {
+        publishTabStats()
+        LogPages.action(tab.webView, "przejście na kartę")
+    }
     com.jhaiian.clint.extensions.ClintExtensions.setActiveSession(tab.webView.session)
     updateSwipeRefreshColors(tab.isIncognito)
     syncProfileToActiveTab(tab)

@@ -31,6 +31,7 @@ internal class MainUiState {
 
     var searchOverlayOpen by mutableStateOf(false)
     var tabSwitcherOpen by mutableStateOf(false)
+    var logsWindowOpen by mutableStateOf(false)
     var searchOverlayIsBottom by mutableStateOf(false)
     var searchQuery by mutableStateOf("")
     var suggestions by mutableStateOf<List<SuggestionItem>>(emptyList())

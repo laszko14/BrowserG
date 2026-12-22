@@ -1,6 +1,7 @@
 package com.jhaiian.clint.streambridge
 
 import android.content.Context
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import java.io.IOException
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,10 @@ internal object StreamBridge {
     suspend fun open(context: Context, url: String, hls: Boolean, fetcher: UpstreamFetcher, hints: PageHints): String? {
         val key = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         val opened = withContext(Dispatchers.IO) {
-            val candidate = try { StreamBridgeServer(BridgeSession(key, url, hls, fetcher, hints)) } catch (_: IOException) { return@withContext null }
+            val candidate = try { StreamBridgeServer(BridgeSession(key, url, hls, fetcher, hints)) } catch (e: IOException) {
+                BrowserLogs.error("most MpvG, start", e)
+                return@withContext null
+            }
             candidate.takeIf { it.works() } ?: run { candidate.close(); null }
         } ?: return null
         synchronized(this) {

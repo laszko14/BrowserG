@@ -2,6 +2,8 @@ package com.jhaiian.clint.browser.delegates
 
 import android.app.ActivityManager
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.logs.BrowserLogs
+import com.jhaiian.clint.browser.logs.LogKind
 
 internal const val MAX_LIVE_BACKGROUND_TABS = 6
 internal const val BACKGROUND_TRIM_KEEP_LIVE = 2
@@ -25,6 +27,7 @@ private const val MAX_HIBERNATE_PER_TICK = 2
 /** Low-volume diagnostic line (tag BrowserGPerf, info level, so it shows in plain logcat). */
 internal fun perfLog(message: String) {
     runCatching { android.util.Log.i(PERF_TAG, message) }
+    BrowserLogs.event(LogKind.ACTION, null, message)
 }
 
 internal fun MainActivity.liveBackgroundTabBudget(): Int {

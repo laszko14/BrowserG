@@ -1159,7 +1159,9 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     fun onMenuNewTab() {
         openNewTab(false, markerRequestObject = markersSafely { markersTestLab.noteNewTabRequest("MENU") })
     }
-    fun onMenuTestMarkers() = startMarkersTestLab(fixture = false)
+    fun onMenuLogs() { uiState.logsWindowOpen = true }
+
+    internal fun startMarkersTest() = startMarkersTestLab(fixture = false)
 
     internal fun startMarkerFixture() = startMarkersTestLab(fixture = true)
 

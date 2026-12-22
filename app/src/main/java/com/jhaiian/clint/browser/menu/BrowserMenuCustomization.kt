@@ -170,7 +170,7 @@ fun CustomizableMenuItem.titleRes(): Int = when (this) {
     CustomizableMenuItem.CREATE_FAVORITE -> R.string.menu_create_favorite
     CustomizableMenuItem.DOWNLOADS -> R.string.menu_downloads
     CustomizableMenuItem.MEDIA_CAPTURE -> R.string.menu_media_capture
-    CustomizableMenuItem.MARKERS_TEST -> R.string.markers_test_start
+    CustomizableMenuItem.MARKERS_TEST -> R.string.logs_title
     CustomizableMenuItem.EXTENSIONS -> R.string.ext_title
     CustomizableMenuItem.WEBSITE_BLOCKER -> R.string.menu_website_blocker
     CustomizableMenuItem.BOOKMARKS -> R.string.menu_bookmarks

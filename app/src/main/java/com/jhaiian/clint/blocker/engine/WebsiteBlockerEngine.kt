@@ -1,6 +1,7 @@
 package com.jhaiian.clint.blocker.engine
 
 import android.content.Context
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -28,6 +29,7 @@ object WebsiteBlockerEngine {
         }
         val newHandle = WebsiteBlockerNative.nativeLoadDatabase(file.absolutePath)
         if (newHandle == 0L) {
+            BrowserLogs.problem("blokada stron", "nie wczytała się baza")
             deactivateLocked()
             return false
         }

@@ -1,5 +1,7 @@
 package com.jhaiian.clint.extensions
 
+import com.jhaiian.clint.browser.logs.BrowserLogs
+import com.jhaiian.clint.browser.logs.logged
 import com.jhaiian.clint.browser.markers.markersSafely
 
 import android.content.Context
@@ -405,6 +407,7 @@ object ClintExtensions {
                 if ((error as? WebExtension.InstallException)?.code == ErrorCodes.ERROR_SIGNEDSTATE_REQUIRED) {
                     offerUnsigned(uri)
                 } else {
+                    error?.let { BrowserLogs.error("rozszerzenie, instalacja", it) }
                     reportFailure(error, null)
                 }
             }
@@ -422,7 +425,7 @@ object ClintExtensions {
         toastOnce("installing", R.string.ext_toast_installing)
         val appCtx = appContext
         Thread {
-            val staged = runCatching { stageUnsigned(appCtx, request.uri) }.getOrNull()
+            val staged = runCatching { stageUnsigned(appCtx, request.uri) }.logged("rozszerzenie, pobieranie").getOrNull()
             main.post {
                 if (staged == null) {
                     toast(R.string.ext_unsigned_failed)
@@ -554,7 +557,7 @@ object ClintExtensions {
                     file.outputStream().use { out -> input.copyTo(out) }
                 }
                 file
-            }.getOrNull()
+            }.logged("rozszerzenie, plik").getOrNull()
             main.post {
                 if (target == null) {
                     toast(R.string.ext_toast_file_failed)

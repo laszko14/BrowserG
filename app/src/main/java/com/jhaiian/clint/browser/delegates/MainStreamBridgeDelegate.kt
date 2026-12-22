@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.mediacapture.CapturedManifest
 import com.jhaiian.clint.mediacapture.MediaCaptureStore
@@ -33,6 +34,7 @@ internal fun MainActivity.openThroughBridge(source: ClintWebView, tabId: String,
             if (!launch(bridgeUrl)) StreamBridge.close()
             return@launch
         }
+        BrowserLogs.problem("most MpvG", "serwer filmu nie wydał danych")
         Toast.makeText(this@openThroughBridge, R.string.stream_bridge_failed, Toast.LENGTH_LONG).show()
         // Strona sama ten film odtwarza, więc zostaje odtwarzacz BrowserG, od tego samego miejsca.
         if (tabManager.activeTab?.webView === source && !uiState.isFullscreen && overlayContent == null) enterVideoTakeover(pip = false)

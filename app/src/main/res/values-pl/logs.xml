@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logs_title">Logi</string>
+    <string name="logs_about">Zapisuje do pliku w telefonie zacięcia, błędy, płynność stron, sieć, filmy i pamięć. W pliku nie ma adresów, tytułów ani ciasteczek i nic nie jest nigdzie wysyłane.</string>
+    <string name="logs_start">Zacznij zapis</string>
+    <string name="logs_stop_recording">Zakończ zapis</string>
+    <string name="logs_stop">Zakończ</string>
+    <string name="logs_mark">Zacięło się</string>
+    <string name="logs_marked">Zaznaczono w logu</string>
+    <string name="logs_bar_time">Log %1$d:%2$02d</string>
+    <string name="logs_saved">Log zapisany w Pobranych</string>
+    <string name="logs_saved_in_app">Log zapisany w aplikacji. Udostępnisz go z okna Logi.</string>
+    <string name="logs_failed">Nie udało się zapisać logu</string>
+    <string name="logs_saved_title">Zapisane logi</string>
+    <string name="logs_none">Jeszcze żadnego</string>
+    <string name="logs_share">Udostępnij log</string>
+    <string name="logs_delete">Usuń log</string>
+    <string name="logs_close">Zamknij</string>
+</resources>

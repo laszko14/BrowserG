@@ -1,0 +1,15 @@
+[
+  {
+    "namespace": "clintDiagnostics",
+    "functions": [
+      { "name": "start", "type": "function", "async": true, "parameters": [] },
+      {
+        "name": "sample",
+        "type": "function",
+        "async": true,
+        "parameters": [{ "name": "processes", "type": "boolean" }]
+      },
+      { "name": "stop", "type": "function", "async": true, "parameters": [] }
+    ]
+  }
+]

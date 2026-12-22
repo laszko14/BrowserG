@@ -4,6 +4,11 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.68 (versionCode 77)
+
+- Menu: w miejscu „Test znaczników” jest „Logi”. „Zacznij zapis” zapisuje do pliku zacięcia, ukryte błędy, awarie, wczytywanie stron, płynność, sieć, filmy, pamięć i temperaturę; pasek na ekranie ma guziki „Zacięło się” i „Zakończ”. Stary test znaczników jest w tym samym oknie.
+- Gotowy log trafia do Pobranych i można go udostępnić. Nie ma w nim adresów, tytułów ani ciasteczek, a bez włączonego zapisu nic nie jest mierzone.
+
 # 0.9.67 (versionCode 76)
 
 - Ukrywanie pasków podczas przewijania: strona nie szarpie i nie cofa się, gdy górny pasek się chowa.

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.widget.Toast
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.logs.logged
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.remotevideo.RemoteVideoContract
@@ -42,7 +43,7 @@ private fun MainActivity.openWhenTakenOver(webView: ClintWebView, target: Compon
     val intent = Intent().setComponent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
         .putExtra(RemoteVideoContract.EXTRA_BROWSER_PACKAGE, packageName)
         .putExtra(RemoteVideoContract.KEY_TOKEN, token)
-    if (runCatching { startActivity(intent) }.isFailure) {
+    if (runCatching { startActivity(intent) }.logged("MpvG (test)").isFailure) {
         RemoteVideoHub.end()
         Toast.makeText(this, R.string.remote_video_failed, Toast.LENGTH_LONG).show()
     }

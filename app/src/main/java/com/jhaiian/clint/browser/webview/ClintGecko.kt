@@ -5,6 +5,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
+import com.jhaiian.clint.browser.logs.BrowserLogs
+import com.jhaiian.clint.browser.logs.LogEngine
+import com.jhaiian.clint.browser.logs.logged
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionDatabase
 import com.jhaiian.clint.settings.sitepermissions.SitePermissionManager
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -253,7 +256,10 @@ object ClintGecko {
                 }
                 markReady()
             },
-            { markReady() }
+            { error ->
+                error?.let { BrowserLogs.error("moduł silnika", it) }
+                markReady()
+            }
         )
     }
 
@@ -298,6 +304,7 @@ object ClintGecko {
                 pushBundle()
                 flushUnsignedQueue()
                 com.jhaiian.clint.extensions.ClintExtensions.onBridgeReady()
+                LogEngine.onBridgeReady()
             }
             "unsignedRes" -> unsignedWaiters.remove(msg.optInt("id"))?.invoke(msg.optJSONObject("res"))
             "bundleOk" -> {
@@ -311,6 +318,7 @@ object ClintGecko {
                 markReady()
             }
             "bundleFailed" -> {
+                BrowserLogs.problem("skrypty stron", "silnik ich nie przyjął")
                 if (msg.optInt("seq") == synchronized(this) { bundleSeq }) {
                     bundleInFlight = false
                     isMarkerBundleRegistered = false
@@ -319,6 +327,7 @@ object ClintGecko {
                         .distinct().forEach { it.onBundleRegistrationFailed() }
                 }
             }
+            "logs" -> LogEngine.onMessage(msg) { tabByExt[it]?.get() }
             "videoPage" -> videoPageWaiters.remove(msg.optInt("id"))?.invoke(msg.optJSONObject("res"))
             "cookiesRes" -> cookieWaiters.remove(msg.optInt("id"))?.invoke(msg.optString("cookie"))
             "ckRes" -> cookieOpWaiters.remove(msg.optInt("id"))?.invoke(msg.opt("res")?.takeIf { it !== JSONObject.NULL })
@@ -337,6 +346,9 @@ object ClintGecko {
         port.postMessage(JSONObject().put("k", "videoPage").put("id", id).put("html", html).put("url", url).put("want", org.json.JSONArray(want)).put("hint", hint ?: JSONObject.NULL))
         return { videoPageWaiters.remove(id) }
     }
+
+    /** Włączanie i wyłączanie pomiarów do okna „Logi” w tle rozszerzenia. */
+    fun sendLogs(msg: JSONObject) = postToBackground(msg)
 
     private fun postToBackground(msg: JSONObject) {
         main.post { bgPort?.postMessage(msg) }
@@ -514,7 +526,7 @@ object ClintGecko {
 
     private fun handleObservation(msg: JSONObject) {
         io.execute {
-            runCatching { resolveObservation(msg)?.let { deliverObservation(it, msg) } }
+            runCatching { resolveObservation(msg)?.let { deliverObservation(it, msg) } }.logged("wykrywanie filmów")
         }
     }
 
@@ -587,7 +599,7 @@ object ClintGecko {
     private fun pushBundle() {
         if (bgPort == null) return
         io.execute {
-            val code = runCatching { buildBundle() }.getOrNull() ?: return@execute
+            val code = runCatching { buildBundle() }.logged("skrypty stron").getOrNull() ?: return@execute
             val seq = synchronized(this) { ++bundleSeq }
             bundleInFlight = true
             postToBackground(JSONObject().put("k", "bundle").put("seq", seq).put("code", code))

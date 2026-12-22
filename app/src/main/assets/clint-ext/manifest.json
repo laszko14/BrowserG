@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Clint Engine Bridge",
-  "version": "1.6",
+  "version": "1.7",
   "description": "Connects Clint Gecko to the Gecko engine",
   "browser_specific_settings": {
     "gecko": {
@@ -23,6 +23,7 @@
     "scripts": [
       "video_search_extract.js",
       "manifest_reader.js",
+      "logs.js",
       "background.js"
     ],
     "persistent": true
@@ -38,6 +39,20 @@
         "paths": [
           [
             "clintAddons"
+          ]
+        ]
+      }
+    },
+    "clintDiagnostics": {
+      "schema": "experiments/diagnostics/schema.json",
+      "parent": {
+        "scopes": [
+          "addon_parent"
+        ],
+        "script": "experiments/diagnostics/parent.js",
+        "paths": [
+          [
+            "clintDiagnostics"
           ]
         ]
       }

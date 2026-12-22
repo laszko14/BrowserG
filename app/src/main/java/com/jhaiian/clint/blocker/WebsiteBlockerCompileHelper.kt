@@ -4,6 +4,7 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.blocker.engine.WebsiteBlockerCompiler
 import com.jhaiian.clint.blocker.engine.WebsiteBlockerPaths
 import com.jhaiian.clint.blocker.engine.WebsiteBlockerWebIntegration
+import com.jhaiian.clint.browser.logs.BrowserLogs
 import com.jhaiian.clint.ui.status.formatElapsedSeconds
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.util.formatUiFileSize
@@ -144,6 +145,7 @@ internal fun WebsiteBlockerActivity.startCompile() {
             uiState.compileProgress = null
             throw e
         } catch (e: Throwable) {
+            BrowserLogs.error("blokada stron, budowanie bazy", e)
             timerJob.cancel()
             uiState.compileProgress = null
             reload()
