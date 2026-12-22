@@ -175,7 +175,7 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     return openMpvAlpha(media, playbackUrl, tab.webView, tab.title, tabId, PlayRouter.startPositionMs(media, page), bridged)
 }
 
-private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String, source: ClintWebView, pageTitle: String?, tabId: String, positionMs: Int?, throughBrowser: Boolean): Boolean {
+internal fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String, source: ClintWebView, pageTitle: String?, tabId: String, positionMs: Int?, throughBrowser: Boolean): Boolean {
     // If the address redirected (e.g. a PHP script to a CDN link with a token), hand over the address the browser ended on.
     val finalUrl = MediaCaptureStore.resolveFinalUrl(tabId, originalUrl)
     val url = finalUrl.takeIf { isPlayableMediaUrl(it) } ?: originalUrl

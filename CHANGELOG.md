@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.66 (versionCode 75)
+
+- Okno pobierania: przy plikach wideo jest przycisk „Odtwórz”, który otwiera film w MpvG (lub innym wybranym odtwarzaczu) bez zapisywania go w telefonie. Przydaje się na stronach, które szyfrują film w odtwarzaczu, ale mają własny przycisk pobierania.
+
 # 0.9.65 (versionCode 74)
 
 - Wykrywanie filmów: listy HLS i DASH są czytane z odpowiedzi, którą dostaje strona. Działa to też dla linków jednorazowych, list pobieranych przez POST i list podanych jako zwykły tekst lub obrazek.

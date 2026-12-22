@@ -61,10 +61,11 @@ internal fun MainActivity.showDownloadDialog(
         initialMultithreadingParts = prefs.getInt(DownloadSettingsKeys.PREF_MULTITHREADING_PARTS, DownloadSettingsKeys.DEFAULT_MULTITHREADING_PARTS),
         initialSpeedLimitAmount = prefs.getInt(DownloadSettingsKeys.PREF_SPEED_LIMIT_AMOUNT, DownloadSettingsKeys.DEFAULT_SPEED_LIMIT_AMOUNT),
         initialSpeedLimitUnit = prefs.getString(DownloadSettingsKeys.PREF_SPEED_LIMIT_UNIT, DEFAULT_SPEED_LIMIT_UNIT) ?: DEFAULT_SPEED_LIMIT_UNIT,
-        // The Media3 player is switched off in config (playback goes to MPV); the Play button is hidden with it.
-        onPlay = if (DOWNLOAD_PLAY_MEDIA3_ENABLED) {
-            { name -> VideoPreviewActivity.startDirect(this, url, name, userAgent, referer, cookies) }
-        } else null,
+        // The Media3 player is switched off in config; the file opens in the chosen player (MpvG) instead.
+        onPlay = { name ->
+            if (DOWNLOAD_PLAY_MEDIA3_ENABLED) VideoPreviewActivity.startDirect(this, url, name, userAgent, referer, cookies)
+            else playOfferedDownload(url, name, userAgent, referer)
+        },
         onSubmit = { submission, dismiss, onRename ->
             initiateDownload(
                 url, submission.filename, userAgent, referer, cookies,
