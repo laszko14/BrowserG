@@ -198,7 +198,7 @@ internal object VideoSearchPrefs {
 
     fun isValidTemplate(template: String): Boolean {
         val t = template.trim()
-        return (t.startsWith("https://") || t.startsWith("http://")) && t.contains("{q}") &&
+        return (t.startsWith("https://") || t.startsWith("http://")) && (t.contains("{q}") || t.contains("{q:")) &&
             runCatching { android.net.Uri.parse(t.replace("{q}", "x").replace("{page}", "1")).host }.getOrNull()?.isNotEmpty() == true
     }
 
@@ -303,6 +303,7 @@ internal object VideoSearchPrefs {
         saveNeedsImages(prefs, id, null)
         SectionKind.entries.forEach { saveSection(prefs, id, it, null) }
         saveRoute(prefs, id, null)
+        SiteProfileStore.forget(prefs, id)
     }
 
     /** Przerwa po odmowie strony; także już miniona, bo jej stopień decyduje o długości następnej. */

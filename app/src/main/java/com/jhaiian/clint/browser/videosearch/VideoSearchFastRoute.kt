@@ -81,9 +81,9 @@ internal object LightReader {
 
     /**
      * Zwraca odczyt w tej samej postaci co pobranie wewnątrz karty (`code`, `ra`, `cf`, `url`, `items`…) z czasem `ms`,
-     * a przy niepowodzeniu obiekt z polem `error`. [want]: szukane nazwy do wypatrzenia linków do działów.
+     * a przy niepowodzeniu obiekt z polem `error`. [want]: szukane nazwy do wypatrzenia linków do działów, [hint]: wskazania użytkownika.
      */
-    suspend fun read(url: String, want: List<String>): JSONObject {
+    suspend fun read(url: String, want: List<String>, hint: JSONObject? = null): JSONObject {
         val started = SystemClock.elapsedRealtime()
         fun error(text: String) = JSONObject().put("error", text.take(60)).put("ms", SystemClock.elapsedRealtime() - started)
         val page = try {
@@ -94,15 +94,15 @@ internal object LightReader {
             return error(e.message ?: e.javaClass.simpleName)
         }
         val address = page.url.ifEmpty { url }
-        val read = if (page.html.isEmpty()) JSONObject() else withContext(Dispatchers.Main) { parse(page.html, address, want) } ?: return error("no reader")
+        val read = if (page.html.isEmpty()) JSONObject() else withContext(Dispatchers.Main) { parse(page.html, address, want, hint) } ?: return error("no reader")
         if (read.has("error")) return error(read.optString("error"))
         return read.put("code", page.code).put("ra", page.retryAfter).put("cf", page.challenge).put("len", page.html.length).put("rs", "complete")
             .put("fetched", true).put("url", address).put("ms", SystemClock.elapsedRealtime() - started)
     }
 
-    private suspend fun parse(html: String, url: String, want: List<String>): JSONObject? = withTimeoutOrNull(READ_MS) {
+    private suspend fun parse(html: String, url: String, want: List<String>, hint: JSONObject?): JSONObject? = withTimeoutOrNull(READ_MS) {
         suspendCancellableCoroutine { cont ->
-            val stop = ClintGecko.readVideoPage(html, url, want) { if (cont.isActive) cont.resume(it) }
+            val stop = ClintGecko.readVideoPage(html, url, want, hint) { if (cont.isActive) cont.resume(it) }
             cont.invokeOnCancellation { stop() }
         }
     }

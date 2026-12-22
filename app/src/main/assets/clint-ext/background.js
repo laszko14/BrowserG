@@ -165,7 +165,7 @@
     try {
       var doc = new DOMParser().parseFromString(m.html || "", "text/html");
       var shown = function () { return { visibility: "visible", display: "block", pointerEvents: "auto" }; };
-      res = bgvsExtract(doc, new URL(m.url), { __bgvsWant: m.want || [] }, shown);
+      res = bgvsExtract(doc, new URL(m.url), { __bgvsWant: m.want || [], __bgvsHint: m.hint || null }, shown);
     } catch (e) {
       res = { error: String((e && e.message) || e).slice(0, 80) };
     }

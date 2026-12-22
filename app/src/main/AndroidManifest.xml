@@ -204,6 +204,12 @@
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
+            android:name=".browser.videosearch.SitePickActivity"
+            android:exported="false"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:parentActivityName=".browser.videosearch.VideoSearchSettingsActivity" />
+
+        <activity
             android:name=".browser.videosearch.VideoSearchSettingsActivity"
             android:exported="false"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"

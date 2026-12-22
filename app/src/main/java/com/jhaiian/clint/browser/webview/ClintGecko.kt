@@ -329,12 +329,12 @@ object ClintGecko {
     private val videoPageSeq = java.util.concurrent.atomic.AtomicInteger()
 
     /** Odczyt listy filmów z pobranego [html] w tle rozszerzenia. [done] dostaje null, gdy tło nie działa; zwraca funkcję przerywającą. */
-    fun readVideoPage(html: String, url: String, want: List<String>, done: (JSONObject?) -> Unit): () -> Unit {
+    fun readVideoPage(html: String, url: String, want: List<String>, hint: JSONObject?, done: (JSONObject?) -> Unit): () -> Unit {
         val port = bgPort
         if (port == null) { done(null); return {} }
         val id = videoPageSeq.incrementAndGet()
         videoPageWaiters[id] = done
-        port.postMessage(JSONObject().put("k", "videoPage").put("id", id).put("html", html).put("url", url).put("want", org.json.JSONArray(want)))
+        port.postMessage(JSONObject().put("k", "videoPage").put("id", id).put("html", html).put("url", url).put("want", org.json.JSONArray(want)).put("hint", hint ?: JSONObject.NULL))
         return { videoPageWaiters.remove(id) }
     }
 

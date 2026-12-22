@@ -123,6 +123,12 @@
             best = el;
             if (el.tagName === 'BUTTON' || el.tagName === 'A' || el.tagName === 'INPUT') break;
         }
+        // Przycisk wskazany przez użytkownika jest pewniejszy niż rozpoznany po napisie.
+        var hint = window.__bgvsHint;
+        try {
+            var own = hint && hint.next ? document.querySelector(hint.next) : null;
+            if (own && !disabled(own) && visible(own)) best = own;
+        } catch (e) {}
         if (!best) return { ok: false };
         click(best);
         return { ok: true, label: labelOf(best).slice(0, 40) };

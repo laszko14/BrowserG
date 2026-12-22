@@ -22,9 +22,9 @@ internal class ExtraList(val label: String, val target: Int, val name: String, v
 
 /** Czyste funkcje do czytania działów. */
 internal object ExtraLists {
-    /** Czy pobrana strona to naprawdę dział [name]: nazwa w końcowym adresie oraz w nagłówku lub tytule. */
-    fun belongsTo(name: String, url: String, title: String, heading: String): Boolean =
-        SectionPatterns.names(url, name) && listOf(title, heading).any { mentions(name, it) }
+    /** Czy pobrana strona to naprawdę dział [name]: nazwa w końcowym adresie (albo adres dokładnie z [template]) oraz w nagłówku lub tytule. */
+    fun belongsTo(name: String, url: String, title: String, heading: String, template: String = ""): Boolean =
+        (SectionPatterns.names(url, name) || (template.isNotEmpty() && PagePatterns.canonical(url) == PagePatterns.canonical(SectionPatterns.urlFor(template, name)))) && listOf(title, heading).any { mentions(name, it) }
 
     private fun mentions(name: String, text: String): Boolean {
         val words = VideoSearchMatcher.tokens(text)

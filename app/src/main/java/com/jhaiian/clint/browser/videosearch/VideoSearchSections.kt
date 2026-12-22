@@ -19,6 +19,8 @@ internal enum class SectionKind(val key: String) {
 internal object SectionPatterns {
     private val TOKENS = mapOf('-' to "{name}", '_' to "{name_}", '+' to "{name+}")
     // Muszą odpowiadać PERSON_SECTION i TAG_SECTION w video_search_extract.js.
+    fun kindOf(word: String): SectionKind? = if (PERSON.matches(word)) SectionKind.PERSON else if (TAG.matches(word)) SectionKind.TAG else null
+
     private val PERSON = Regex("^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$", RegexOption.IGNORE_CASE)
     private val TAG = Regex("^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$", RegexOption.IGNORE_CASE)
     private val SEARCH = Regex("^(search|szukaj|find|query|results?|wyniki)$", RegexOption.IGNORE_CASE)

@@ -23,6 +23,7 @@ if command -v node > /dev/null && node -e "require('playwright')" 2> /dev/null; 
   node tests/video-search/verify-loading.cjs
   node tests/video-search/verify-sections.cjs
   node tests/video-search/verify-light.cjs
+  node tests/video-search/verify-site.cjs
 else
   echo "Pominięto tests/video-search: brak Node albo Playwrighta"
 fi

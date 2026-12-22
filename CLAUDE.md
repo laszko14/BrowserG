@@ -16,7 +16,7 @@ Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 - `browser/MainActivity.kt`, `MainScreen.kt`, `MainUiState.kt`: ekran przeglądarki. Logika jest w `browser/delegates/` jako funkcje rozszerzające `MainActivity`.
 - `browser/webview/ClintWebView.kt`, `ClintGecko.kt`: sesje Gecko i most do stron.
 - `browser/markers/`: znaczniki filmów, tagi, lista oznaczonych, TestLab.
-- `browser/videosearch/`: wyszukiwarka wideo. Logika bez Androida (scalanie, paginacja, dopasowanie) ma testy w `app/src/test/`.
+- `browser/videosearch/`: wyszukiwarka wideo. Logika bez Androida (scalanie, paginacja, dopasowanie) ma testy w `app/src/test/`. „Sprawdź stronę”: reguły w `SiteCheck.kt`, przebieg w `SiteCheckRunner.kt`, zapis i „Cofnij” w `SiteProfileStore.kt`.
 - `mediacapture/`: wykrywanie strumieni. Przekazanie do MpvG: `browser/delegates/MainMediaCaptureDelegate.kt` i `PlayPlayerPrefs.kt`.
 - `tabs/`, `bookmarks/`, `downloads/`, `backup/`, `profiles/`, `settings/`, `blocker/`: według nazw.
 - `app/src/main/assets/JavaScript/`: skrypty stron (`video_markers.js`, `video_search_*.js` (odczyt listy `video_search_extract.js` leży w `assets/clint-ext/`, bo korzysta z niego też rozszerzenie), `random_order.js`, `markers_testlab.js`).
@@ -24,7 +24,7 @@ Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 
 Pliki powyżej 1000 linii (m.in. `ClintThemeResolver.kt`, `MarkersTestLabController.kt`, `ClintWebView.kt`, `MainActivity.kt`, `SettingsPanes.kt`, `res/values*/strings.xml`): najpierw `grep -n`, potem odczyt potrzebnego zakresu.
 
-Strony testowe odczytu wyników wideo: `tests/video-search/`. Po zmianie `video_search_extract.js` lub `video_search_actions.js` uruchom `node tests/video-search/verify-pages.cjs` (odczyt w trakcie wczytywania: `verify-loading.cjs`, osoby i działy: `verify-sections.cjs`, odczyt bez karty w tle rozszerzenia: `verify-light.cjs`); nowe strony dopisuj w `make-pages.cjs`.
+Strony testowe odczytu wyników wideo: `tests/video-search/`. Po zmianie `video_search_extract.js` lub `video_search_actions.js` uruchom `node tests/video-search/verify-pages.cjs` (odczyt w trakcie wczytywania: `verify-loading.cjs`, osoby i działy: `verify-sections.cjs`, odczyt bez karty w tle rozszerzenia: `verify-light.cjs`, skrypty „Sprawdź stronę” i „Wskaż na stronie”: `verify-site.cjs`); nowe strony dopisuj w `make-pages.cjs`.
 
 ## Pułapki
 

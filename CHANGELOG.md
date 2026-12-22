@@ -4,6 +4,15 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.55 (versionCode 64)
+
+- Szukaj wideo: „Sprawdź stronę” w ustawieniach stron. Aplikacja sama przechodzi przez stronę i pokazuje, co działa: wejście, wyszukiwarka, filmy z miniaturami i długościami, kolejne strony, strona filmu, aktorki, tagi i szybkie pobieranie. Słowa do prób bierze z tytułów na stronie, można też wpisać własne.
+- Szukaj wideo: przy sprawdzaniu aplikacja uczy się adresów działów aktorek i tagów ze spisów na stronie i sprawdza je na innym nazwisku. Zapisuje tylko to, co zadziałało; „Cofnij zmiany” przywraca poprzednie ustawienia. Adresów wpisanych ręcznie nie zmienia, a lepszy adres wyszukiwania tylko proponuje.
+- Szukaj wideo: stronę można dodać samym adresem, np. strona.pl. Aplikacja znajduje jej wyszukiwarkę.
+- Szukaj wideo: „Sprawdź wszystkie” sprawdza strony po kolei, a przy każdej zostaje krótki wynik. Gdy strona dwa razy z rzędu działa gorzej niż przy sprawdzeniu, aplikacja proponuje ponowne sprawdzenie.
+- Szukaj wideo: „Wskaż na stronie” pozwala dotknąć filmu, przycisku dalszych wyników, aktorki albo tagu, gdy aplikacja sama ich nie rozpoznaje.
+- Szukaj wideo: filmy, których tytuł jest osobnym linkiem obok miniatury, nie są już pomijane.
+
 # 0.9.54 (versionCode 63)
 
 - Szukaj wideo: filmy pokazują się, gdy tylko lista na stronie jest gotowa, bez czekania na reklamy i ramki. Późniejszy odczyt dokłada brakujące filmy, miniatury i długości. Przełącznik „Szybsze pokazywanie wyników” w ustawieniach.

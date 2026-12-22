@@ -260,6 +260,9 @@ private fun ProgressList(c: VideoSearchController) {
                     }
                 }
             }
+            // Strona działała przy sprawdzeniu, a w ostatnich szukaniach już gorzej.
+            val suspect = remember(s.id, c.searching) { !c.searching && SiteProfileStore.get(c.prefs, s.id)?.suspect == true }
+            if (suspect) Text(stringResource(R.string.video_search_check_suspect_hint), color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.padding(start = 24.dp, bottom = 2.dp))
             if (p.status == SourceStatus.DONE && (p.reason == StopReason.NO_PAGINATION || p.reason == StopReason.NO_NEW) && !s.hasPagePlaceholder) {
                 Text(stringResource(R.string.video_search_hint_page_placeholder), color = colors.secondaryText, fontSize = 11.sp,
                     modifier = Modifier.padding(start = 24.dp, bottom = 2.dp))

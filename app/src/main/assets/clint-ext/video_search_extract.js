@@ -164,7 +164,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         return a;
     }
 
-    function titleOf(card, anchor, thumb) {
+    function titleOf(card, anchor, thumb, sure) {
         var cand = [];
         var heads = card.querySelectorAll('h1, h2, h3, h4, h5, h6, [class*="title" i], [class*="name" i], [itemprop="name"]');
         for (var i = 0; i < heads.length; i++) {
@@ -175,6 +175,9 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         if (thumb && thumb.getAttribute) cand.push(clean(thumb.getAttribute('alt') || thumb.getAttribute('title')));
         if (anchor) cand.push(clean(anchor.textContent));
         cand.push(clean(card.getAttribute && card.getAttribute('title')));
+        // Tytuł bywa drugim linkiem do tego samego filmu obok miniatury; w kafelku wskazanym przez użytkownika także zwykłym tekstem.
+        if (anchor) card.querySelectorAll('a[href]').forEach(function (x) { if (x !== anchor && x.href === anchor.href) cand.push(clean(x.textContent)); });
+        if (sure) cand.push(clean(card.textContent));
         for (var j = 0; j < cand.length; j++) {
             var text = cand[j].replace(/^\d{1,2}:\d{2}(:\d{2})?\s*/, '').replace(/\s*\d{1,2}:\d{2}(:\d{2})?\s*$/, '');
             if (text.length >= 3) return text.slice(0, 200);
@@ -298,6 +301,22 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         return out;
     }
 
+    /** Kafelki wskazane przez użytkownika („Wskaż na stronie”). Pusta lista, gdy wskazania nie ma albo strona się zmieniła. */
+    function pointed() {
+        var hint = window.__bgvsHint;
+        if (!hint || !hint.card) return [];
+        var cards;
+        try { cards = document.querySelectorAll(hint.card); } catch (e) { return []; }
+        var out = [];
+        for (var i = 0; i < cards.length && i < MAX_THUMBS; i++) {
+            var node = cards[i].matches(THUMB) ? cards[i] : cards[i].querySelector(THUMB);
+            var a = cards[i].matches('a[href]') ? cards[i] : linkOf(cards[i], node || cards[i]);
+            var href = a ? sameOrigin(a.getAttribute('href')) : '';
+            if (href && href !== here()) out.push({ card: cards[i], node: node, a: a, href: href, img: node ? imageOf(node) : '' });
+        }
+        return out;
+    }
+
     function collect() {
         var thumbs = document.querySelectorAll(THUMB);
         var limit = Math.min(thumbs.length, MAX_THUMBS);
@@ -411,7 +430,8 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     }
 
     function extract() {
-        var entries = collect();
+        var marked = pointed();
+        var entries = marked.length ? marked : collect();
         var known = structured();
         // Grupy po (rodzic + sygnatura karty): największa grupa to właściwa lista wyników, pozostałe to polecane i boczne.
         var parents = new Map();
@@ -429,7 +449,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         });
         list.sort(function (x, y) { return y.items.length - x.items.length; });
         var rank = new Map();
-        list.forEach(function (g, i) { g.items.forEach(function (e) { rank.set(e, i); }); });
+        list.forEach(function (g, i) { g.items.forEach(function (e) { rank.set(e, marked.length ? 0 : i); }); });
         var out = [];
         var urls = new Set();
         var boxOf = boxesOf(entries);
@@ -441,7 +461,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         entries.forEach(function (e) {
             if (urls.has(e.href) || out.length >= MAX_ITEMS) return;
             var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0, a: [], k: [] };
-            var title = fullTitle(titleOf(e.card, e.a, e.node), data.t);
+            var title = fullTitle(titleOf(e.card, e.a, e.node, marked.length > 0), data.t);
             if (!title) return;
             urls.add(e.href);
             var labels = labelsOf(boxOf(e.card));
@@ -569,6 +589,9 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
 
     function findNext(pg) {
         var a = null;
+        var hint = window.__bgvsHint;
+        try { if (hint && hint.next) a = document.querySelector(hint.next); } catch (e) {}
+        if (a && (disabled(a) || !hrefOf(a) || hrefOf(a) === here())) a = null;
         var cands = document.querySelectorAll('link[rel~="next"][href], a[rel~="next"][href]');
         for (var c = 0; c < cands.length && !a; c++) if (sameOrigin(cands[c].getAttribute('href')) && !disabled(cands[c])) a = cands[c];
         if (!a) {

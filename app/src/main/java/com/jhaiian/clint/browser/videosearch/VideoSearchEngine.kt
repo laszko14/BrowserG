@@ -99,6 +99,7 @@ private class SourceCursor(val source: SearchSource, val request: SearchRequest)
     var lastJunk = 0
     /** Liczba kafelków na 1. stronie (do rozpoznania krótszej, ostatniej strony). */
     var firstItems = 0
+    var firstThumbs = 0
     /** Kod HTTP ostatniego pobrania w tle (0, gdy nie doszło do odpowiedzi). */
     var lastCode = 0
     /** Odmowa z ostatniego pobrania w tle: wyzwanie dla przeglądarki i nagłówek `Retry-After`. */
@@ -165,6 +166,8 @@ internal class VideoSearchEngine(
     private val lastDoc = HashMap<ClintWebView, String>()
     /** Szukane nazwy, których działów odczyt ma wypatrywać wśród linków (przedrostek skryptu odczytu). */
     private val wanted = HashMap<ClintWebView, String>()
+    /** Wskazania użytkownika dla strony w karcie ([SiteProfileStore.hint]). */
+    private val hints = HashMap<ClintWebView, String>()
     private val loader = PageLoader({ v, script -> evaluate(v, script) }, ::extractFor)
     /** Szybkie przyjmowanie wyników; wyłączone wraca do czekania na pełne wczytanie strony. */
     private val fast: Boolean get() = VideoSearchPrefs.fastAccept(prefs)
@@ -282,6 +285,68 @@ internal class VideoSearchEngine(
         }
     }
 
+    /** Uruchamia sprawdzanie strony ([SiteChecker]) w miejsce innych zadań. */
+    fun check(listener: SearchListener, block: suspend () -> Unit) {
+        cancel()
+        launchRun(listener) { block() }
+    }
+
+    /** Wynik zwykłego szukania wykonanego na próbę. [opened]: dział się otworzył, [trusted]: jego filmy są potwierdzone. */
+    class SiteRun(val pages: Int, val mode: PagingMode?, val reason: StopReason, val results: List<SearchResult>, val opened: Boolean, val trusted: Boolean)
+
+    /** Ukryta karta dla [SiteChecker]: otwieranie stron po kolei i te same drogi czytania, z których korzysta szukanie. */
+    inner class SiteTab(private val source: SearchSource, private val listener: SearchListener) {
+        private val cursor = SourceCursor(source, SearchRequest.plain(""))
+        private var tab: Tab? = null
+        val code: Int get() = tab?.view?.pageResponse?.code ?: 0
+        val challenge: Boolean get() = tab?.view?.pageResponse?.challenge == true
+
+        fun note(text: String) = log(cursor, listener, text)
+
+        /** Wczytuje [url]; [images]: sprawdza przy okazji, czy lista jest pełna bez obrazków. Null, gdy minął czas. */
+        suspend fun open(url: String, images: Boolean = false): JSONObject? {
+            val v = open(tab ?: Tab(cursor).also { tab = it })
+            val read = navigate(v, url, null) ?: run { delay(retryDelay()); navigate(v, url, null) } ?: return null
+            val ready = prepare(v, cursor, listener, read)
+            return if (images) withImagesIfNeeded(v, cursor, listener, url, ready) else ready
+        }
+
+        /** Skrypt [asset] na otwartej stronie, z argumentem [arg] w `window.[name]`. */
+        suspend fun script(asset: String, name: String, arg: String): JSONObject? =
+            tab?.view?.let { evaluate(it, "window.$name=${JSONObject.quote(arg)};\n" + asset(asset)) }
+
+        suspend fun gate(): JSONObject? = tab?.view?.let { act(it, "gate") }
+
+        /** Po wpisaniu tekstu w pole strony czeka, aż pojawi się on w adresie. Zwraca ten adres. */
+        suspend fun awaitAddress(text: String): String? {
+            val v = tab?.view ?: return null
+            repeat(SUBMIT_POLLS) {
+                delay(SUBMIT_POLL_MS)
+                val data = evaluate(v)
+                // Strona po wysłaniu formularza to nowy dokument: następne wczytanie nie może go wziąć za swój wynik.
+                data?.optString("doc")?.takeIf { it.isNotEmpty() }?.let { lastDoc[v] = it }
+                val url = data?.optString("url").orEmpty()
+                if (PagePatterns.generalize(url, text) != null) return url
+            }
+            return null
+        }
+
+        /** Zwykłe szukanie na [pages] stron; bez [sorted] liczą się wszystkie filmy, nie tylko pasujące. */
+        suspend fun run(source: SearchSource, request: SearchRequest, pages: Int): SiteRun {
+            // Miejsc na karty może być tylko jedno.
+            close()
+            val c = SourceCursor(source, request)
+            val found = ArrayList<SearchResult>()
+            val t = Tab(c)
+            val inner = SearchListener(onProgress = { _, _ -> }, onBatch = { found += it }, onFinished = {}, onLog = listener.onLog)
+            try { readSource(t, c, pages, Int.MAX_VALUE, if (request.sorted) threshold() else Float.NEGATIVE_INFINITY, inner) } finally { closeTab(t) }
+            val sections = c.extras.orEmpty().filter { it.isSection }
+            return SiteRun(c.page, c.mode, c.reason, found, sections.any { it.page > 0 }, sections.any { it.trusted })
+        }
+
+        fun close() { tab?.let { closeTab(it) }; tab = null }
+    }
+
     private suspend fun takeSample(v: ClintWebView, live: JSONObject): PageSample? {
         val made = evaluate(v, "window.__bgvsArg='';\n$sampleScript")?.takeIf { it.optBoolean("ok") } ?: return null
         val copy = evaluate(v, fetchReadScript(v, "sample"))?.takeIf { it.has("items") } ?: return null
@@ -340,6 +405,7 @@ internal class VideoSearchEngine(
             closeTab(t)
         }
         if (!initial) return
+        if (c.page > 0) SiteProfileStore.observe(prefs, c.source.id, c.firstItems, c.firstThumbs, c.reason, c.page, c.found + c.unsure)
         c.timing.get(SourceTiming.FIRST)?.let { first ->
             val waited = c.timing.get(SourceTiming.QUEUE) ?: 0L
             VideoSearchPrefs.saveRoute(prefs, c.source.id, VideoSearchPrefs.route(prefs, c.source.id).withFirst((first - waited).toInt().coerceAtLeast(1)))
@@ -356,7 +422,7 @@ internal class VideoSearchEngine(
 
     /** Pobiera pierwszą stronę bez karty i sprawdza, czy daje te same filmy. */
     private suspend fun compareRoutes(c: SourceCursor, listener: SearchListener, keys: Set<String> = c.tabKeys) {
-        val r = LightReader.read(c.firstUrl, emptyList())
+        val r = LightReader.read(c.firstUrl, emptyList(), hintOf(c))
         val same = r.optInt("code") in 200..299 && !r.optBoolean("cf") && RouteInfo.same(keys, itemKeys(r)) && !LightPage.suspicious(LightPage.quality(images(r)))
         val route = VideoSearchPrefs.route(prefs, c.source.id).after(same, r.optInt("ms"), System.currentTimeMillis())
         VideoSearchPrefs.saveRoute(prefs, c.source.id, route)
@@ -394,7 +460,7 @@ internal class VideoSearchEngine(
     /** Pierwsza strona z samego HTML. Null: brak listy, odmowa albo przekroczony czas, więc trzeba otworzyć kartę. */
     private suspend fun lightFirst(c: SourceCursor, listener: SearchListener, url: String): JSONObject? {
         val route = VideoSearchPrefs.route(prefs, c.source.id)
-        val r = withTimeoutOrNull(route.limitMs) { LightReader.read(url, wantedNames(c)) } ?: JSONObject().put("error", "slow").put("ms", route.limitMs)
+        val r = withTimeoutOrNull(route.limitMs) { LightReader.read(url, wantedNames(c), hintOf(c)) } ?: JSONObject().put("error", "slow").put("ms", route.limitMs)
         val items = r.optJSONArray("items")?.length() ?: 0
         val ok = r.optInt("code") in 200..299 && !r.optBoolean("cf") && items >= MIN_LIGHT && !LightPage.suspicious(LightPage.quality(images(r)))
         log(c, listener, "p1 light ${lightNote(r)} ok=$ok")
@@ -404,6 +470,8 @@ internal class VideoSearchEngine(
         if (ok) VideoSearchPrefs.saveRoute(prefs, c.source.id, route.after(true, r.optInt("ms"), System.currentTimeMillis()))
         return r.takeIf { ok }
     }
+
+    private fun hintOf(c: SourceCursor): JSONObject? = SiteProfileStore.hint(prefs, c.source.id)
 
     private fun wantedNames(c: SourceCursor): List<String> = if (c.request.sorted) c.request.targets.map { VideoSearchMatcher.normalize(it) } else emptyList()
 
@@ -486,6 +554,7 @@ internal class VideoSearchEngine(
                 c.lastData = data
                 c.lastAdded = accepted
                 c.firstItems = data.optJSONArray("items")?.length() ?: 0
+                c.firstThumbs = LightPage.quality(images(data)).thumbs
                 log(c, listener, "p1 items=${data.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted junk=${c.lastJunk} next=${data.optString("next").ifEmpty { "-" }} pager=${data.optJSONArray("pl")?.length() ?: 0} more='${data.optString("more")}'")
                 if (v != null) describe(v, c, listener, data)
                 listener.onPage(c.source.id, PageReport(1, null, fresh, accepted))
@@ -818,7 +887,7 @@ internal class VideoSearchEngine(
     /** Skrypt odczytu pobranej w tle strony: ten sam odczyt kafelków, ale na dokumencie z DOMParser i z jego adresem. */
     private fun fetchReadScript(v: ClintWebView, id: String): String {
         val key = JSONObject.quote(id)
-        val want = wanted[v]?.let { "{__bgvsWant:$it}" } ?: "{}"
+        val want = "{__bgvsWant:${wanted[v] ?: "[]"},__bgvsHint:${hints[v] ?: "null"}}"
         return "(function(){var F=window.__bgvsF||{};var st=F[$key];if(!st)return {error:'lost'};if(st.s==='pending')return {pending:true};" +
             "delete F[$key];if(st.s==='error')return {error:st.err||'error'};" +
             "var D=new DOMParser().parseFromString(st.html||'','text/html');var L=new URL(st.url);var W=$want;" +
@@ -847,7 +916,7 @@ internal class VideoSearchEngine(
 
     /** Samo pobranie i odczyt, bez zmiany stanu strony: w karcie jej własnym zapytaniem, bez karty przez [LightReader]. */
     private suspend fun fetchRaw(t: Tab, url: String): JSONObject {
-        val v = t.view ?: return LightReader.read(url, wantedNames(t.cursor))
+        val v = t.view ?: return LightReader.read(url, wantedNames(t.cursor), hintOf(t.cursor))
         val started = SystemClock.elapsedRealtime()
         fun error(text: String) = JSONObject().put("error", text).put("ms", SystemClock.elapsedRealtime() - started)
         val id = act(v, "fetch", url)?.optString("id").orEmpty()
@@ -862,13 +931,13 @@ internal class VideoSearchEngine(
     }
 
     /** Jak [itemKeys], tylko główna lista. */
-    private fun mainKeys(data: JSONObject): Set<String> {
+    internal fun mainKeys(data: JSONObject): Set<String> {
         val items = data.optJSONArray("items") ?: return emptySet()
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.filter { it.optInt("g") == 0 }.mapTo(HashSet()) { PagePatterns.canonical(it.optString("u")) }
     }
 
     /** Klucze ([PagePatterns.canonical]) pozycji z odczytu strony. */
-    private fun itemKeys(data: JSONObject): Set<String> {
+    internal fun itemKeys(data: JSONObject): Set<String> {
         val items = data.optJSONArray("items") ?: return emptySet()
         val out = HashSet<String>()
         for (i in 0 until items.length()) items.optJSONObject(i)?.optString("u")?.takeIf { it.isNotEmpty() }?.let { out += PagePatterns.canonical(it) }
@@ -1185,7 +1254,7 @@ internal class VideoSearchEngine(
 
     /** Sprawdza pierwszą stronę działu i zapamiętuje jego adres. False: to nie ten dział, więc jego filmów nie bierzemy. */
     private fun checkSection(c: SourceCursor, listener: SearchListener, x: ExtraList, data: JSONObject): Boolean {
-        if (!ExtraLists.belongsTo(x.name, data.optString("url"), data.optString("title"), data.optString("hd"))) {
+        if (!ExtraLists.belongsTo(x.name, data.optString("url"), data.optString("title"), data.optString("hd"), x.template)) {
             sectionFailed(c, listener, x, "other page")
             return false
         }
@@ -1401,7 +1470,7 @@ internal class VideoSearchEngine(
     private suspend fun act(view: ClintWebView, action: String, arg: String = ""): JSONObject? =
         evaluate(view, "window.__bgvsAct=" + JSONObject.quote(action) + ";window.__bgvsArg=" + JSONObject.quote(arg) + ";\n" + actionsScript)
 
-    private fun extractFor(view: ClintWebView): String = (wanted[view]?.let { "window.__bgvsWant=$it;\n" } ?: "") + extractScript
+    private fun extractFor(view: ClintWebView): String = (wanted[view]?.let { "window.__bgvsWant=$it;\n" } ?: "") + (hints[view]?.let { "window.__bgvsHint=$it;\n" } ?: "") + extractScript
 
     private suspend fun evaluate(view: ClintWebView, script: String = extractFor(view)): JSONObject? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
         view.evaluateJavascript(script) { raw ->
@@ -1427,6 +1496,7 @@ internal class VideoSearchEngine(
         val metrics = activity.resources.displayMetrics
         host.addView(view, FrameLayout.LayoutParams(metrics.widthPixels.coerceAtLeast(360), metrics.heightPixels.coerceAtLeast(640)))
         live.add(view)
+        hintOf(c)?.let { hints[view] = it.toString() }
         if (c.request.sorted) wanted[view] = org.json.JSONArray(wantedNames(c)).toString()
         return view
     }
@@ -1436,6 +1506,7 @@ internal class VideoSearchEngine(
         navDiag.remove(view)
         lastDoc.remove(view)
         wanted.remove(view)
+        hints.remove(view)
         runCatching { host.removeView(view) }
         runCatching { view.destroy() }
     }
@@ -1461,6 +1532,8 @@ internal class VideoSearchEngine(
         private const val FETCH_POLL_MS = 300L
         private const val SCROLL_RETRY_MS = 5_000L
         private const val LAZY_MIN = 3
+        private const val SUBMIT_POLL_MS = 500L
+        private const val SUBMIT_POLLS = 16
         private const val LIGHT_PARALLEL = 6
         /** Tyle filmów musi dać lekki odczyt pierwszej strony, żeby nie otwierać karty. */
         private const val MIN_LIGHT = 3
