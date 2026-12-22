@@ -4,6 +4,11 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.67 (versionCode 76)
+
+- Ukrywanie pasków podczas przewijania: strona nie szarpie i nie cofa się, gdy górny pasek się chowa.
+- Po krótkim przewinięciu z samej góry strony pasek zostaje schowany, zamiast wracać i ściągać stronę z powrotem.
+
 # 0.9.66 (versionCode 75)
 
 - Okno pobierania: przy plikach wideo jest przycisk „Odtwórz”, który otwiera film w MpvG (lub innym wybranym odtwarzaczu) bez zapisywania go w telefonie. Przydaje się na stronach, które szyfrują film w odtwarzaczu, ale mają własny przycisk pobierania.

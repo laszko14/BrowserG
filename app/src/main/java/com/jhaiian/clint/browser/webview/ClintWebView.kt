@@ -906,10 +906,23 @@ class ClintWebView(
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         updateWebPress(ev)
+        val offsetBefore = containerOffsetY()
         touchObserver?.invoke(ev)
         trackDragScroll(ev)
-        return super.dispatchTouchEvent(ev)
+        val shift = containerOffsetY() - offsetBefore
+        if (shift == 0f || ev.actionMasked != MotionEvent.ACTION_MOVE) return super.dispatchTouchEvent(ev)
+        // The coordinates were mapped to this view before the hiding toolbar moved it. Without this
+        // correction Gecko gets the finger position one event late and the page jerks back and forth.
+        val moved = MotionEvent.obtainNoHistory(ev)
+        moved.offsetLocation(0f, -shift)
+        return try {
+            super.dispatchTouchEvent(moved)
+        } finally {
+            moved.recycle()
+        }
     }
+
+    private fun containerOffsetY(): Float = (parent as? View)?.translationY ?: 0f
 
     private fun captureWebPress(event: MotionEvent) {
         val source = webPressContext?.invoke(true)
@@ -987,7 +1000,8 @@ class ClintWebView(
                 val delta = (dragLastY - y).toInt()
                 if (delta == 0) return
                 dragLastY -= delta
-                if (dragScrollAllowed != false) dragScrollListener?.invoke(delta)
+                // null: Gecko has not decided yet what this gesture scrolls.
+                if (dragScrollAllowed == true) dragScrollListener?.invoke(delta)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 dragPointerId = MotionEvent.INVALID_POINTER_ID

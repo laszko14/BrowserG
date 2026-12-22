@@ -4,6 +4,7 @@ import com.jhaiian.clint.browser.AddressBarPosition
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.browserBottomObstruction
 import com.jhaiian.clint.browser.browserToolbarClipping
+import com.jhaiian.clint.browser.browserToolbarSettleTarget
 
 import android.os.SystemClock
 import com.jhaiian.clint.browser.webview.ClintWebView
@@ -308,13 +309,9 @@ internal fun MainActivity.attachScrollListener(webView: ClintWebView) {
         val mode = activeMode() ?: return
         val position = prefs.getString("address_bar_position", "top") ?: "top"
         val current = scrollHideFraction(mode, position)
-        val target = when {
-            !webView.canScrollVertically(-1) -> 0f
-            current <= 0f || current >= 1f -> return
-            gestureTravel < snapSlopPx -> if (current >= 0.5f) 1f else 0f
-            lastDirection > 0 -> 1f
-            else -> 0f
-        }
+        val target = browserToolbarSettleTarget(
+            current, !webView.canScrollVertically(-1), gestureTravel, snapSlopPx, lastDirection
+        )
         if (target == current) return
         accumulated = 0
         settleUntil = SystemClock.uptimeMillis() + BAR_ANIMATION_MS + BAR_SETTLE_MS
