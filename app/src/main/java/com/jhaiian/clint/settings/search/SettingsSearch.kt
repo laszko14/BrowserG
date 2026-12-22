@@ -144,6 +144,7 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.VerticalAlignCenter
@@ -450,6 +451,7 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
         item(R.string.video_player_hold_boost_title, R.string.video_player_hold_boost_summary, icon = Icons.Filled.Speed)
         item(R.string.video_player_seek_style_title, icon = Icons.Filled.LinearScale)
         item(R.string.video_player_buttons_title, R.string.video_player_buttons_summary, icon = Icons.Filled.Tune)
+        item(R.string.video_quick_always_title, R.string.video_quick_always_summary, icon = Icons.Filled.PushPin)
         item(R.string.video_player_skip_title, icon = Icons.Filled.Forward10)
         item(R.string.video_player_hide_delay_title, icon = Icons.Filled.Timer)
         item(R.string.video_player_accent_icons_title, R.string.video_player_accent_icons_summary, icon = Icons.Filled.Palette)

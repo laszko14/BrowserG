@@ -29,6 +29,7 @@ object VideoPlayerSettings {
     const val PREF_HOLD_BOOST = "video_player_hold_boost"
     const val PREF_SKIP_SECONDS = "video_player_skip_seconds"
     const val PREF_HIDDEN_BUTTONS = "video_player_hidden_buttons"
+    const val PREF_QUICK_ALWAYS = "video_player_quick_always"
     const val DEFAULT_SKIP_SECONDS = 10
     const val PREF_SEEK_STYLE = "video_player_seek_style"
     const val PREF_ACCENT_ICONS = "video_player_accent_icons"
@@ -65,6 +66,9 @@ object VideoPlayerSettings {
 
     fun isAccentIcons(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_ACCENT_ICONS, true)
+
+    fun isQuickAlways(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_QUICK_ALWAYS, false)
 
     fun skipSeconds(context: Context): Int =
         PreferenceManager.getDefaultSharedPreferences(context).getInt(PREF_SKIP_SECONDS, DEFAULT_SKIP_SECONDS).takeIf { it in SKIP_OPTIONS } ?: DEFAULT_SKIP_SECONDS

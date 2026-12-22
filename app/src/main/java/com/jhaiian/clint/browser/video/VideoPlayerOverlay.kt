@@ -218,6 +218,7 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
         (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || LocalConfiguration.current.smallestScreenWidthDp < 600)
     val quickMenu = remember { QuickMenuState() }
     val quickButtons = remember { QuickButton.entries.filter { it.setting.key !in hidden } }
+    val quickAlways = remember { VideoPlayerSettings.isQuickAlways(context) }
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<VideoPanel?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -443,17 +444,6 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                     }
                 }
 
-                // Pod paskiem na dole, żeby na niskim ekranie nie zasłaniać suwaka.
-                if (quickButtons.isNotEmpty()) VideoQuickButtons(quickButtons, video.rate, quickMenu) { button, value ->
-                    touchStamp++
-                    when (button) {
-                        QuickButton.SPEED -> controller.setRate(value)
-                        QuickButton.BACK -> controller.skip(-value.roundToInt())
-                        QuickButton.FORWARD -> controller.skip(value.roundToInt())
-                    }
-                    showFeedback(quickValueLabel(button, value))
-                }
-
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -569,6 +559,24 @@ private fun VideoPlayerOverlayContent(video: VideoUiState, controller: VideoPlay
                         }
                     }
                 }
+            }
+        }
+
+        // Osobno od reszty sterowania, bo mogą zostać na ekranie na stałe. Otwarty panel na dole potrzebuje ich miejsca.
+        AnimatedVisibility(
+            visible = quickButtons.isNotEmpty() && panel == null && (controlsVisible || quickAlways),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            VideoQuickButtons(quickButtons, video.rate, quickMenu) { button, value ->
+                touchStamp++
+                when (button) {
+                    QuickButton.SPEED -> controller.setRate(value)
+                    QuickButton.BACK -> controller.skip(-value.roundToInt())
+                    QuickButton.FORWARD -> controller.skip(value.roundToInt())
+                }
+                showFeedback(quickValueLabel(button, value))
             }
         }
 

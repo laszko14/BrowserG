@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.61 (versionCode 70)
+
+- Odtwarzacz: nowe ustawienie „Guziki z lewej zawsze widoczne”. Prędkość, cofanie i przewijanie zostają na filmie, gdy reszta sterowania znika.
+
 # 0.9.60 (versionCode 69)
 
 - Odtwarzacz: gesty jak w MpvG. Podwójne dotknięcie środka zatrzymuje i wznawia film, a kolejne szybkie dotknięcia z boku sumują przewijanie.

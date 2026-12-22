@@ -3,4 +3,6 @@
     <string name="video_quick_speed">Prędkość, przycisk z lewej</string>
     <string name="video_quick_back">Cofanie, przycisk z lewej</string>
     <string name="video_quick_forward">Przewijanie do przodu, przycisk z lewej</string>
+    <string name="video_quick_always_title">Guziki z lewej zawsze widoczne</string>
+    <string name="video_quick_always_summary">Prędkość, cofanie i przewijanie zostają na filmie, gdy reszta sterowania znika</string>
 </resources>

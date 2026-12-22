@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SmartButton
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Speed
@@ -52,6 +53,7 @@ fun VideoPlayerSettingsPane(activity: SettingsActivity) {
     var doubleTap by remember { mutableStateOf(VideoPlayerSettings.isDoubleTap(activity)) }
     var holdBoost by remember { mutableStateOf(VideoPlayerSettings.isHoldBoost(activity)) }
     var accentIcons by remember { mutableStateOf(VideoPlayerSettings.isAccentIcons(activity)) }
+    var quickAlways by remember { mutableStateOf(VideoPlayerSettings.isQuickAlways(activity)) }
     var skipSeconds by remember { mutableStateOf(VideoPlayerSettings.skipSeconds(activity)) }
     var hideDelay by remember { mutableStateOf(VideoPlayerSettings.hideDelaySeconds(activity)) }
     var seekStyle by remember { mutableStateOf(VideoPlayerSettings.seekStyle(activity).key) }
@@ -164,6 +166,9 @@ fun VideoPlayerSettingsPane(activity: SettingsActivity) {
                     colors = colors,
                     onClick = { dialog = DIALOG_BUTTONS }
                 )
+                VideoToggleRow(Icons.Filled.PushPin, R.string.video_quick_always_title, R.string.video_quick_always_summary, quickAlways) {
+                    flip(VideoPlayerSettings.PREF_QUICK_ALWAYS, quickAlways) { quickAlways = it }
+                }
                 SettingsRow(
                     icon = Icons.Filled.Forward10,
                     title = stringResource(R.string.video_player_skip_title),
