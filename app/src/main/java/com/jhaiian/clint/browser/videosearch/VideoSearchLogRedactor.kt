@@ -7,11 +7,13 @@ import java.net.URLEncoder
  * `strona2`…, a wpisane zapytanie na `{q}`. Zostaje wszystko, co potrzebne do diagnozy: ścieżki i parametry adresów
  * (bez domeny), tryb doładowania, liczby wyników, powody zatrzymania i błędy.
  */
-internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, String>>) {
+internal class VideoSearchLogRedactor(queries: List<String>, sources: List<Pair<String, String>>) {
+    constructor(query: String, sources: List<Pair<String, String>>) : this(listOf(query), sources)
+
     /** [sources]: pary (nazwa, szablon adresu) w kolejności nadawania aliasów. */
     private val aliases: List<Pair<Regex, String>>
     private val queryForms: List<String>
-    private val cutQuery: Regex?
+    private val cutQueries: List<Regex>
 
     init {
         val list = ArrayList<Pair<Regex, String>>()
@@ -27,11 +29,15 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
             words.sortedByDescending { it.length }.forEach { list += Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) to alias }
         }
         aliases = list.sortedByDescending { it.first.pattern.length }
-        val q = query.trim()
-        queryForms = if (q.length < 2) emptyList() else listOf(
-            q, URLEncoder.encode(q, "UTF-8"), URLEncoder.encode(q, "UTF-8").replace("+", "%20"), q.replace(' ', '-'), q.replace(' ', '_')
-        ).distinct().sortedByDescending { it.length }
-        cutQuery = cutForm(q)
+        // Każda wpisana nazwa także bez polskich znaków (tak wygląda w adresach) i w odwrotnej kolejności („Nowak Jan”).
+        val texts = queries.map { it.trim() }.filter { it.length >= 2 }.flatMap { q ->
+            val plain = VideoSearchMatcher.normalize(q)
+            listOf(q, plain) + listOf(q, plain).map { it.split(' ').filter { w -> w.isNotEmpty() }.reversed().joinToString(" ") }
+        }.filter { it.length >= 2 }.distinct()
+        queryForms = texts.flatMap { q ->
+            listOf(q, URLEncoder.encode(q, "UTF-8"), URLEncoder.encode(q, "UTF-8").replace("+", "%20"), q.replace(' ', '-'), q.replace(' ', '_'), q.replace(" ", ""))
+        }.distinct().sortedByDescending { it.length }
+        cutQueries = texts.mapNotNull { cutForm(it) }
     }
 
     /**
@@ -55,7 +61,7 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
         for ((re, alias) in aliases) out = re.replace(out, alias)
         out = DOMAIN.replace(out, "xxx.com")
         for (form in queryForms) out = out.replace(form, "{q}", ignoreCase = true)
-        cutQuery?.let { out = it.replace(out, "{q}") }
+        for (cut in cutQueries) out = cut.replace(out, "{q}")
         return out
     }
 

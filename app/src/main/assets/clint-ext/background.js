@@ -149,9 +149,32 @@
     return !containsAny(path, iconFontHints);
   }
 
+  // Hidden video search tabs read only the page itself: frames of other sites are ads and widgets, except bot checks and sign-in.
+  function foreignFrame(d) {
+    if (d.type !== "sub_frame" || !isHttp(d.url)) return false;
+    var url = parse(d.url);
+    var pageHost = hostOf(pageUrlOf(d));
+    if (!url || !pageHost) return false;
+    var host = url.hostname.toLowerCase();
+    return siteOf(host) !== siteOf(pageHost) && !hostAllowed(host, url.pathname.toLowerCase());
+  }
+
+  // Reads video tiles from downloaded HTML. DOMParser documents never run scripts or load anything.
+  function readVideoPage(m) {
+    var res = null;
+    try {
+      var doc = new DOMParser().parseFromString(m.html || "", "text/html");
+      var shown = function () { return { visibility: "visible", display: "block", pointerEvents: "auto" }; };
+      res = bgvsExtract(doc, new URL(m.url), { __bgvsWant: m.want || [] }, shown);
+    } catch (e) {
+      res = { error: String((e && e.message) || e).slice(0, 80) };
+    }
+    if (port) port.postMessage({ k: "videoPage", id: m.id, res: res });
+  }
+
   function decide(d) {
     if (!bundled && d.type === "main_frame") return firstBundle.then(function () { return {}; });
-    if (lightTabs[d.tabId] && heavyTypes[d.type]) return { cancel: true };
+    if (lightTabs[d.tabId] && (heavyTypes[d.type] || foreignFrame(d))) return { cancel: true };
     var ds = cfg.ds;
     if (!ds || !ds.on || d.tabId < 0 || d.type === "main_frame" || !isHttp(d.url)) return {};
     var pageHost = hostOf(pageUrlOf(d));
@@ -440,6 +463,8 @@
     } else if (m.k === "light") {
       if (m.on) lightTabs[m.tab] = 1;
       else delete lightTabs[m.tab];
+    } else if (m.k === "videoPage") {
+      readVideoPage(m);
     } else if (m.k === "cookies") {
       cookiesFor(m);
     } else if (m.k === "ck") {

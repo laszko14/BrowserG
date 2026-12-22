@@ -4,6 +4,18 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.54 (versionCode 63)
+
+- Szukaj wideo: filmy pokazują się, gdy tylko lista na stronie jest gotowa, bez czekania na reklamy i ramki. Późniejszy odczyt dokłada brakujące filmy, miniatury i długości. Przełącznik „Szybsze pokazywanie wyników” w ustawieniach.
+- Szukaj wideo: domyślnie 3 strony naraz zamiast 2 (własne ustawienie zostaje). Bez czekania na leniwe obrazki, gdy filmy mają już miniatury, i bez podwójnego pobierania strony użytej do sprawdzenia adresu.
+- Szukaj wideo: wybór, czego szukasz: wszystko, aktorka, tytuł albo tagi. Przy aktorce liczy się całe imię i nazwisko, także pisane łącznie (Krzysztof Krawczyk i krzysztofkrawczyk) lub w odwrotnej kolejności. Można dodać słowa z filmu, #tag i -słowo oraz kilka nazwisk po przecinku. Filmy bez potwierdzenia i filmy z kimś innym są w osobnych, zwijanych sekcjach, a przy filmie widać, skąd wiadomo, że pasuje.
+- Szukaj wideo: przy aktorce i tagach aplikacja korzysta też z ich działów na stronach i sama uczy się adresów działów. Adres można wpisać ręcznie przy stronie; przełącznik w ustawieniach.
+- Szukaj wideo: strony, które dają te same filmy bez uruchamiania skryptów, są czytane bez ukrytej karty. Aplikacja porównuje obie drogi, a gdy szybka zawiedzie, wraca do karty. Przełącznik „Szybkie pobieranie” i „Zawsze otwieraj w ukrytej karcie” przy stronie.
+- Szukaj wideo: kolejna strona wyników pobiera się razem z bieżącą, najwyżej dwa zapytania naraz do jednej strony. Najszybsze strony ruszają pierwsze, a połączenia otwierają się już w trakcie pisania.
+- Szukaj wideo: powtórzone szukanie pokazuje zapamiętane wyniki od razu, a po 30 minutach odświeża je w tle. Przycisk „Odśwież” szuka od nowa. „Wyczyść wyszukiwanie” i czyszczenie historii usuwają też zapamiętane wyniki.
+- Ukryte karty wyszukiwarki nie wczytują ramek z obcych stron, poza weryfikacją i logowaniem.
+- Log wyszukiwarki: wiersz `time` z czasami każdej strony od dotknięcia „Szukaj” (kolejka, start karty, sieć, lista, pełne wczytanie, pierwszy wynik, koniec).
+
 # 0.9.53 (versionCode 62)
 
 - Szukaj wideo: filmy ze stron na WordPressie nie są już traktowane jak boczne polecane, więc trafność i sortowanie są poprawne. Linki do obcych domen są odsiewane także z głównej listy.

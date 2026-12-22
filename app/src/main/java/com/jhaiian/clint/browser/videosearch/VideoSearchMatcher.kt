@@ -46,6 +46,13 @@ internal object VideoSearchMatcher {
         return base.coerceIn(0f, 1f)
     }
 
+    /** Czy [text] zawiera wszystkie słowa z [query]; słowo może być początkiem dłuższego albo mieć drobną literówkę. */
+    fun hasAll(query: String, text: String): Boolean {
+        val q = tokens(query)
+        val t = tokens(text)
+        return q.filter { it.length > 2 }.ifEmpty { q }.all { bestWord(it, t) >= 0.8f }
+    }
+
     private fun bestWord(word: String, titleWords: List<String>): Float {
         var best = 0f
         for (candidate in titleWords) {

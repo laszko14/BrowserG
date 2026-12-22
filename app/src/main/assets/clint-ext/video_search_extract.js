@@ -1,4 +1,6 @@
-(function () {
+// Czytany w dwóch miejscach: aplikacja wykonuje go w karcie, a tło rozszerzenia na dokumencie z DOMParser (LightReader).
+// Pierwsza linia kodu i ostatnia muszą zostać w tej postaci: VideoSearchEngine i testy wycinają samą funkcję.
+var bgvsExtract = function (document, location, window, getComputedStyle) {
     'use strict';
     // Wyszukiwarka wideo: odczyt listy wyników z bieżącej strony (miniatura, tytuł, link, czas trwania).
     // Skrypt jest wykonywany na żądanie przez ClintWebView.evaluateJavascript i zwraca obiekt (serializowany do JSON).
@@ -11,6 +13,9 @@
     var NEXT_TEXT = /^\s*(next|next page|następna|nastepna|następna strona|nastepna strona|dalej|starsze|older|weiter|nächste|suivant|siguiente|successivo|próxima|далее|следующая|»|›|>|>>|→|⟩|❯)\s*$/i;
     var MORE_TEXT = /^\s*(\+\s*)?(pokaż więcej|pokaz wiecej|załaduj więcej|zaladuj wiecej|wczytaj więcej|więcej wyników|wiecej wynikow|więcej filmów|więcej|load more|show more|more results|see more|view more|more videos|load more videos|mehr laden|mehr anzeigen|plus de résultats|voir plus|cargar más|ver más|carica altri|mostra altri|carregar mais|ещё|показать ещё|загрузить ещё)\s*(…|\.\.\.)?\s*$/i;
     var PAGER = /(pagination|paginat|pager|paging|page-numbers|pagenav|page-nav|pages|stronicow)/i;
+    // Nazwy działów w adresach i klasach: osoby oraz tagi. Muszą odpowiadać SectionPatterns.kt.
+    var PERSON_SECTION = /^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$/i;
+    var TAG_SECTION = /^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
     var CLOCK = /(?:^|[^\d:])((?:\d{1,2}:)?\d{1,2}:\d{2})(?!\d|:)/;
 
     function abs(u) {
@@ -199,6 +204,100 @@
         return card;
     }
 
+    /** Tekst do porównań: małe litery, bez polskich znaków i interpunkcji (jak VideoSearchMatcher.normalize). */
+    function plain(text) {
+        return String(text || '').toLowerCase().replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/đ/g, 'd').replace(/ß/g, 's')
+            .normalize('NFD').replace(/\p{Mn}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    }
+
+    function pathOf(href) {
+        try {
+            return new URL(href).pathname.split('/').filter(Boolean).map(function (p) {
+                try { return decodeURIComponent(p); } catch (e) { return p; }
+            });
+        } catch (e) { return []; }
+    }
+
+    function addName(list, value) {
+        // Licznik filmów przy nazwie („Jan Nowak (12)”) nie należy do nazwy.
+        var name = clean(value).replace(/\s*\(?\d+\)?$/, function (m) { return /[()]/.test(m) ? '' : m; }).slice(0, 60);
+        if (name.length < 2 || list.length >= 12) return;
+        var key = plain(name);
+        if (key && !list.some(function (n) { return plain(n) === key; })) list.push(name);
+    }
+
+    /**
+     * Osoby ([a]) i tagi ([k]) kafelka: linki do działów i klasy wpisów WordPressa (`actors-jan-nowak`, `tag-koncert`).
+     * [box] to największy fragment strony należący tylko do tego filmu.
+     */
+    function labelsOf(box) {
+        var out = { a: [], k: [] };
+        var as = box.querySelectorAll('a[href]');
+        for (var i = 0; i < as.length && i < 40; i++) {
+            var parts = pathOf(abs(as[i].getAttribute('href')));
+            for (var j = 0; j + 1 < parts.length; j++) {
+                var list = PERSON_SECTION.test(parts[j]) ? out.a : TAG_SECTION.test(parts[j]) ? out.k : null;
+                if (!list) continue;
+                var text = clean(as[i].textContent);
+                addName(list, text.length >= 2 && text.length <= 60 ? text : parts[parts.length - 1].replace(/[-_+]+/g, ' '));
+                break;
+            }
+        }
+        for (var el = box, d = 0; el && d < 3; el = el.parentElement, d++) {
+            var cls = (el.getAttribute('class') || '').split(/\s+/);
+            if (!cls.some(function (c) { return /^post-\d+$/.test(c); })) continue;
+            cls.forEach(function (c) {
+                var cut = c.indexOf('-');
+                if (cut < 1) return;
+                var kind = c.slice(0, cut);
+                var name = c.slice(cut + 1).replace(/-/g, ' ');
+                // Klasy wyglądu („star-rating”, „model-card”) to nie nazwy.
+                if (/^(rating|ratings|card|item|items|list|link|name|names|box|wrap|wrapper|thumb|grid|info|count|label|title|block|\d+)( |$)/i.test(name)) return;
+                if (PERSON_SECTION.test(kind)) addName(out.a, name);
+                else if (TAG_SECTION.test(kind)) addName(out.k, name);
+            });
+            break;
+        }
+        return out;
+    }
+
+    /** Największy przodek każdej karty, w którym nie ma innego filmu: tam strony trzymają osoby i tagi. */
+    function boxesOf(entries) {
+        var counts = new Map();
+        entries.forEach(function (e) {
+            for (var el = e.card, d = 0; el && d < 12; el = el.parentElement, d++) counts.set(el, (counts.get(el) || 0) + 1);
+        });
+        return function (card) {
+            var box = card;
+            for (var d = 0; entries.length > 2 && d < 4; d++) {
+                var p = box.parentElement;
+                if (!p || counts.get(p) !== 1 || /^(BODY|HTML|MAIN|UL|OL|SECTION)$/.test(p.tagName)) break;
+                box = p;
+            }
+            return box;
+        };
+    }
+
+    /** Linki do działów szukanych nazw (window.__bgvsWant, znormalizowane): ostatnia część adresu to sama nazwa. */
+    function wantedLinks() {
+        var want = window.__bgvsWant;
+        if (!want || !want.length) return [];
+        var out = [];
+        var seen = {};
+        var as = document.querySelectorAll('a[href]');
+        for (var i = 0; i < as.length && i < 5000 && out.length < 12; i++) {
+            var u = sameOrigin(as[i].getAttribute('href'));
+            if (!u || seen[u]) continue;
+            var parts = pathOf(u);
+            if (parts.length < 2) continue;
+            var name = plain(parts[parts.length - 1].replace(/\.(html?|php)$/i, ''));
+            if (want.indexOf(name) < 0) continue;
+            seen[u] = 1;
+            out.push({ u: u, n: want.indexOf(name) });
+        }
+        return out;
+    }
+
     function collect() {
         var thumbs = document.querySelectorAll(THUMB);
         var limit = Math.min(thumbs.length, MAX_THUMBS);
@@ -239,20 +338,31 @@
         var found = new Map();
         var budget = 5000;
 
-        function put(url, title, image, sec, order) {
+        function put(url, title, image, sec, order, people, tags) {
             var u = abs(url);
             if (!u || !/^https?:/.test(u) || urlKey(u) === urlKey(location.href)) return;
             var key = urlKey(u);
             var old = found.get(key);
-            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order };
+            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order, a: people || [], k: tags || [] };
             if (!old) found.set(key, item);
-            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; }
+            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; if (!old.a.length) old.a = item.a; if (!old.k.length) old.k = item.k; }
         }
 
         function first(value) {
             if (Array.isArray(value)) value = value[0];
             if (value && typeof value === 'object') value = value.url || value.contentUrl || value['@id'];
             return typeof value === 'string' ? value : '';
+        }
+
+        /** Nazwy z `actor` albo `keywords`: napis z przecinkami, lista napisów lub obiektów z `name`. */
+        function names(value, split) {
+            var list = [];
+            [].concat(value || []).slice(0, 20).forEach(function (v) {
+                var text = v && typeof v === 'object' ? v.name : v;
+                if (typeof text !== 'string') return;
+                (split ? text.split(',') : [text]).forEach(function (t) { addName(list, t); });
+            });
+            return list;
         }
 
         function string(value) { return typeof value === 'string' ? value : ''; }
@@ -265,7 +375,7 @@
             var image = abs(first(node.thumbnailUrl) || first(node.thumbnail) || first(node.image));
             // Pozycja listy bez typu filmu liczy się tylko z miniaturą, żeby lista działów nie udawała filmów.
             if (types.some(function (t) { return VIDEO.test(t); }) || (inList && image && node.name)) {
-                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size);
+                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size, names(node.actor || node.actors), names(node.keywords, true));
             }
             for (var key in node) {
                 if (node[key] && typeof node[key] === 'object') walk(node[key], key === 'itemListElement' || (inList && key === 'item'));
@@ -288,7 +398,7 @@
                 return el.getAttribute('content') || el.getAttribute('href') || el.getAttribute('src') || el.getAttribute('datetime') || clean(el.textContent);
             };
             var link = scopes[s].querySelector('a[href]');
-            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size);
+            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size, names(prop('actor')), names(prop('keywords'), true));
         }
         return found;
     }
@@ -322,18 +432,27 @@
         list.forEach(function (g, i) { g.items.forEach(function (e) { rank.set(e, i); }); });
         var out = [];
         var urls = new Set();
+        var boxOf = boxesOf(entries);
+        function labelled(item, a, k) {
+            if (a.length) item.a = a;
+            if (k.length) item.k = k;
+            return item;
+        }
         entries.forEach(function (e) {
             if (urls.has(e.href) || out.length >= MAX_ITEMS) return;
-            var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0 };
+            var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0, a: [], k: [] };
             var title = fullTitle(titleOf(e.card, e.a, e.node), data.t);
             if (!title) return;
             urls.add(e.href);
-            out.push({ u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) });
+            var labels = labelsOf(boxOf(e.card));
+            data.a.forEach(function (n) { addName(labels.a, n); });
+            data.k.forEach(function (n) { addName(labels.k, n); });
+            out.push(labelled({ u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) }, labels.a, labels.k));
         });
         if (out.length === 0) {
             // Kafelków nie ma albo mają nieznaną budowę, a strona sama podaje listę filmów. Jeden lub dwa to za mało na listę.
             var listed = Array.from(known.values()).filter(function (v) { return v.t; }).sort(function (a, b) { return a.order - b.order; });
-            if (listed.length >= 3) return listed.slice(0, MAX_ITEMS).map(function (v) { return { u: v.u, t: v.t, i: v.i, d: v.d, g: 0 }; });
+            if (listed.length >= 3) return listed.slice(0, MAX_ITEMS).map(function (v) { return labelled({ u: v.u, t: v.t, i: v.i, d: v.d, g: 0 }, v.a, v.k); });
         }
         return out;
     }
@@ -519,10 +638,12 @@
 
     var pg = pager();
     var items = extract();
+    var heading = document.querySelector('h1');
     var scroller = document.scrollingElement || document.documentElement;
     return {
         rs: document.readyState, code: httpCode(), url: location.href, title: document.title || '', items: items, next: findNext(pg),
         pl: pg.links, cur: pg.cur, more: findMore(), doc: window.__bgvsDoc, quiet: Date.now() - (window.__bgvsMut || 0),
+        hd: heading ? clean(heading.textContent).slice(0, 150) : '', sl: wantedLinks(),
         wp: isWordPress(), lz: lazyCount(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
     };
-})()
+};

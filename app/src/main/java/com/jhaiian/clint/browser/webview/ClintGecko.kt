@@ -319,9 +319,23 @@ object ClintGecko {
                         .distinct().forEach { it.onBundleRegistrationFailed() }
                 }
             }
+            "videoPage" -> videoPageWaiters.remove(msg.optInt("id"))?.invoke(msg.optJSONObject("res"))
             "cookiesRes" -> cookieWaiters.remove(msg.optInt("id"))?.invoke(msg.optString("cookie"))
             "ckRes" -> cookieOpWaiters.remove(msg.optInt("id"))?.invoke(msg.opt("res")?.takeIf { it !== JSONObject.NULL })
         }
+    }
+
+    private val videoPageWaiters = ConcurrentHashMap<Int, (JSONObject?) -> Unit>()
+    private val videoPageSeq = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Odczyt listy filmów z pobranego [html] w tle rozszerzenia. [done] dostaje null, gdy tło nie działa; zwraca funkcję przerywającą. */
+    fun readVideoPage(html: String, url: String, want: List<String>, done: (JSONObject?) -> Unit): () -> Unit {
+        val port = bgPort
+        if (port == null) { done(null); return {} }
+        val id = videoPageSeq.incrementAndGet()
+        videoPageWaiters[id] = done
+        port.postMessage(JSONObject().put("k", "videoPage").put("id", id).put("html", html).put("url", url).put("want", org.json.JSONArray(want)))
+        return { videoPageWaiters.remove(id) }
     }
 
     private fun postToBackground(msg: JSONObject) {

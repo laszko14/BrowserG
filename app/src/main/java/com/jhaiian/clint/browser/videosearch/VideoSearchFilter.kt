@@ -12,7 +12,8 @@ internal class SearchQuery private constructor(val text: String, val phrases: Li
         private val PART = Regex("([-−])?(?:[$QUOTES]([^$QUOTES]+)[$QUOTES]|([\\p{L}\\p{N}]\\S*))|\\S+")
         private val QUOTE = Regex("[$QUOTES]")
 
-        fun parse(input: String): SearchQuery {
+        /** [optional]: pole dodatkowe, które może zawierać same wykluczenia albo nic. */
+        fun parse(input: String, optional: Boolean = false): SearchQuery {
             val raw = input.trim()
             val words = ArrayList<String>()
             val phrases = ArrayList<String>()
@@ -27,7 +28,7 @@ internal class SearchQuery private constructor(val text: String, val phrases: Li
             }
             val text = words.filter { it.isNotEmpty() }.joinToString(" ")
             // Same wykluczenia to nie zapytanie: szukamy wtedy dosłownie tego, co wpisano.
-            return if (text.isEmpty()) SearchQuery(raw, emptyList(), emptyList()) else SearchQuery(text, phrases.distinct(), excluded.distinct())
+            return if (text.isEmpty() && !optional) SearchQuery(raw, emptyList(), emptyList()) else SearchQuery(text, phrases.distinct(), excluded.distinct())
         }
 
         /** Lista słów i fraz w cudzysłowach z pola „Bez słów”; przecinki i minusy są dozwolone. */
@@ -61,7 +62,8 @@ internal data class ViewFilter(
             val members = row.members
             durationFits(members) && (!severalSites || !merged || row.sites > 1) && run {
                 if (without.isEmpty() && phrases.isEmpty()) return@run true
-                val titles = members.map { " ${it.normalizedTitle} " }
+                // Wykluczenia i frazy sprawdzamy też w tagach, jeśli strona je podała.
+                val titles = members.map { m -> " ${m.normalizedTitle} " + m.tags.joinToString("") { "| ${VideoSearchMatcher.normalize(it)} " } }
                 without.none { w -> titles.any { w in it } } && phrases.all { p -> titles.any { p in it } }
             }
         }

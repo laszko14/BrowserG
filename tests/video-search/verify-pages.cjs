@@ -6,7 +6,7 @@ const path = require('path');
 
 const assets = path.join(__dirname, '../../app/src/main/assets/JavaScript');
 const read = (f) => fs.readFileSync(path.join(assets, f), 'utf8');
-const extract = read('video_search_extract.js').trim().replace(/;$/, '');
+const extract = require('./extract.cjs');
 const actions = read('video_search_actions.js');
 const sample = read('video_search_sample.js');
 const act = (name) => `window.__bgvsAct=${JSON.stringify(name)};window.__bgvsArg='';\n${actions}`;

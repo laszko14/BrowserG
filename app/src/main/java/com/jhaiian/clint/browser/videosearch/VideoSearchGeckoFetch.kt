@@ -18,6 +18,9 @@ import kotlin.coroutines.resumeWithException
 /** Odpowiedź serwera: kod, typ treści (bez parametrów) i treść; [bytes] puste, gdy kod nie oznacza powodzenia. */
 internal class FetchedBytes(val code: Int, val type: String, val bytes: ByteArray)
 
+/** Pobrana strona: końcowy adres, treść jako tekst i ślady odmowy (wyzwanie dla przeglądarki, `Retry-After`). */
+internal class FetchedPage(val code: Int, val url: String, val html: String, val challenge: Boolean, val retryAfter: String)
+
 /**
  * Pobieranie przez sieć silnika Gecko, z ciasteczkami ukrytych kart wyszukiwarki (te same dane co domyślny profil).
  * Używane tam, gdzie zwykły klient HTTP dostaje odmowę, oraz do stron filmów przy uzupełnianiu długości.
@@ -39,9 +42,26 @@ internal object GeckoFetch {
         }
     }
 
-    private suspend fun request(url: String, referer: String): WebResponse = withContext(Dispatchers.Main) {
+    /** Strona wyników jako tekst, z nagłówkami jak przy otwieraniu strony. Zasady błędów jak w [get]. */
+    suspend fun page(url: String, maxBytes: Int): FetchedPage {
+        val headers = mapOf("Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "User-Agent" to ClintGecko.defaultUserAgent()).filterValues { it.isNotEmpty() }
+        val response = withTimeoutOrNull(TIMEOUT_MS) { request(url, "", headers) } ?: throw IOException("timeout")
+        return withContext(Dispatchers.IO) {
+            response.setReadTimeoutMillis(TIMEOUT_MS)
+            fun header(name: String) = response.headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value.orEmpty()
+            val type = header("content-type")
+            val html = type.isEmpty() || "html" in type.lowercase()
+            val bytes = response.body.use { body -> if (response.statusCode in 200..299 && html && body != null) read(body, maxBytes, false) else ByteArray(0) }
+            FetchedPage(response.statusCode, response.uri, PageText.decode(bytes, type), "challenge" in header("cf-mitigated").lowercase(), header("retry-after").take(40))
+        }
+    }
+
+    /** Otwiera połączenie z serwerem, zanim będzie potrzebne; nieużyte silnik sam zamknie. */
+    fun warmUp(url: String) { runCatching { executor.speculativeConnect(url) } }
+
+    private suspend fun request(url: String, referer: String, headers: Map<String, String> = emptyMap()): WebResponse = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { cont ->
-            val request = WebRequest.Builder(url).apply { if (referer.isNotEmpty()) referrer(referer) }.build()
+            val request = WebRequest.Builder(url).apply { if (referer.isNotEmpty()) referrer(referer); headers.forEach { (k, v) -> header(k, v) } }.build()
             executor.fetch(request, GeckoWebExecutor.FETCH_FLAGS_NONE).accept(
                 { response ->
                     if (response == null) { if (cont.isActive) cont.resumeWithException(IOException("empty")) }

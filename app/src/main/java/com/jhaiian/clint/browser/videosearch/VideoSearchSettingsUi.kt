@@ -82,8 +82,14 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     var sources by remember { mutableStateOf(VideoSearchPrefs.sources(prefs)) }
     var limit by remember { mutableStateOf(VideoSearchPrefs.limitSetting(prefs)) }
     var pages by remember { mutableStateOf(VideoSearchPrefs.pagesSetting(prefs)) }
+    val cacheContext = androidx.compose.ui.platform.LocalContext.current
     var parallel by remember { mutableStateOf(VideoSearchPrefs.parallel(prefs)) }
     var fillDurations by remember { mutableStateOf(VideoSearchPrefs.fillDurations(prefs)) }
+    var useSections by remember { mutableStateOf(VideoSearchPrefs.useSections(prefs)) }
+    var fastAccept by remember { mutableStateOf(VideoSearchPrefs.fastAccept(prefs)) }
+    var fastFetch by remember { mutableStateOf(VideoSearchPrefs.fastFetch(prefs)) }
+    var twoPages by remember { mutableStateOf(VideoSearchPrefs.twoPages(prefs)) }
+    var useCache by remember { mutableStateOf(VideoSearchPrefs.useCache(prefs)) }
     var lightTabs by remember { mutableStateOf(VideoSearchPrefs.lightTabs(prefs)) }
     var sensitivity by remember { mutableStateOf(VideoSearchPrefs.sensitivity(prefs)) }
     var merge by remember { mutableStateOf(VideoSearchPrefs.mergeConfig(prefs)) }
@@ -193,6 +199,31 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                 SettingRow(stringResource(R.string.video_search_parallel_title), stringResource(R.string.video_search_parallel_summary)) {
                     Stepper(parallel.toString(), { parallel = (parallel - 1).coerceAtLeast(1); prefs.edit().putInt(VideoSearchPrefs.PREF_PARALLEL, parallel).apply() },
                         { parallel = (parallel + 1).coerceAtMost(4); prefs.edit().putInt(VideoSearchPrefs.PREF_PARALLEL, parallel).apply() })
+                }
+            }
+            item {
+                SettingRow(stringResource(R.string.video_search_sections_title), stringResource(R.string.video_search_sections_summary)) {
+                    Switch(checked = useSections, onCheckedChange = { useSections = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_USE_SECTIONS, it).apply() })
+                }
+            }
+            item {
+                SettingRow(stringResource(R.string.video_search_fast_title), stringResource(R.string.video_search_fast_summary)) {
+                    Switch(checked = fastAccept, onCheckedChange = { fastAccept = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_FAST_ACCEPT, it).apply() })
+                }
+            }
+            item {
+                SettingRow(stringResource(R.string.video_search_fetch_title), stringResource(R.string.video_search_fetch_summary)) {
+                    Switch(checked = fastFetch, onCheckedChange = { fastFetch = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_FAST_FETCH, it).apply() })
+                }
+            }
+            item {
+                SettingRow(stringResource(R.string.video_search_two_pages_title), stringResource(R.string.video_search_two_pages_summary)) {
+                    Switch(checked = twoPages, onCheckedChange = { twoPages = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_TWO_PAGES, it).apply() })
+                }
+            }
+            item {
+                SettingRow(stringResource(R.string.video_search_cache_title), stringResource(R.string.video_search_cache_summary)) {
+                    Switch(checked = useCache, onCheckedChange = { useCache = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_CACHE, it).apply(); if (!it) VideoSearchCache.clear(cacheContext) })
                 }
             }
             item {
@@ -393,8 +424,13 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
     var mode by remember(d) { mutableStateOf(d.source.mode) }
     var start by remember(d) { mutableStateOf(d.source.pageStart) }
     var trustOrder by remember(d) { mutableStateOf(d.source.trustOrder) }
+    var alwaysTab by remember(d) { mutableStateOf(d.source.alwaysTab) }
+    var person by remember(d) { mutableStateOf(d.source.personTemplate) }
+    var tag by remember(d) { mutableStateOf(d.source.tagTemplate) }
+    var sections by remember(d) { mutableStateOf(if (d.isNew) emptyMap() else SectionKind.entries.associateWith { VideoSearchPrefs.section(prefs, d.source.id, it).template }.filterValues { it.isNotEmpty() }) }
     var stepText by remember(d) { mutableStateOf(d.source.pageStep.toString()) }
     var learned by remember(d) { mutableStateOf(if (d.isNew) null else VideoSearchPrefs.learnedPaging(prefs, d.source.id)) }
+    val sectionsValid = listOf(person, tag).all { it.isEmpty() || SectionPatterns.isValid(it) }
     val valid = VideoSearchPrefs.isValidTemplate(template)
     val step = stepText.toIntOrNull()?.coerceIn(1, 1000) ?: 1
     AlertDialog(
@@ -436,6 +472,26 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
                     }
                     Switch(checked = trustOrder, onCheckedChange = { trustOrder = it })
                 }
+                Row(Modifier.fillMaxWidth().clickable { alwaysTab = !alwaysTab }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(stringResource(R.string.video_search_always_tab), color = colors.popupText, fontSize = 14.sp)
+                        Text(stringResource(R.string.video_search_always_tab_help), color = colors.secondaryText, fontSize = 12.sp)
+                    }
+                    Switch(checked = alwaysTab, onCheckedChange = { alwaysTab = it })
+                }
+                listOf(
+                    Triple(SectionKind.PERSON, R.string.video_search_section_person, person), Triple(SectionKind.TAG, R.string.video_search_section_tag, tag)
+                ).forEach { (kind, label, value) ->
+                    OutlinedTextField(value = value, onValueChange = { v -> v.trim().take(500).let { if (kind == SectionKind.PERSON) person = it else tag = it } },
+                        modifier = Modifier.fillMaxWidth(), maxLines = 3, label = { Text(stringResource(label)) },
+                        placeholder = { Text(sections[kind] ?: "https://…/{name}/") }, isError = value.isNotEmpty() && !SectionPatterns.isValid(value))
+                }
+                Text(stringResource(R.string.video_search_section_help), color = if (sectionsValid) colors.secondaryText else colors.colorError, fontSize = 12.sp)
+                if (sections.isNotEmpty()) {
+                    TextButton(onClick = { SectionKind.entries.forEach { VideoSearchPrefs.saveSection(prefs, d.source.id, it, null) }; sections = emptyMap() }) {
+                        Text(stringResource(R.string.video_search_section_forget), color = colors.primary, fontSize = 12.sp)
+                    }
+                }
                 learned?.let { l ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.video_search_learned, modeLabel(l.mode)), color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -447,10 +503,11 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = {
+            TextButton(enabled = valid && sectionsValid, onClick = {
                 val fallback = runCatching { android.net.Uri.parse(template.replace("{q}", "x")).host }.getOrNull()?.removePrefix("www.").orEmpty()
-                onSave(d.source.copy(name = name.trim().ifEmpty { fallback.ifEmpty { template } }, template = template.trim(), mode = mode, pageStart = start, pageStep = step, trustOrder = trustOrder))
-            }) { Text(stringResource(R.string.video_search_save), color = if (valid) colors.primary else colors.secondaryText) }
+                onSave(d.source.copy(name = name.trim().ifEmpty { fallback.ifEmpty { template } }, template = template.trim(), mode = mode, pageStart = start, pageStep = step, trustOrder = trustOrder,
+                    personTemplate = person, tagTemplate = tag, alwaysTab = alwaysTab))
+            }) { Text(stringResource(R.string.video_search_save), color = if (valid && sectionsValid) colors.primary else colors.secondaryText) }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }
     )
@@ -475,7 +532,7 @@ private fun SmallChip(text: String, selected: Boolean, onClick: () -> Unit) {
 private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, engine: VideoSearchEngine, onClose: () -> Unit) {
     val colors = LocalClintColors.current
     val context = LocalContext.current
-    var query by remember { mutableStateOf(VideoSearchPrefs.history(prefs).firstOrNull()?.query ?: "video") }
+    var query by remember { mutableStateOf(VideoSearchPrefs.history(prefs).firstOrNull()?.let { SearchRequest(SearchForm.parse(it.query)).siteText } ?: "video") }
     var running by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
     var runQuery by remember { mutableStateOf("") }
@@ -583,7 +640,7 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
 private fun TestAllDialog(list: List<SearchSource>, prefs: SharedPreferences, engine: VideoSearchEngine, onClose: () -> Unit) {
     val colors = LocalClintColors.current
     val context = LocalContext.current
-    var query by remember { mutableStateOf(VideoSearchPrefs.history(prefs).firstOrNull()?.query ?: "video") }
+    var query by remember { mutableStateOf(VideoSearchPrefs.history(prefs).firstOrNull()?.let { SearchRequest(SearchForm.parse(it.query)).siteText } ?: "video") }
     var index by remember { mutableStateOf(-1) }
     var running by remember { mutableStateOf(false) }
     // Zapytanie, z którym naprawdę szukano: raport maskuje właśnie je, nawet gdy pole zmieniono po teście.

@@ -21,7 +21,12 @@ internal data class SearchSource(
     val pageStart: Int = 1,
     val pageStep: Int = 1,
     /** Czy kolejność wyników na stronie coś mówi (sortuje według trafności); wtedy pomaga ustawić naszą listę. */
-    val trustOrder: Boolean = true
+    val trustOrder: Boolean = true,
+    /** Adresy działów wpisane ręcznie ([SectionPatterns]); puste = nauczone automatycznie. */
+    val personTemplate: String = "",
+    val tagTemplate: String = "",
+    /** Zawsze czytaj w ukrytej karcie, nigdy z samego pobranego HTML. */
+    val alwaysTab: Boolean = false
 ) {
     val host: String
         get() = runCatching { android.net.Uri.parse(template.replace("{q}", "x").replace("{page}", "1")).host }.getOrNull()
@@ -48,7 +53,11 @@ internal data class SearchResult(
     val sourceId: String,
     val sourceName: String,
     val score: Float,
-    val position: Int = 0
+    val position: Int = 0,
+    /** Osoby i tagi podane przez stronę oraz dowód, że film pasuje do szukanej osoby lub tagu. */
+    val people: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val proof: Proof = Proof.NONE
 ) {
     /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */
     val normalizedTitle: String by lazy(LazyThreadSafetyMode.NONE) { VideoSearchMatcher.normalize(title) }
@@ -70,6 +79,8 @@ internal data class ResultRow(val primary: SearchResult, val alternates: List<Se
     /** Liczba różnych stron w grupie. */
     val sites: Int get() = members.distinctBy { it.sourceId }.size
     val members: List<SearchResult> get() = listOf(primary) + alternates
+    /** Dowód całej grupy: wystarczy jedna strona, która potwierdza osobę lub tag. */
+    val proof: Proof get() = members.minBy { if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 1 else 2 }.proof
 }
 
 internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE }
@@ -131,6 +142,13 @@ internal object VideoSearchPrefs {
     const val PREF_LEARNED_PAGING = "video_search_learned_paging"
     const val PREF_COOLDOWNS = "video_search_cooldowns"
     const val PREF_LIGHT_TABS = "video_search_light_tabs"
+    const val PREF_FAST_FETCH = "video_search_fast_fetch"
+    const val PREF_TWO_PAGES = "video_search_two_pages"
+    const val PREF_CACHE = "video_search_cache"
+    const val PREF_ROUTES = "video_search_routes"
+    const val PREF_SECTIONS = "video_search_sections"
+    const val PREF_USE_SECTIONS = "video_search_use_sections"
+    const val PREF_FAST_ACCEPT = "video_search_fast_accept"
     const val PREF_FILL_DURATIONS = "video_search_fill_durations"
     const val PREF_NEEDS_IMAGES = "video_search_needs_images"
     private const val LAST_FILE = "video_search_last.json"
@@ -144,7 +162,7 @@ internal object VideoSearchPrefs {
     const val MAX_PAGES = 999
     /** Bezpiecznik przy „bez limitu” stron: zwykle wcześniej kończy koniec wyników. */
     const val UNLIMITED_PAGES = 1000
-    const val DEFAULT_PARALLEL = 2
+    const val DEFAULT_PARALLEL = 3
     const val MAX_HISTORY = 30
     const val MAX_SOURCES = 40
 
@@ -197,7 +215,7 @@ internal object VideoSearchPrefs {
                         SearchSource(
                             o.optString("id").ifEmpty { newId() }, o.optString("name").ifBlank { template }, template, o.optBoolean("enabled", true),
                             PagingMode.parse(o.optString("mode")), o.optInt("start", 1).coerceIn(0, 1), o.optInt("step", 1).coerceIn(1, 1000),
-                            o.optBoolean("order", true)
+                            o.optBoolean("order", true), o.optString("person"), o.optString("tag"), o.optBoolean("tab")
                         )
                     )
                 }
@@ -211,6 +229,7 @@ internal object VideoSearchPrefs {
             array.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("template", it.template).put("enabled", it.enabled)
                     .put("mode", it.mode.name).put("start", it.pageStart).put("step", it.pageStep).put("order", it.trustOrder)
+                    .put("person", it.personTemplate).put("tag", it.tagTemplate).put("tab", it.alwaysTab)
             )
         }
         prefs.edit().putString(PREF_SOURCES, array.toString()).apply()
@@ -237,6 +256,32 @@ internal object VideoSearchPrefs {
     /** Czy po szukaniu sprawdzać brakujące długości na stronach filmów (tylko przy scalaniu po nazwie i długości). */
     fun fillDurations(prefs: SharedPreferences) = prefs.getBoolean(PREF_FILL_DURATIONS, true)
 
+    /** Czy pokazywać pierwszą stabilną listę bez czekania na koniec wczytywania ([PageAcceptance]). */
+    fun fastAccept(prefs: SharedPreferences) = prefs.getBoolean(PREF_FAST_ACCEPT, true)
+
+    /** Czy czytać strony z samego pobranego HTML, gdy daje to samo co karta ([RouteInfo]). */
+    fun fastFetch(prefs: SharedPreferences) = prefs.getBoolean(PREF_FAST_FETCH, true)
+    fun twoPages(prefs: SharedPreferences) = prefs.getBoolean(PREF_TWO_PAGES, true)
+    fun useCache(prefs: SharedPreferences) = prefs.getBoolean(PREF_CACHE, true)
+
+    fun route(prefs: SharedPreferences, id: String): RouteInfo =
+        RouteInfo.parse(runCatching { JSONObject(prefs.getString(PREF_ROUTES, null) ?: "{}") }.getOrNull()?.optJSONObject(id))
+
+    fun saveRoute(prefs: SharedPreferences, id: String, value: RouteInfo?) {
+        val root = runCatching { JSONObject(prefs.getString(PREF_ROUTES, null) ?: "{}") }.getOrDefault(JSONObject())
+        if (value == null) root.remove(id) else root.put(id, value.toJson())
+        prefs.edit().putString(PREF_ROUTES, root.toString()).apply()
+    }
+
+    /** Czy przy szukaniu osoby lub tagu korzystać z działów stron. */
+    fun useSections(prefs: SharedPreferences) = prefs.getBoolean(PREF_USE_SECTIONS, true)
+
+    fun section(prefs: SharedPreferences, id: String, kind: SectionKind): LearnedSection = SectionStore.get(prefs.getString(PREF_SECTIONS, null), id, kind)
+
+    fun saveSection(prefs: SharedPreferences, id: String, kind: SectionKind, value: LearnedSection?) {
+        prefs.edit().putString(PREF_SECTIONS, SectionStore.put(prefs.getString(PREF_SECTIONS, null), id, kind, value)).apply()
+    }
+
     /** Czy ukryte karty pomijają obrazki, fonty i filmy. */
     fun lightTabs(prefs: SharedPreferences) = prefs.getBoolean(PREF_LIGHT_TABS, true)
 
@@ -256,6 +301,8 @@ internal object VideoSearchPrefs {
         saveLearnedPaging(prefs, id, null)
         saveCooldown(prefs, id, null)
         saveNeedsImages(prefs, id, null)
+        SectionKind.entries.forEach { saveSection(prefs, id, it, null) }
+        saveRoute(prefs, id, null)
     }
 
     /** Przerwa po odmowie strony; także już miniona, bo jej stopień decyduje o długości następnej. */
@@ -312,27 +359,35 @@ internal object VideoSearchPrefs {
 
     /** Ostatnie wyniki (zapisane w pliku, żeby nie rozdymać preferencji). Wywołuj poza głównym wątkiem. */
     fun saveLast(context: Context, query: String, results: List<SearchResult>) {
-        val array = JSONArray()
-        results.take(400).forEach {
-            array.put(JSONObject().put("u", it.url).put("t", it.title).put("i", it.thumbUrl).put("d", it.durationSec)
-                .put("s", it.sourceId).put("n", it.sourceName).put("c", it.score.toDouble()).put("p", it.position))
-        }
-        runCatching { File(context.filesDir, LAST_FILE).writeText(JSONObject().put("q", query).put("r", array).toString()) }
+        runCatching { File(context.filesDir, LAST_FILE).writeText(JSONObject().put("q", query).put("r", resultsToJson(results.take(400))).toString()) }
     }
 
     fun loadLast(context: Context): Pair<String, List<SearchResult>>? = runCatching {
         val file = File(context.filesDir, LAST_FILE)
         if (!file.exists()) return null
         val root = JSONObject(file.readText())
-        val array = root.getJSONArray("r")
-        val list = buildList {
-            for (i in 0 until array.length()) {
-                val o = array.getJSONObject(i)
-                add(SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p")))
-            }
-        }
-        root.optString("q") to list
+        root.optString("q") to resultsFromJson(root.getJSONArray("r"))
     }.getOrNull()
+
+    fun resultsToJson(results: List<SearchResult>): JSONArray = JSONArray().also { array ->
+        results.forEach {
+            array.put(JSONObject().put("u", it.url).put("t", it.title).put("i", it.thumbUrl).put("d", it.durationSec)
+                .put("s", it.sourceId).put("n", it.sourceName).put("c", it.score.toDouble()).put("p", it.position).apply {
+                    if (it.people.isNotEmpty()) put("a", JSONArray(it.people))
+                    if (it.tags.isNotEmpty()) put("g", JSONArray(it.tags))
+                    if (it.proof != Proof.NONE) put("e", it.proof.name)
+                })
+        }
+    }
+
+    fun resultsFromJson(array: JSONArray): List<SearchResult> = (0 until array.length()).map { i ->
+        val o = array.getJSONObject(i)
+        SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p"),
+            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")))
+    }
+
+    /** Napisy z tablicy JSON; pusta lista, gdy jej nie ma. */
+    fun strings(array: JSONArray?): List<String> = if (array == null) emptyList() else (0 until array.length()).map { array.optString(it) }.filter { it.isNotEmpty() }
 
     /** Decyzje „to nie ten sam film”. Wywołuj poza głównym wątkiem. */
     fun loadNotSame(context: Context): NotSame =

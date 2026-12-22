@@ -11,6 +11,7 @@ import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.browser.webview.ClintWebViewClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** Stan jednej strony na pasku postępu. */
@@ -56,19 +58,29 @@ internal class SearchListener(
     val onBatch: (List<SearchResult>) -> Unit,
     val onFinished: () -> Unit,
     val onPage: (String, PageReport) -> Unit = { _, _ -> },
-    val onLog: (String, String) -> Unit = { _, _ -> }
+    val onLog: (String, String) -> Unit = { _, _ -> },
+    /** Wyniki już pokazane, którym strona dopisała później miniaturę albo długość. */
+    val onUpdate: (List<SearchResult>) -> Unit = {}
 )
 
 /**
  * Stan czytania jednej strony w bieżącym wyszukiwaniu; zostaje po zakończeniu, żeby „Załaduj więcej” mogło dociągnąć
  * kolejną stronę wyników od miejsca, w którym skończono.
  */
-private class SourceCursor(val source: SearchSource, val query: String) {
+private class SourceCursor(val source: SearchSource, val request: SearchRequest) {
+    val query: String = request.siteText
     /** Klucze ([PagePatterns.canonical]) wszystkich już widzianych pozycji i odwiedzonych adresów. */
     val seen = HashSet<String>()
     val visited = HashSet<String>()
     var page = 0
     var found = 0
+    /** Ile oddano filmów niepotwierdzonych i wskazujących kogoś innego (tylko przy szukaniu osoby lub tagu). */
+    var unsure = 0
+    var other = 0
+    /** Filmy, o których wiadomo na razie za mało: dział osoby może je później potwierdzić. Klucz jak w [seen]. */
+    val known = HashMap<String, KnownVideo>()
+    /** Działy i dodatkowe zapytania; null, dopóki ich nie szukano. */
+    var extras: List<ExtraList>? = null
     /** Ile filmów z głównej listy strony już widziano, także odrzuconych: numer miejsca następnego. */
     var position = 0
     var mode: PagingMode? = null
@@ -93,13 +105,37 @@ private class SourceCursor(val source: SearchSource, val query: String) {
     var lastChallenge = false
     var lastRetryAfter = ""
     var reason = StopReason.NONE
-    val exhausted: Boolean get() = reason == StopReason.NO_NEW || reason == StopReason.NO_PAGINATION || reason == StopReason.END ||
+    /** Strona pobrana przy sprawdzaniu wzorca adresu ([PagePatterns.canonical] → odczyt), żeby nie pobierać jej drugi raz. */
+    var checkedPage: Pair<String, JSONObject>? = null
+    /** Strony pobierane z wyprzedzeniem ([PagePatterns.canonical] adresu → odczyt), najwyżej dwie naraz. */
+    val ahead = LinkedHashMap<String, Deferred<JSONObject>>()
+    /** Wzorzec wskazał inny adres niż link „Następna”: dalej już bez wyprzedzania. */
+    var aheadMissed = false
+    /** Pierwszą stronę przeczytano bez karty; dalsze też tak idą, dopóki się da. */
+    var light = false
+    /** Filmy z głównej listy pierwszej strony otwartej w karcie, do porównania z lekkim odczytem. */
+    var tabKeys: Set<String> = emptySet()
+    val timing = SourceTiming(SystemClock.elapsedRealtime(), System.currentTimeMillis())
+    val exhausted: Boolean get() = mainExhausted && extras.orEmpty().none { it.next != null }
+    /** Zwykłe wyniki strony się skończyły; działy mogą mieć jeszcze kolejne strony. */
+    val mainExhausted: Boolean get() = reason == StopReason.NO_NEW || reason == StopReason.NO_PAGINATION || reason == StopReason.END ||
         reason == StopReason.ERROR || reason == StopReason.NO_RESULTS || reason.needsAttention
+}
+
+/** Ukryta karta jednej strony, tworzona dopiero wtedy, gdy jest potrzebna. [gate]: limit kart, w którym zajmuje miejsce. */
+private class Tab(val cursor: SourceCursor) {
+    var view: ClintWebView? = null
+    var gate: Semaphore? = null
+}
+
+/** Film oceniony w trybie osoby lub tagu: [sections] to numery szukanych nazw, w których działach go widziano. */
+private class KnownVideo(var result: SearchResult, val side: Boolean, var shown: Boolean) {
+    val sections = HashSet<Int>()
 }
 
 /**
  * Silnik wyszukiwania: dla każdej wybranej strony ładuje adres wyszukiwania w ukrytej karcie GeckoView
- * (osobna sesja, poza kartami użytkownika), czyta listę wyników skryptem `video_search_extract.js`
+ * (osobna sesja, poza kartami użytkownika), czyta listę wyników skryptem `clint-ext/video_search_extract.js`
  * i zwraca dopasowane wyniki. Kolejne strony wyników: link „Następna”, wzorzec adresu, przycisk „Pokaż więcej”
  * albo przewijanie (tryb wybrany przy stronie albo wykryty automatycznie i zapamiętany). Karty są sprzątane zaraz
  * po zakończeniu, jednocześnie działa ograniczona liczba.
@@ -112,15 +148,26 @@ internal class VideoSearchEngine(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope
 ) {
-    private val extractScript: String by lazy { asset("JavaScript/video_search_extract.js") }
+    private val extractScript: String by lazy { "(" + asset("clint-ext/video_search_extract.js").substringAfter("var bgvsExtract = ").trim().removeSuffix(";") + ")(document, location, window, getComputedStyle)" }
     private val actionsScript: String by lazy { asset("JavaScript/video_search_actions.js") }
     private val sampleScript: String by lazy { asset("JavaScript/video_search_sample.js") }
     private val live = LinkedHashSet<ClintWebView>()
     private val runs = ArrayList<Job>()
     private var gate: Semaphore? = null
+    /** Osobny limit lekkich odczytów: nie zajmują pamięci na karty. */
+    private val lightGate = Semaphore(LIGHT_PARALLEL)
+    /** Porównania obu dróg po zakończeniu strony; nie wstrzymują końca wyszukiwania. */
+    private val probes = ArrayList<Job>()
     private val cursors = LinkedHashMap<String, SourceCursor>()
     /** Ostatni stan wczytywania karty (do logu, gdy minął czas). */
     private val navDiag = HashMap<ClintWebView, String>()
+    /** Ostatni dokument odczytany w każdej karcie: po przejściu na nowy adres jego odczyty trzeba pominąć. */
+    private val lastDoc = HashMap<ClintWebView, String>()
+    /** Szukane nazwy, których działów odczyt ma wypatrywać wśród linków (przedrostek skryptu odczytu). */
+    private val wanted = HashMap<ClintWebView, String>()
+    private val loader = PageLoader({ v, script -> evaluate(v, script) }, ::extractFor)
+    /** Szybkie przyjmowanie wyników; wyłączone wraca do czekania na pełne wczytanie strony. */
+    private val fast: Boolean get() = VideoSearchPrefs.fastAccept(prefs)
     private val fetchPrefix: String by lazy { extractScript.trim().removeSuffix(";") }
 
     val running: Boolean get() = runs.any { it.isActive }
@@ -130,11 +177,19 @@ internal class VideoSearchEngine(
     fun cancel() {
         runs.forEach { it.cancel() }
         runs.clear()
+        probes.forEach { it.cancel() }
+        probes.clear()
         destroyAllNow()
     }
 
     /** Zwalnia wszystkie ukryte karty; wywołaj w onDestroy ekranu. */
     fun release() = cancel()
+
+    /** Zatrzymuje wszystko i zapomina strony ostatniego wyszukiwania. */
+    fun reset() {
+        cancel()
+        cursors.clear()
+    }
 
     /** Czy któraś strona z ostatniego wyszukiwania ma jeszcze kolejne strony wyników do dociągnięcia. */
     fun hasMore(): Boolean = cursors.values.any { !it.exhausted && it.page > 0 }
@@ -143,15 +198,14 @@ internal class VideoSearchEngine(
      * Uruchamia wyszukiwanie. Zdarzenia [listener] przychodzą na wątku głównym; onBatch dostaje wyniki jednej
      * strony wyników (już dopasowane i ograniczone limitem), więc lista na ekranie rośnie na bieżąco.
      */
-    fun search(query: String, sources: List<SearchSource>, listener: SearchListener) {
-        cancel()
-        cursors.clear()
+    fun search(request: SearchRequest, sources: List<SearchSource>, listener: SearchListener) {
+        reset()
         val pages = VideoSearchPrefs.pages(prefs)
         val limit = VideoSearchPrefs.limit(prefs)
-        val gate = Semaphore(VideoSearchPrefs.parallel(prefs)).also { gate = it }
+        gate = Semaphore(VideoSearchPrefs.parallel(prefs))
         sources.forEach { listener.onProgress(it.id, SourceProgress(SourceStatus.WAITING, 0, pages)) }
         val now = System.currentTimeMillis()
-        val list = sources.map { SourceCursor(it, query).also { c -> cursors[it.id] = c } }.filter { c ->
+        val list = sources.map { SourceCursor(it, request).also { c -> cursors[it.id] = c } }.filter { c ->
             // Strona w przerwie po odmowie: nie pytamy jej sami, „Ponów” omija przerwę.
             val pause = VideoSearchPrefs.cooldown(prefs, c.source.id)?.takeIf { Cooldowns.active(it, now) } ?: return@filter true
             c.reason = StopReason.PAUSED
@@ -159,8 +213,10 @@ internal class VideoSearchEngine(
             listener.onProgress(c.source.id, SourceProgress(SourceStatus.DONE, 0, pages, reason = StopReason.PAUSED, resumeAt = pause.until))
             false
         }
+        // Najszybsze strony najpierw: pierwsze wyniki widać wtedy wcześniej.
+        val order = RouteInfo.order(list.map { it.source.id }) { VideoSearchPrefs.route(prefs, it).firstMs }
         launchRun(listener) {
-            list.map { c -> async { gate.withPermit { readSource(c, pages, limit, threshold(), listener) } } }.awaitAll()
+            list.sortedBy { order.indexOf(it.source.id) }.map { c -> async { runSource(c, pages, limit, listener) } }.awaitAll()
         }
     }
 
@@ -172,10 +228,9 @@ internal class VideoSearchEngine(
         val open = cursors.values.filter { !it.exhausted && it.page > 0 }
         if (open.isEmpty() || running) return false
         val limit = VideoSearchPrefs.limit(prefs)
-        val gate = gate ?: Semaphore(VideoSearchPrefs.parallel(prefs)).also { gate = it }
-        open.forEach { listener.onProgress(it.source.id, SourceProgress(SourceStatus.WAITING, it.page, it.page + 1, it.found)) }
+        open.forEach { listener.onProgress(it.source.id, SourceProgress(SourceStatus.WAITING, it.page, it.page + 1, it.found + it.unsure)) }
         launchRun(listener) {
-            open.map { c -> async { gate.withPermit { readSource(c, c.page + 1, if (limit == Int.MAX_VALUE) limit else c.found + limit, threshold(), listener) } } }.awaitAll()
+            open.map { c -> async { runSource(c, c.page + 1, if (limit == Int.MAX_VALUE) limit else c.found + limit, listener) } }.awaitAll()
         }
         return true
     }
@@ -184,13 +239,12 @@ internal class VideoSearchEngine(
      * Ponawia jedną stronę (po błędzie lub braku odpowiedzi) bez ruszania pozostałych. Wyniki mogą się powtórzyć z poprzednią
      * próbą, dlatego odbiorca onBatch odrzuca duplikaty adresów.
      */
-    fun retry(query: String, source: SearchSource, listener: SearchListener) {
+    fun retry(request: SearchRequest, source: SearchSource, listener: SearchListener) {
         val pages = VideoSearchPrefs.pages(prefs)
         val limit = VideoSearchPrefs.limit(prefs)
-        val gate = gate ?: Semaphore(VideoSearchPrefs.parallel(prefs)).also { gate = it }
         listener.onProgress(source.id, SourceProgress(SourceStatus.WAITING, 0, pages))
-        val c = SourceCursor(source, query).also { cursors[source.id] = it }
-        launchRun(listener) { gate.withPermit { readSource(c, pages, limit, threshold(), listener) } }
+        val c = SourceCursor(source, request).also { cursors[source.id] = it }
+        launchRun(listener) { runSource(c, pages, limit, listener) }
     }
 
     /**
@@ -199,8 +253,13 @@ internal class VideoSearchEngine(
      */
     fun test(source: SearchSource, query: String, pages: Int, listener: SearchListener) {
         cancel()
-        val c = SourceCursor(source, query)
-        launchRun(listener) { readSource(c, pages, Int.MAX_VALUE, Float.NEGATIVE_INFINITY, listener) }
+        val c = SourceCursor(source, SearchRequest.plain(query))
+        launchRun(listener) {
+            val t = Tab(c)
+            try { readSource(t, c, pages, Int.MAX_VALUE, Float.NEGATIVE_INFINITY, listener) } finally { closeTab(t) }
+            // W teście zawsze widać porównanie z lekkim odczytem, także gdy droga jest już wybrana.
+            if (VideoSearchPrefs.fastFetch(prefs) && !source.alwaysTab && c.tabKeys.isNotEmpty()) compareRoutes(c, listener)
+        }
     }
 
     /**
@@ -209,13 +268,13 @@ internal class VideoSearchEngine(
      */
     fun sample(source: SearchSource, query: String, onDone: (PageSample?) -> Unit) {
         cancel()
-        val c = SourceCursor(source, query)
+        val c = SourceCursor(source, SearchRequest.plain(query))
         var result: PageSample? = null
         val listener = SearchListener(onProgress = { _, _ -> }, onBatch = {}, onFinished = { onDone(result) })
         launchRun(listener) {
             val v = createView(c)
             try {
-                val live = navigate(v, source.urlFor(query, 1), null)?.let { prepare(v, c, listener, it) }
+                val live = navigate(v, source.urlFor(query, 1), null, patient = true)?.let { prepare(v, c, listener, it) }
                 if (live != null) result = takeSample(v, live)
             } finally {
                 destroyView(v)
@@ -225,7 +284,7 @@ internal class VideoSearchEngine(
 
     private suspend fun takeSample(v: ClintWebView, live: JSONObject): PageSample? {
         val made = evaluate(v, "window.__bgvsArg='';\n$sampleScript")?.takeIf { it.optBoolean("ok") } ?: return null
-        val copy = evaluate(v, fetchReadScript("sample"))?.takeIf { it.has("items") } ?: return null
+        val copy = evaluate(v, fetchReadScript(v, "sample"))?.takeIf { it.has("items") } ?: return null
         val expected = sampleSummary(copy)
         val same = sampleSummary(live).let { l -> listOf("items", "thumbs", "durations", "side", "cur").all { l.opt(it) == expected.opt(it) } }
         // „more” zależy od wyglądu strony, którego dokument w tle nie ma, więc bierzemy je z otwartej strony.
@@ -263,17 +322,100 @@ internal class VideoSearchEngine(
     private fun progress(c: SourceCursor, listener: SearchListener, status: SourceStatus, page: Int, pages: Int) {
         listener.onProgress(
             c.source.id,
-            SourceProgress(status, page, pages, c.found, c.lastAdded, c.mode ?: c.source.mode.takeIf { it != PagingMode.AUTO }, c.reason)
+            SourceProgress(status, page, pages, c.found + c.unsure, c.lastAdded, c.mode ?: c.source.mode.takeIf { it != PagingMode.AUTO }, c.reason)
         )
     }
 
-    /** Czyta strony wyników od [SourceCursor.page] + 1 do [target], dopóki wyników jest mniej niż [limitTotal]. */
-    private suspend fun readSource(c: SourceCursor, target: Int, limitTotal: Int, threshold: Float, listener: SearchListener) {
-        var view: ClintWebView? = null
-        c.reason = StopReason.NONE
+    /** Czyta stronę w limicie kart albo, gdy wystarcza sam HTML, w osobnym limicie lekkich odczytów. */
+    private suspend fun runSource(c: SourceCursor, target: Int, limitTotal: Int, listener: SearchListener) {
+        val initial = c.page == 0
+        val route = VideoSearchPrefs.route(prefs, c.source.id)
+        val allowed = VideoSearchPrefs.fastFetch(prefs) && !c.source.alwaysTab
+        c.light = allowed && if (initial) route.light else c.light
+        val t = Tab(c)
         try {
-            val v = createView(c)
-            view = v
+            if (c.light) lightGate.withPermit { readSource(t, c, target, limitTotal, threshold(), listener) }
+            else { openGate(t); readSource(t, c, target, limitTotal, threshold(), listener) }
+        } finally {
+            closeTab(t)
+        }
+        if (!initial) return
+        c.timing.get(SourceTiming.FIRST)?.let { first ->
+            val waited = c.timing.get(SourceTiming.QUEUE) ?: 0L
+            VideoSearchPrefs.saveRoute(prefs, c.source.id, VideoSearchPrefs.route(prefs, c.source.id).withFirst((first - waited).toInt().coerceAtLeast(1)))
+        }
+        // Strona, która gubi miniatury bez obrazków, wymaga skryptów, więc nie ma czego porównywać.
+        if (allowed && !c.light && c.tabKeys.size >= MIN_COMPARE && !c.reason.needsAttention && route.undecided(System.currentTimeMillis()) &&
+            VideoSearchPrefs.needsImages(prefs, c.source.id) != true) {
+            c.tabKeys.let { keys -> probes.removeAll { !it.isActive }; probes.add(scope.launch {
+                // Porównanie jest dodatkiem: jego błąd nie może przerwać niczego innego.
+                try { compareRoutes(c, listener, keys) } catch (e: CancellationException) { throw e } catch (e: Exception) { log(c, listener, "light check failed: ${e.javaClass.simpleName}") }
+            }) }
+        }
+    }
+
+    /** Pobiera pierwszą stronę bez karty i sprawdza, czy daje te same filmy. */
+    private suspend fun compareRoutes(c: SourceCursor, listener: SearchListener, keys: Set<String> = c.tabKeys) {
+        val r = LightReader.read(c.firstUrl, emptyList())
+        val same = r.optInt("code") in 200..299 && !r.optBoolean("cf") && RouteInfo.same(keys, itemKeys(r)) && !LightPage.suspicious(LightPage.quality(images(r)))
+        val route = VideoSearchPrefs.route(prefs, c.source.id).after(same, r.optInt("ms"), System.currentTimeMillis())
+        VideoSearchPrefs.saveRoute(prefs, c.source.id, route)
+        log(c, listener, "light check: ${lightNote(r)} tab=${keys.size} same=$same good=${route.good} bad=${route.bad}")
+    }
+
+    private fun lightNote(r: JSONObject): String =
+        if (r.has("error")) "error ${r.optString("error")} ms=${r.optInt("ms")}"
+        else "code=${r.optInt("code")} len=${r.optInt("len")} items=${r.optJSONArray("items")?.length() ?: 0} challenge=${r.optBoolean("cf")} ms=${r.optInt("ms")}"
+
+    private suspend fun openGate(t: Tab) {
+        if (t.gate != null) return
+        // Po nowym wyszukiwaniu limit jest już inny, więc karta pamięta, komu oddać miejsce.
+        val limit = gate ?: Semaphore(VideoSearchPrefs.parallel(prefs)).also { gate = it }
+        limit.acquire()
+        t.gate = limit
+    }
+
+    /** Karta tej strony; przy lekkim odczycie powstaje dopiero tutaj i czeka na miejsce w limicie kart. */
+    private suspend fun open(t: Tab): ClintWebView {
+        t.view?.let { return it }
+        openGate(t)
+        return createView(t.cursor).also { t.view = it; t.cursor.timing.mark(SourceTiming.TAB, SystemClock.elapsedRealtime()) }
+    }
+
+    private fun closeTab(t: Tab) {
+        t.cursor.ahead.values.forEach { it.cancel() }
+        t.cursor.ahead.clear()
+        t.view?.let { destroyView(it) }
+        t.view = null
+        t.gate?.release()
+        t.gate = null
+    }
+
+    /** Pierwsza strona z samego HTML. Null: brak listy, odmowa albo przekroczony czas, więc trzeba otworzyć kartę. */
+    private suspend fun lightFirst(c: SourceCursor, listener: SearchListener, url: String): JSONObject? {
+        val route = VideoSearchPrefs.route(prefs, c.source.id)
+        val r = withTimeoutOrNull(route.limitMs) { LightReader.read(url, wantedNames(c)) } ?: JSONObject().put("error", "slow").put("ms", route.limitMs)
+        val items = r.optJSONArray("items")?.length() ?: 0
+        val ok = r.optInt("code") in 200..299 && !r.optBoolean("cf") && items >= MIN_LIGHT && !LightPage.suspicious(LightPage.quality(images(r)))
+        log(c, listener, "p1 light ${lightNote(r)} ok=$ok")
+        c.lastCode = r.optInt("code")
+        c.lastRetryAfter = r.optString("ra")
+        // Mało filmów to może być zwykły koniec wyników, więc o drodze rozstrzyga dopiero porównanie z kartą.
+        if (ok) VideoSearchPrefs.saveRoute(prefs, c.source.id, route.after(true, r.optInt("ms"), System.currentTimeMillis()))
+        return r.takeIf { ok }
+    }
+
+    private fun wantedNames(c: SourceCursor): List<String> = if (c.request.sorted) c.request.targets.map { VideoSearchMatcher.normalize(it) } else emptyList()
+
+    /** Czyta strony wyników od [SourceCursor.page] + 1 do [target], dopóki wyników jest mniej niż [limitTotal]. */
+    private suspend fun readSource(t: Tab, c: SourceCursor, target: Int, limitTotal: Int, threshold: Float, listener: SearchListener) {
+        val firstRead = c.page == 0
+        // „Załaduj więcej” na stronie, której zwykłe wyniki się skończyły: zostały tylko kolejne strony działu.
+        val ended = c.reason.takeIf { !firstRead && c.mainExhausted }
+        c.reason = StopReason.NONE
+        c.checkedPage = null
+        c.timing.mark(SourceTiming.QUEUE, SystemClock.elapsedRealtime())
+        try {
             // Limit czasu liczy się od ostatniej udanej strony, a całość ma stały sufit, także przy stronach „bez limitu”.
             val started = SystemClock.elapsedRealtime()
             var deadline = started + SOURCE_STALL_MS
@@ -282,22 +424,62 @@ internal class VideoSearchEngine(
                 val url = c.source.urlFor(c.query, 1)
                 c.firstUrl = url
                 log(c, listener, "p1 load $url")
-                var loaded = navigate(v, url, null)
-                if (loaded == null) {
+                // Pierwsza stabilna lista trafia na ekran od razu, a ostateczny odczyt niżej dokłada resztę strony.
+                val shown = ArrayList<SearchResult>()
+                var early = 0 to 0
+                var earlyJunk = 0
+                val onEarly: (JSONObject) -> Unit = { first ->
+                    early = take(c, first, threshold, limitTotal, listener, shown)
+                    earlyJunk = c.lastJunk
+                    c.lastAdded = early.second
+                    log(c, listener, "p1 early items=${first.optJSONArray("items")?.length() ?: 0} new=${early.first} match=${early.second} rs=${first.optString("rs")}")
+                    if (early.second > 0) progress(c, listener, SourceStatus.LOADING, 1, target)
+                }
+                var light = if (c.light) lightFirst(c, listener, url) else null
+                if (c.light && light == null && c.lastCode == 429) {
+                    // Serwer prosi o przerwę: karta nie służy do obchodzenia odmowy.
+                    pause(c, listener, c.lastCode, false, c.lastRetryAfter)
+                    c.reason = StopReason.BLOCKED
+                    progress(c, listener, SourceStatus.DONE, 1, target)
+                    return
+                }
+                val tried = c.light
+                c.light = light != null
+                c.viewStale = c.light
+                if (light != null) SystemClock.elapsedRealtime().let { now -> c.timing.mark(SourceTiming.CARDS, now); c.timing.mark(SourceTiming.ACCEPT, now) }
+                val v = if (light == null) open(t) else null
+                var loaded = light ?: navigate(v!!, url, null, c.timing, onEarly = onEarly)
+                if (loaded == null && v != null) {
                     log(c, listener, "p1 timeout ${navDiag[v].orEmpty()}, retry")
                     delay(retryDelay())
-                    loaded = navigate(v, url, null)
+                    loaded = navigate(v, url, null, c.timing, onEarly = onEarly)
                 }
                 if (loaded == null) {
                     c.reason = StopReason.TIMEOUT
                     log(c, listener, "p1 timeout ${navDiag[v].orEmpty()}")
+                    log(c, listener, c.timing.line())
                     listener.onProgress(c.source.id, SourceProgress(SourceStatus.TIMEOUT, 1, target, 0, 0, null, StopReason.TIMEOUT))
                     return
                 }
-                val data = withImagesIfNeeded(v, c, listener, url, prepare(v, c, listener, loaded))
+                val data = if (v == null) loaded else withImagesIfNeeded(v, c, listener, url, prepare(v, c, listener, loaded))
+                if (v != null) {
+                    c.tabKeys = mainKeys(data)
+                    // Karta pokazała listę, której lekki odczyt nie dał: niepowodzenie tej drogi.
+                    if (tried && c.tabKeys.size >= MIN_COMPARE)
+                        VideoSearchPrefs.saveRoute(prefs, c.source.id, VideoSearchPrefs.route(prefs, c.source.id).after(false, 0, System.currentTimeMillis()))
+                }
                 c.visited += PagePatterns.canonical(url)
                 c.visited += PagePatterns.canonical(data.optString("url"))
-                val (fresh, accepted) = take(c, data, threshold, limitTotal, listener)
+                val rest = take(c, data, threshold, limitTotal, listener)
+                val fresh = early.first + rest.first
+                val accepted = early.second + rest.second
+                c.lastJunk += earlyJunk
+                EarlyResults.improved(shown, details(data)).takeIf { it.isNotEmpty() }?.let {
+                    log(c, listener, "p1 completed after early: ${it.size}")
+                    it.forEach { r -> c.known[PagePatterns.canonical(r.url)]?.result = r }
+                    listener.onUpdate(it)
+                }
+                c.timing.mark(SourceTiming.SETTLED, SystemClock.elapsedRealtime())
                 if (accepted > 0) VideoSearchPrefs.saveCooldown(prefs, c.source.id, null)
                 c.page = 1
                 c.goodUrl = data.optString("url").ifEmpty { url }
@@ -305,17 +487,26 @@ internal class VideoSearchEngine(
                 c.lastAdded = accepted
                 c.firstItems = data.optJSONArray("items")?.length() ?: 0
                 log(c, listener, "p1 items=${data.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted junk=${c.lastJunk} next=${data.optString("next").ifEmpty { "-" }} pager=${data.optJSONArray("pl")?.length() ?: 0} more='${data.optString("more")}'")
-                describe(v, c, listener, data)
+                if (v != null) describe(v, c, listener, data)
                 listener.onPage(c.source.id, PageReport(1, null, fresh, accepted))
                 if (accepted == 0) {
-                    val reason = explain(v, c, listener, data, fresh)
+                    val reason = explain(t, c, listener, data, fresh)
                     // Nierozpoznaną listę może jeszcze pokazać przewinięcie albo przycisk; w pozostałych przypadkach dalej nic nie ma.
                     if (reason != StopReason.UNKNOWN_LAYOUT) c.reason = reason
                 }
-            } else if (!restore(v, c, listener)) {
+                if (c.request.sorted && !c.reason.needsAttention) {
+                    c.extras = findExtras(t, c, listener, data)
+                    readExtras(t, c, listener, target, threshold, limitTotal, target)
+                    if (c.found == 0 && !c.reason.needsAttention) searchAgain(t, c, listener, threshold, limitTotal)
+                    if (c.reason == StopReason.NO_RESULTS && c.found + c.unsure > 0) c.reason = StopReason.END
+                }
+            } else if (!restore(t, c, listener)) {
                 c.reason = StopReason.TIMEOUT
                 progress(c, listener, SourceStatus.DONE, c.page, target)
                 return
+            } else {
+                readExtras(t, c, listener, 1, threshold, limitTotal, target)
+                if (ended != null && c.reason == StopReason.NONE) c.reason = ended
             }
             while (c.reason == StopReason.NONE) {
                 if (c.found >= limitTotal) { c.reason = StopReason.LIMIT; break }
@@ -323,21 +514,23 @@ internal class VideoSearchEngine(
                 if (SystemClock.elapsedRealtime() > deadline) { c.reason = StopReason.TIMEOUT; break }
                 val next = c.page + 1
                 progress(c, listener, SourceStatus.LOADING, next, target)
-                if (!advance(v, c, next, threshold, limitTotal, listener, deadline)) break
+                if (!advance(t, c, next, target, threshold, limitTotal, listener, deadline)) break
                 c.page = next
                 deadline = minOf(SystemClock.elapsedRealtime() + SOURCE_STALL_MS, started + SOURCE_MAX_MS)
             }
-            if (c.found == 0 && c.page <= 1 && (c.reason == StopReason.NO_NEW || c.reason == StopReason.NO_PAGINATION)) c.reason = StopReason.UNKNOWN_LAYOUT
-            log(c, listener, "stop ${c.reason} pages=${c.page} found=${c.found} mode=${c.mode ?: "-"} ms=${SystemClock.elapsedRealtime() - started}")
+            if (c.found + c.unsure + c.other == 0 && c.page <= 1 && (c.reason == StopReason.NO_NEW || c.reason == StopReason.NO_PAGINATION)) c.reason = StopReason.UNKNOWN_LAYOUT
+            if (firstRead) {
+                c.timing.mark(SourceTiming.END, SystemClock.elapsedRealtime())
+                log(c, listener, c.timing.line())
+            }
+            log(c, listener, "stop ${c.reason} pages=${c.page} found=${c.found}${if (c.request.sorted) " unsure=${c.unsure} other=${c.other}" else ""} mode=${c.mode ?: "-"} ms=${SystemClock.elapsedRealtime() - started}")
             progress(c, listener, SourceStatus.DONE, c.page.coerceAtLeast(1), target)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             c.reason = StopReason.ERROR
             log(c, listener, "error ${e.javaClass.simpleName}: ${e.message?.take(120)}")
-            listener.onProgress(c.source.id, SourceProgress(SourceStatus.FAILED, c.page, target, c.found, 0, c.mode, StopReason.ERROR))
-        } finally {
-            view?.let { destroyView(it) }
+            listener.onProgress(c.source.id, SourceProgress(SourceStatus.FAILED, c.page, target, c.found + c.unsure, 0, c.mode, StopReason.ERROR))
         }
     }
 
@@ -346,15 +539,21 @@ internal class VideoSearchEngine(
      * obrazków lista jest pusta albo brakuje w niej miniatur ([LightPage.suspicious]), wczytuje stronę jeszcze raz w całości
      * i zapamiętuje, czy to pomogło, więc podwójne wczytanie zdarza się raz na stronę.
      */
-    private suspend fun withImagesIfNeeded(v: ClintWebView, c: SourceCursor, listener: SearchListener, url: String, light: JSONObject): JSONObject {
-        if (!v.skipHeavyContent || VideoSearchPrefs.needsImages(prefs, c.source.id) != null) return light
+    private suspend fun withImagesIfNeeded(v: ClintWebView, c: SourceCursor, listener: SearchListener, url: String, first: JSONObject): JSONObject {
+        if (!v.skipHeavyContent || VideoSearchPrefs.needsImages(prefs, c.source.id) != null) return first
+        if (!LightPage.suspicious(LightPage.quality(images(first)))) return first
+        // Odczyt sprzed końca wczytywania nie może przesądzić na stałe, że strona potrzebuje obrazków.
+        val light = if (first.optString("rs") == "complete") first else {
+            loader.awaitComplete(v)
+            evaluate(v)?.takeIf { it.optString("doc") == first.optString("doc") }?.let { prepare(v, c, listener, it) } ?: first
+        }
         val before = LightPage.quality(images(light))
         if (!LightPage.suspicious(before)) return light
         val response = v.pageResponse
         if (response != null && (response.challenge || response.code >= 400)) return light
         if (before.items == 0 && act(v, "gate")?.let { it.optString("gate").isNotEmpty() || it.optBoolean("none") } == true) return light
         ClintGecko.setSkipHeavyContent(v, false)
-        val full = navigate(v, url, light)?.let { prepare(v, c, listener, it) }
+        val full = navigate(v, url, light, patient = true)?.let { prepare(v, c, listener, it) }
         val after = full?.let { LightPage.quality(images(it)) }
         // Drugie wczytanie zawiodło: karta nie stoi już na dobrej stronie i przed klikaniem trzeba na nią wrócić.
         if (full == null) c.viewStale = true
@@ -365,13 +564,21 @@ internal class VideoSearchEngine(
         return full?.takeIf { helped || before.items == 0 } ?: light
     }
 
+    /** Miniatury i długości z odczytu, po adresie filmu ([EarlyResults.improved]). */
+    private fun details(data: JSONObject): Map<String, Pair<String, Int>> {
+        val items = data.optJSONArray("items") ?: return emptyMap()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.filter { it.optString("u").isNotEmpty() }
+            .associate { PagePatterns.canonical(it.optString("u")) to (it.optString("i") to it.optInt("d")) }
+    }
+
     private fun images(data: JSONObject): List<String> =
         data.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.optString("i") } }.orEmpty()
 
     /** Dlaczego 1. strona nie dała żadnego pasującego filmu ([PageDiagnosis]). */
-    private suspend fun explain(v: ClintWebView, c: SourceCursor, listener: SearchListener, data: JSONObject, fresh: Int): StopReason {
-        val gate = act(v, "gate")
-        val response = v.pageResponse
+    private suspend fun explain(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject, fresh: Int): StopReason {
+        val v = t.view
+        val gate = v?.let { act(it, "gate") }
+        val response = v?.pageResponse
         val facts = PageFacts(
             code = response?.code ?: data.optInt("code"), challenge = response?.challenge == true, title = data.optString("title"), query = c.query,
             items = fresh, gate = gate?.optString("gate").orEmpty(), noResults = gate?.optBoolean("none") == true
@@ -391,12 +598,16 @@ internal class VideoSearchEngine(
     }
 
     /** Dociąganie: odtwarza dokument, na którym skończono (ostatnia strona albo pierwsza z powtórzonymi doładowaniami). */
-    private suspend fun restore(v: ClintWebView, c: SourceCursor, listener: SearchListener): Boolean {
+    private suspend fun restore(t: Tab, c: SourceCursor, listener: SearchListener): Boolean {
         val inPage = c.mode == PagingMode.BUTTON || c.mode == PagingMode.SCROLL
         val url = if (inPage) c.firstUrl else c.goodUrl
+        if (c.light && !inPage && c.lastData != null) return true
         log(c, listener, "resume ${c.mode ?: "-"} from $url actions=${c.actions}")
+        val v = open(t)
+        c.viewStale = false
         var data = navigate(v, url, null)?.let { prepare(v, c, listener, it) } ?: return false
         if (inPage) {
+            if (fast) loader.awaitComplete(v)
             repeat(c.actions) {
                 val grown = if (c.mode == PagingMode.BUTTON) clickMore(v, data, it + 2) else scrollMore(v, data)
                 data = grown ?: return@repeat
@@ -412,7 +623,7 @@ internal class VideoSearchEngine(
      * Zwraca false, gdy dalej nie da się przejść (powód w [SourceCursor.reason]).
      */
     private suspend fun advance(
-        v: ClintWebView, c: SourceCursor, next: Int, threshold: Float, limitTotal: Int, listener: SearchListener, deadline: Long
+        t: Tab, c: SourceCursor, next: Int, pages: Int, threshold: Float, limitTotal: Int, listener: SearchListener, deadline: Long
     ): Boolean {
         val good = c.lastData ?: return false.also { c.reason = StopReason.ERROR }
         // Ostatnia strona: po linku „Dalej” doszliśmy do strony z paginacją, ale bez „Dalej” i z wyraźnie mniejszą liczbą
@@ -433,6 +644,20 @@ internal class VideoSearchEngine(
             learned != null -> listOf(learned.mode) + (base - learned.mode)
             else -> base
         }
+        // Sprawdzony wzorzec adresu: następna strona pobiera się równolegle z tą.
+        fun startAhead(mode: PagingMode, pattern: PagePattern?, target: String) {
+            if (c.ahead.keys.any { it != PagePatterns.canonical(target) }) {
+                c.aheadMissed = true
+                c.ahead.values.forEach { it.cancel() }
+                c.ahead.clear()
+            }
+            if (pattern == null || c.aheadMissed || c.checkedPage != null || next + 1 > pages || c.found + c.lastAdded >= limitTotal || !VideoSearchPrefs.twoPages(prefs)) return
+            if ((c.mode != mode && learned?.mode != mode) || (c.patternUnverified && next == 2)) return
+            val url = pattern.urlFor(next + 1, c.query)
+            if (PagePatterns.canonical(url).let { it != PagePatterns.canonical(target) && it !in c.visited }) c.ahead[PagePatterns.canonical(url)] = scope.async {
+                try { fetchRaw(t, url) } catch (e: CancellationException) { throw e } catch (e: Exception) { JSONObject().put("error", e.javaClass.simpleName) }
+            }
+        }
         var applicable = false
         var current = good
         var dirty = false
@@ -448,12 +673,15 @@ internal class VideoSearchEngine(
         for ((mode, stepPattern) in steps) {
             if (SystemClock.elapsedRealtime() > deadline) { c.reason = StopReason.TIMEOUT; return false }
             val navigation = mode == PagingMode.NEXT || mode == PagingMode.URL
-            if (!navigation && (dirty || c.viewStale)) {
+            // Klikanie i przewijanie wymagają karty.
+            val v = if (navigation) t.view else open(t)
+            if (!navigation && v != null && (dirty || c.viewStale)) {
                 // Poprzednia próba przeszła na inny adres albo strony szły w tle: wracamy kartą na ostatnią dobrą stronę.
                 current = navigate(v, c.goodUrl, current)?.let { prepare(v, c, listener, it) } ?: continue
                 dirty = false
                 c.viewStale = false
             }
+            if (!navigation && fast && v != null) loader.awaitComplete(v)
             val target: String? = when (mode) {
                 PagingMode.NEXT -> good.optString("next").takeIf { it.startsWith("http") }
                 PagingMode.URL -> stepPattern?.urlFor(next, c.query)
@@ -470,13 +698,17 @@ internal class VideoSearchEngine(
                     c.visited += PagePatterns.canonical(target!!)
                     val guess = known == null && stepPattern != null
                     log(c, listener, "p$next $mode${if (guess) " guess" else ""} load $target")
-                    val loaded = loadPage(v, c, listener, target, current, "p$next", retry = !guess)
+                    startAhead(mode, known, target)
+                    val ready = c.checkedPage?.takeIf { it.first == PagePatterns.canonical(target) }?.second
+                    c.checkedPage = null
+                    if (ready != null) log(c, listener, "p$next $mode reused from the pattern check")
+                    val loaded = if (ready != null) ready to true else loadPage(t, c, listener, target, current, "p$next", retry = !guess)
                     fetched = loaded.second
                     if (!fetched) dirty = true
                     loaded.first
                 }
-                PagingMode.BUTTON -> clickMore(v, current, next, c, listener)?.also { applicable = true }
-                PagingMode.SCROLL -> { applicable = true; scrollMore(v, current) }
+                PagingMode.BUTTON -> clickMore(v!!, current, next, c, listener)?.also { applicable = true }
+                PagingMode.SCROLL -> { applicable = true; scrollMore(v!!, current) }
                 PagingMode.AUTO -> null
             }
             if (attempt == null) {
@@ -504,12 +736,12 @@ internal class VideoSearchEngine(
                 }
                 if (mode == PagingMode.BUTTON) log(c, listener, "p$next $mode no button or no change")
                 else if (mode == PagingMode.SCROLL) log(c, listener, "p$next $mode no change")
-                if (mode == PagingMode.SCROLL && !diagnosed) { diagnosed = true; diagnose(v, c, listener, next) }
+                if (mode == PagingMode.SCROLL && !diagnosed) { diagnosed = true; diagnose(v!!, c, listener, next) }
                 continue
             }
             if (!fetched) current = attempt
             val unverified = known == null || (c.patternUnverified && next == 2)
-            if (mode == PagingMode.URL && unverified && stepPattern != null && !verifyGuess(v, c, listener, stepPattern, next, attempt)) continue
+            if (mode == PagingMode.URL && unverified && stepPattern != null && !verifyGuess(t, c, listener, stepPattern, next, attempt)) continue
             val (fresh, accepted) = take(c, attempt, threshold, limitTotal, listener)
             log(c, listener, "p$next $mode${if (fetched) " bg" else ""} items=${attempt.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted junk=${c.lastJunk}")
             if (fresh == 0) continue
@@ -547,15 +779,18 @@ internal class VideoSearchEngine(
      * wczytanie, które minęło czas, jest ponawiane raz. Zwraca (odczyt, czy przez pobranie w tle).
      */
     private suspend fun loadPage(
-        v: ClintWebView, c: SourceCursor, listener: SearchListener, url: String, previous: JSONObject?, label: String, retry: Boolean
+        t: Tab, c: SourceCursor, listener: SearchListener, url: String, previous: JSONObject?, label: String, retry: Boolean
     ): Pair<JSONObject?, Boolean> {
         c.lastCode = 0
         c.lastChallenge = false
         c.lastRetryAfter = ""
-        fetchPage(v, c, listener, url, label)?.let { return it to true }
+        fetchPage(t, c, listener, url, label)?.let { return it to true }
         // 404/410 przy pobraniu w tle: nie ma takiej strony, pełne wczytanie pokazałoby tylko stronę błędu z innymi filmami.
         // 429: serwer prosi o przerwę, więc nie pytamy go drugi raz tą samą stroną.
         if (c.lastCode == 404 || c.lastCode == 410 || c.lastCode == 429) return null to true
+        // Pobranie się nie udało, a serwer nie odmówił na stałe: dalej już w karcie.
+        val v = open(t)
+        c.light = false
         var data = navigate(v, url, previous)
         if (data == null) {
             log(c, listener, "$label timeout ${navDiag[v].orEmpty()}")
@@ -581,36 +816,55 @@ internal class VideoSearchEngine(
     private fun retryDelay(): Long = (1_000L..3_000L).random()
 
     /** Skrypt odczytu pobranej w tle strony: ten sam odczyt kafelków, ale na dokumencie z DOMParser i z jego adresem. */
-    private fun fetchReadScript(id: String): String {
+    private fun fetchReadScript(v: ClintWebView, id: String): String {
         val key = JSONObject.quote(id)
+        val want = wanted[v]?.let { "{__bgvsWant:$it}" } ?: "{}"
         return "(function(){var F=window.__bgvsF||{};var st=F[$key];if(!st)return {error:'lost'};if(st.s==='pending')return {pending:true};" +
             "delete F[$key];if(st.s==='error')return {error:st.err||'error'};" +
-            "var D=new DOMParser().parseFromString(st.html||'','text/html');var L=new URL(st.url);var W={};" +
+            "var D=new DOMParser().parseFromString(st.html||'','text/html');var L=new URL(st.url);var W=$want;" +
             "var G=function(){return {visibility:'visible',display:'block',pointerEvents:'auto'};};" +
             "var r=(function(document,location,window,getComputedStyle){return $fetchPrefix;})(D,L,W,G)||{};" +
             "r.code=st.code;r.ra=st.ra||'';r.cf=!!st.cf;r.len=(st.html||'').length;r.rs='complete';r.fetched=true;r.url=st.url;return r;})()"
     }
 
     /** Pobranie strony [url] w tle (te same ciasteczka) i odczyt kafelków. Null, gdy się nie udało albo nie ma kafelków. */
-    private suspend fun fetchPage(v: ClintWebView, c: SourceCursor, listener: SearchListener, url: String, label: String): JSONObject? {
-        val start = act(v, "fetch", url)
-        val id = start?.optString("id").orEmpty()
-        if (id.isEmpty()) { log(c, listener, "$label bg n/a"); return null }
+    private suspend fun fetchPage(t: Tab, c: SourceCursor, listener: SearchListener, url: String, label: String): JSONObject? =
+        fetchAny(t, c, listener, url, label)?.takeIf { it.optInt("code") in 200..299 && (it.optJSONArray("items")?.length() ?: 0) > 0 }
+
+    /** Jak [fetchPage], ale zwraca też odczyt strony bez filmów i odmowy (kod w `code`). */
+    private suspend fun fetchAny(t: Tab, c: SourceCursor, listener: SearchListener, url: String, label: String): JSONObject? {
+        val waiting = c.ahead[PagePatterns.canonical(url)]
+        val r = waiting?.await()?.takeIf { !it.has("error") } ?: fetchRaw(t, url)
+        c.ahead.remove(PagePatterns.canonical(url))
+        val how = (if (t.view == null) "light" else "bg") + if (waiting != null) " ahead" else ""
+        if (r.has("error")) { log(c, listener, "$label $how error ${r.optString("error").take(60)} ms=${r.optInt("ms")}"); return null }
+        c.lastCode = r.optInt("code")
+        c.lastChallenge = r.optBoolean("cf")
+        c.lastRetryAfter = r.optString("ra")
+        log(c, listener, "$label $how code=${r.optInt("code")} len=${r.optInt("len")} items=${r.optJSONArray("items")?.length() ?: 0} next=${if (r.optString("next").startsWith("http")) "yes" else "-"} pager=${r.optJSONArray("pl")?.length() ?: 0} ms=${r.optInt("ms")}")
+        return r
+    }
+
+    /** Samo pobranie i odczyt, bez zmiany stanu strony: w karcie jej własnym zapytaniem, bez karty przez [LightReader]. */
+    private suspend fun fetchRaw(t: Tab, url: String): JSONObject {
+        val v = t.view ?: return LightReader.read(url, wantedNames(t.cursor))
         val started = SystemClock.elapsedRealtime()
+        fun error(text: String) = JSONObject().put("error", text).put("ms", SystemClock.elapsedRealtime() - started)
+        val id = act(v, "fetch", url)?.optString("id").orEmpty()
+        if (id.isEmpty()) return error("n/a")
         while (SystemClock.elapsedRealtime() - started < FETCH_TIMEOUT_MS) {
             delay(FETCH_POLL_MS)
-            val r = evaluate(v, fetchReadScript(id)) ?: continue
+            val r = evaluate(v, fetchReadScript(v, id)) ?: continue
             if (r.optBoolean("pending")) continue
-            if (r.has("error")) { log(c, listener, "$label bg error ${r.optString("error").take(60)} ms=${SystemClock.elapsedRealtime() - started}"); return null }
-            val n = r.optJSONArray("items")?.length() ?: 0
-            c.lastCode = r.optInt("code")
-            c.lastChallenge = r.optBoolean("cf")
-            c.lastRetryAfter = r.optString("ra")
-            log(c, listener, "$label bg code=${r.optInt("code")} len=${r.optInt("len")} items=$n next=${if (r.optString("next").startsWith("http")) "yes" else "-"} pager=${r.optJSONArray("pl")?.length() ?: 0} ms=${SystemClock.elapsedRealtime() - started}")
-            return r.takeIf { r.optInt("code") in 200..299 && n > 0 }
+            return r.put("ms", SystemClock.elapsedRealtime() - started)
         }
-        log(c, listener, "$label bg timeout")
-        return null
+        return error("timeout")
+    }
+
+    /** Jak [itemKeys], tylko główna lista. */
+    private fun mainKeys(data: JSONObject): Set<String> {
+        val items = data.optJSONArray("items") ?: return emptySet()
+        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.filter { it.optInt("g") == 0 }.mapTo(HashSet()) { PagePatterns.canonical(it.optString("u")) }
     }
 
     /** Klucze ([PagePatterns.canonical]) pozycji z odczytu strony. */
@@ -625,17 +879,19 @@ internal class VideoSearchEngine(
      * Sprawdza zgadnięty wzorzec, zanim jego wyniki trafią na listę: strona [next] musi mieć nowe pozycje, a strona
      * [next]+1 inne niż [next]. Gdy serwer ignoruje numer (np. `/page/2/` i `/page/3/` dają to samo), wzorzec odpada.
      */
-    private suspend fun verifyGuess(v: ClintWebView, c: SourceCursor, listener: SearchListener, pattern: PagePattern, next: Int, page: JSONObject): Boolean {
+    private suspend fun verifyGuess(t: Tab, c: SourceCursor, listener: SearchListener, pattern: PagePattern, next: Int, page: JSONObject): Boolean {
         val keys = itemKeys(page)
         if (keys.none { it !in c.seen }) {
             log(c, listener, "p$next URL guess items=${keys.size} new=0")
             return false
         }
-        val check = loadPage(v, c, listener, pattern.urlFor(next + 1, c.query), page, "p${next + 1}", retry = false).first
+        val checkUrl = pattern.urlFor(next + 1, c.query)
+        val check = loadPage(t, c, listener, checkUrl, page, "p${next + 1}", retry = false).first
         val checkKeys = check?.let { itemKeys(it) }.orEmpty()
         val ok = checkKeys.isNotEmpty() && checkKeys != keys && checkKeys.any { it !in keys && it !in c.seen }
         val why = if (check == null && c.lastCode in 400..599) "rejected (http ${c.lastCode})" else "rejected (page number ignored)"
         log(c, listener, "p$next URL guess check p${next + 1} items=${checkKeys.size} ${if (ok) "ok" else why}")
+        if (ok) c.checkedPage = PagePatterns.canonical(checkUrl) to check!!
         return ok
     }
 
@@ -710,13 +966,20 @@ internal class VideoSearchEngine(
     /**
      * Dopasowuje nowe pozycje z odczytu [data] i oddaje zaakceptowane. Zwraca (nowe pozycje, zaakceptowane).
      * Pozycje pasujące, które nie zmieściły się w limicie, nie są oznaczane jako widziane: „Załaduj więcej” je dociągnie.
+     * Zaakceptowane trafiają też do [shown], gdy podano tę listę. [extra] to czytana lista dodatkowa: filmy z głównej
+     * listy zaufanego działu są potwierdzone, także te już pokazane jako niepotwierdzone.
      */
-    private fun take(c: SourceCursor, data: JSONObject, threshold: Float, limitTotal: Int, listener: SearchListener): Pair<Int, Int> {
+    private fun take(
+        c: SourceCursor, data: JSONObject, threshold: Float, limitTotal: Int, listener: SearchListener, shown: MutableList<SearchResult>? = null,
+        extra: ExtraList? = null
+    ): Pair<Int, Int> {
         val items = data.optJSONArray("items") ?: return 0 to 0
         var fresh = 0
         var junk = 0
         val candidates = ArrayList<Pair<String, SearchResult>>()
         val batchKeys = HashSet<String>()
+        val raised = ArrayList<KnownVideo>()
+        val section = extra?.takeIf { it.trusted }?.target ?: ExtraList.NO_TARGET
         val ownList = ResultFilter.mostlyOwn((0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("u")?.takeIf { u -> u.isNotEmpty() } }, c.source.host)
         for (i in 0 until items.length()) {
             val o = items.optJSONObject(i) ?: continue
@@ -724,30 +987,238 @@ internal class VideoSearchEngine(
             val title = o.optString("t")
             if (itemUrl.isEmpty() || title.isEmpty()) continue
             val key = PagePatterns.canonical(itemUrl)
-            if (key in c.seen || !batchKeys.add(key)) continue
+            if (!batchKeys.add(key)) continue
+            if (key in c.seen) {
+                if (section >= 0 && o.optInt("g") == 0) c.known[key]?.takeIf { it.sections.add(section) }?.let { raised += it }
+                continue
+            }
             if (ResultFilter.isJunk(itemUrl, c.source.host, o.optInt("g"), ownList)) {
                 junk++
                 c.seen += key
                 continue
             }
             fresh++
-            val position = if (o.optInt("g") > 0) 0 else { c.position++; if (c.source.trustOrder) c.position else SearchResult.UNRANKED }
+            val position = if (o.optInt("g") > 0) 0 else if (extra != null) SearchResult.UNRANKED else { c.position++; if (c.source.trustOrder) c.position else SearchResult.UNRANKED }
+            if (c.request.sorted) {
+                val side = o.optInt("g") > 0
+                val people = VideoSearchPrefs.strings(o.optJSONArray("a"))
+                val tags = VideoSearchPrefs.strings(o.optJSONArray("k"))
+                val sections = if (section >= 0 && !side) setOf(section) else emptySet()
+                val judged = c.request.judge(title, people, tags, sections, side)
+                if (judged == null) { c.seen += key; continue }
+                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof)
+                c.known[key] = KnownVideo(result, side, false).also { it.sections += sections }
+                candidates += key to result
+                continue
+            }
+            if (c.request.mode == SearchMode.TITLE && !VideoSearchMatcher.hasAll(c.query, title)) { c.seen += key; continue }
             var score = VideoSearchMatcher.score(c.query, title)
             // Boczne listy (polecane, podobne) są mniej wiarygodne niż główna lista wyników strony.
             if (o.optInt("g") > 0) score -= 0.15f * o.optInt("g").coerceAtMost(2)
-            if (score < threshold) {
+            if (score < threshold && c.request.mode != SearchMode.TITLE) {
                 c.seen += key
                 continue
             }
             candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position)
         }
         c.lastJunk = junk
+        if (c.request.sorted) return fresh to deliver(c, candidates, raised, limitTotal, listener, shown)
         val room = (limitTotal - c.found).coerceAtLeast(0)
         val accepted = candidates.sortedByDescending { it.second.score }.take(room)
         accepted.forEach { c.seen += it.first }
         c.found += accepted.size
-        if (accepted.isNotEmpty()) listener.onBatch(accepted.map { it.second })
+        if (accepted.isNotEmpty()) {
+            val batch = accepted.map { it.second }
+            c.timing.mark(SourceTiming.FIRST, SystemClock.elapsedRealtime())
+            shown?.addAll(batch)
+            listener.onBatch(batch)
+        }
         return fresh to accepted.size
+    }
+
+    /**
+     * Oddaje filmy w trybie osoby i tagu. Limit dotyczy potwierdzonych; niepotwierdzone i wskazujące kogoś innego mają
+     * osobne, takie same, żeby nie zajmowały ich miejsca. [raised] to filmy, które potwierdził właśnie czytany dział.
+     * Zwraca liczbę pasujących, także tych ponad limit, bo tylko ona mówi, czy warto czytać dalej.
+     */
+    private fun deliver(
+        c: SourceCursor, candidates: List<Pair<String, SearchResult>>, raised: List<KnownVideo>, limitTotal: Int, listener: SearchListener, shown: MutableList<SearchResult>?
+    ): Int {
+        val batch = ArrayList<SearchResult>()
+        val updated = ArrayList<SearchResult>()
+        var confirmed = 0
+        for (k in raised) {
+            val old = k.result
+            val judged = c.request.judge(old.title, old.people, old.tags, k.sections, k.side) ?: continue
+            if (judged.proof == old.proof || !judged.proof.confirmed || old.proof.confirmed) continue
+            if (!k.shown && c.found >= limitTotal) continue
+            k.result = old.copy(proof = judged.proof, score = judged.score)
+            if (k.shown) { updated += k.result; if (old.proof == Proof.OTHER) c.other-- else c.unsure-- } else batch += k.result
+            k.shown = true
+            c.found++
+            confirmed++
+        }
+        for ((key, r) in candidates.sortedByDescending { it.second.score }) {
+            val full = when {
+                r.proof.confirmed -> c.found >= limitTotal
+                r.proof == Proof.OTHER -> c.other >= limitTotal
+                else -> c.unsure >= limitTotal
+            }
+            // Potwierdzone ponad limit dociągnie „Załaduj więcej”, więc nie są oznaczane jako widziane.
+            if (full && r.proof.confirmed) { c.known.remove(key); continue }
+            c.seen += key
+            if (full) continue
+            if (r.proof.confirmed) c.found++ else if (r.proof == Proof.OTHER) c.other++ else c.unsure++
+            c.known[key]?.shown = true
+            batch += r
+        }
+        if (batch.isNotEmpty()) {
+            c.timing.mark(SourceTiming.FIRST, SystemClock.elapsedRealtime())
+            shown?.addAll(batch)
+            listener.onBatch(batch)
+        }
+        if (updated.isNotEmpty()) listener.onUpdate(updated)
+        return confirmed + candidates.count { it.second.proof != Proof.OTHER }
+    }
+
+    /** Działy szukanych nazw i zapytania o pozostałe osoby („Dowolna”), po pierwszej stronie zwykłych wyników [data]. */
+    private suspend fun findExtras(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject): List<ExtraList> {
+        val out = ArrayList<ExtraList>()
+        val kind = SectionKind.of(c.request.mode)
+        val names = c.request.targets
+        if (VideoSearchPrefs.useSections(prefs)) {
+            val manual = if (kind == SectionKind.PERSON) c.source.personTemplate else c.source.tagTemplate
+            val learned = VideoSearchPrefs.section(prefs, c.source.id, kind)
+            val template = manual.ifEmpty { learned.template }
+            if (template.isNotEmpty()) {
+                names.forEachIndexed { i, n -> out += ExtraList("s${i + 1}", i, n, SectionPatterns.urlFor(template, n), template, learned = manual.isEmpty()) }
+            } else {
+                val found = discover(t, c, listener, data, kind, searchFurther = System.currentTimeMillis() >= learned.retryAt)
+                found.groupBy { it.first }.forEach { (i, urls) ->
+                    // Najwyżej dwa adresy na nazwę: dział właściwego rodzaju i zapas.
+                    urls.map { it.second }.distinctBy { PagePatterns.canonical(it) }.sortedBy { SectionPatterns.rank(it, kind) }.take(2).forEach { u ->
+                        out += ExtraList("s${i + 1}", i, names[i], u, SectionPatterns.derive(u, names[i]).orEmpty(), learned = true)
+                    }
+                }
+                val asked = data.optBoolean("wp") || c.known.values.any { !it.side && it.result.proof.confirmed }
+                if (found.isEmpty() && asked && System.currentTimeMillis() >= learned.retryAt)
+                    VideoSearchPrefs.saveSection(prefs, c.source.id, kind, LearnedSection(retryAt = System.currentTimeMillis() + LearnedSection.RETRY_MS))
+                log(c, listener, "sections found: ${out.size} patterns=${out.count { it.template.isNotEmpty() }}")
+            }
+        }
+        if (c.request.anyTarget) names.drop(1).forEachIndexed { i, n -> out += ExtraList("q${i + 2}", ExtraList.NO_TARGET, n, c.source.urlFor(n, 1)) }
+        return out
+    }
+
+    /**
+     * Szuka linków do działów: na stronie wyników, a gdy ich tam nie ma ([searchFurther]) w spisie WordPressa i na stronie
+     * jednego filmu z nazwą w tytule. Zwraca pary (numer nazwy, adres).
+     */
+    private suspend fun discover(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject, kind: SectionKind, searchFurther: Boolean): List<Pair<Int, String>> {
+        val videos = itemKeys(data) + c.seen
+        fun links(page: JSONObject): List<Pair<Int, String>> {
+            val a = page.optJSONArray("sl")
+            return (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }.map { it.optInt("n") to it.optString("u") }
+                .filter { (i, u) -> i in c.request.targets.indices && SectionPatterns.usable(u) && PagePatterns.canonical(u) !in videos && PagePatterns.canonical(u) !in c.visited &&
+                    PagePatterns.canonical(u) != PagePatterns.canonical(c.source.urlFor(c.request.targets[i], 1)) }
+        }
+        // Niektóre strony same przenoszą z wyszukiwania do działu osoby.
+        if (PagePatterns.canonical(c.goodUrl) != PagePatterns.canonical(c.firstUrl) && SectionPatterns.usable(c.goodUrl) && SectionPatterns.names(c.goodUrl, c.query))
+            return listOf(0 to c.goodUrl)
+        links(data).takeIf { it.isNotEmpty() }?.let { return it }
+        if (!searchFurther) return emptyList()
+        if (data.optBoolean("wp")) {
+            val origin = Regex("^https?://[^/]+").find(c.goodUrl)?.value
+            val name = c.request.targets[0]
+            val terms = if (origin == null) emptyList() else try {
+                val answer = GeckoFetch.get("$origin/wp-json/wp/v2/search?type=term&per_page=20&_fields=title,url&search=" + java.net.URLEncoder.encode(name, "UTF-8"), c.goodUrl, 200_000)
+                log(c, listener, "sections wp code=${answer.code}")
+                ExtraLists.wordPressTerms(String(answer.bytes, Charsets.UTF_8), name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log(c, listener, "sections wp ${e.javaClass.simpleName}")
+                emptyList()
+            }
+            terms.filter { SectionPatterns.usable(it) }.takeIf { it.isNotEmpty() }?.let { return it.map { u -> 0 to u } }
+        }
+        val video = c.known.values.firstOrNull { !it.side && it.result.proof.confirmed } ?: return emptyList()
+        val page = fetchAny(t, c, listener, video.result.url, "sections video") ?: return emptyList()
+        return if (page.optInt("code") in 200..299) links(page) else emptyList()
+    }
+
+    /** Czyta z każdej dodatkowej listy najwyżej [pages] kolejnych stron. */
+    private suspend fun readExtras(t: Tab, c: SourceCursor, listener: SearchListener, pages: Int, threshold: Float, limitTotal: Int, target: Int) {
+        val lists = c.extras ?: return
+        val deadline = SystemClock.elapsedRealtime() + SOURCE_STALL_MS
+        for (x in lists) {
+            // Zapasowy adres działu nie jest potrzebny, gdy pierwszy okazał się dobry.
+            if (x.isSection && x.page == 0 && lists.any { it !== x && it.target == x.target && it.trusted }) x.next = null
+            var read = 0
+            while (read < pages && c.found < limitTotal && SystemClock.elapsedRealtime() < deadline) {
+                val url = x.next ?: break
+                progress(c, listener, SourceStatus.LOADING, c.page.coerceAtLeast(1), target)
+                val (data, fetched) = loadPage(t, c, listener, url, null, "${x.label} p${x.page + 1}", retry = false)
+                if (!fetched) c.viewStale = true
+                x.next = null
+                if (data == null) {
+                    if (c.lastCode == 429 || c.lastChallenge) {
+                        pause(c, listener, c.lastCode, c.lastChallenge, c.lastRetryAfter)
+                        c.reason = StopReason.BLOCKED
+                        return
+                    }
+                    if (x.page == 0 && (c.lastCode == 404 || c.lastCode == 410)) sectionFailed(c, listener, x, "http ${c.lastCode}")
+                    break
+                }
+                if (x.page == 0) x.base = data.optString("url").ifEmpty { url }
+                if (x.page == 0 && x.isSection && !checkSection(c, listener, x, data)) break
+                x.page++
+                read++
+                val (fresh, accepted) = take(c, data, threshold, limitTotal, listener, extra = x)
+                log(c, listener, "${x.label} p${x.page} items=${data.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted trusted=${x.trusted} found=${c.found} unsure=${c.unsure} other=${c.other}")
+                val next = ExtraLists.nextPage(x.base, data.optString("url").ifEmpty { url }, data, x.page)
+                // Strona bez niczego nowego i pasującego to koniec listy albo serwer, który pomija numer strony.
+                x.next = next?.takeIf { fresh > 0 || accepted > 0 }
+            }
+        }
+    }
+
+    /** Sprawdza pierwszą stronę działu i zapamiętuje jego adres. False: to nie ten dział, więc jego filmów nie bierzemy. */
+    private fun checkSection(c: SourceCursor, listener: SearchListener, x: ExtraList, data: JSONObject): Boolean {
+        if (!ExtraLists.belongsTo(x.name, data.optString("url"), data.optString("title"), data.optString("hd"))) {
+            sectionFailed(c, listener, x, "other page")
+            return false
+        }
+        val items = data.optJSONArray("items")
+        val main = (0 until (items?.length() ?: 0)).mapNotNull { items?.optJSONObject(it) }.filter { it.optInt("g") == 0 }
+        if (main.isEmpty()) { sectionFailed(c, listener, x, "empty"); return false }
+        // Największa lista na stronie bywa listą polecanych. Potwierdza ją film znany ze zwykłych wyników albo z własnym dowodem.
+        x.trusted = main.any { o ->
+            c.known[PagePatterns.canonical(o.optString("u"))]?.side == false ||
+                c.request.judgeOne(x.target, o.optString("t"), VideoSearchPrefs.strings(o.optJSONArray("a")), VideoSearchPrefs.strings(o.optJSONArray("k"))).confirmed
+        }
+        if (!x.trusted) log(c, listener, "${x.label} list not confirmed")
+        else if (x.learned && x.template.isNotEmpty())
+            VideoSearchPrefs.saveSection(prefs, c.source.id, SectionKind.of(c.request.mode), LearnedSection(x.template))
+        return true
+    }
+
+    private fun sectionFailed(c: SourceCursor, listener: SearchListener, x: ExtraList, why: String) {
+        log(c, listener, "${x.label} rejected: $why")
+        if (!x.isSection || !x.learned) return
+        val kind = SectionKind.of(c.request.mode)
+        val saved = VideoSearchPrefs.section(prefs, c.source.id, kind)
+        // Liczą się tylko niepowodzenia zapamiętanego wzorca, nie adresu znalezionego przed chwilą.
+        if (saved.template.isNotEmpty() && saved.template == x.template) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, saved.failedFor(x.name))
+    }
+
+    /** Żaden film nie jest potwierdzony: jedno dodatkowe zapytanie, ze słowami albo z nazwiskiem zapisanym łącznie. */
+    private suspend fun searchAgain(t: Tab, c: SourceCursor, listener: SearchListener, threshold: Float, limitTotal: Int) {
+        val text = c.request.fallbackText ?: return
+        val again = ExtraList("again", ExtraList.NO_TARGET, text, c.source.urlFor(text, 1))
+        c.extras = c.extras.orEmpty() + again
+        readExtras(t, c, listener, 1, threshold, limitTotal, 1)
+        again.next = null
     }
 
     /** Po wczytaniu strony: zamyka okienka zgody i nakładki, a przy leniwych miniaturach przewija stronę i czyta ją ponownie. */
@@ -759,7 +1230,9 @@ internal class VideoSearchEngine(
             delay(400)
             evaluate(v)?.let { if (it.optString("doc") == data.optString("doc")) result = it }
         }
-        if (result.optInt("lz") >= LAZY_MIN) {
+        // Gdy każdy film ma już własną miniaturę, przewijanie po leniwe obrazki (zwykle awatary i reklamy) nic nie da.
+        val complete = fast && LightPage.quality(images(result)).let { it.items > 0 && it.thumbs == it.items }
+        if (result.optInt("lz") >= LAZY_MIN && !complete) {
             act(v, "lazy")
             delay(LAZY_WAIT_MS)
             evaluate(v)?.let { if (it.optString("doc") == data.optString("doc")) result = it }
@@ -770,12 +1243,22 @@ internal class VideoSearchEngine(
     /**
      * Ładuje [url] i odpytuje stronę, aż będzie gotowa: nowy dokument (inny niż [previous]), wczytany, z wynikami i bez
      * zmian DOM przez chwilę. Strona bez wyników kończy się po dłuższej ciszy. Null, gdy nic się nie wczytało.
+     * Przy szybkim przyjmowaniu robi to [PageLoader]; [patient] wymusza czekanie na pełne wczytanie.
      */
-    private suspend fun navigate(view: ClintWebView, url: String, previous: JSONObject?): JSONObject? {
-        val prevDoc = previous?.optString("doc").orEmpty()
+    private suspend fun navigate(
+        view: ClintWebView, url: String, previous: JSONObject?, timing: SourceTiming? = null, patient: Boolean = false, onEarly: (JSONObject) -> Unit = {}
+    ): JSONObject? {
+        // Karta mogła w międzyczasie pokazać inną stronę niż [previous] (dział), więc pomijamy oba dokumenty.
+        val old = setOfNotNull(previous?.optString("doc"), lastDoc[view]).filter { it.isNotEmpty() }.toSet()
         view.pageResponse = null
         view.loadUrl(url)
         view.keepRenderingHidden()
+        if (fast && !patient) {
+            navDiag.remove(view)
+            val data = loader.await(view, old, timing, onEarly)
+            if (data == null) loader.diag?.let { navDiag[view] = navigationDiag(url, it.polls, it.noJs, it.oldDoc, it.seen) }
+            return data?.also { lastDoc[view] = it.optString("doc") }
+        }
         var last: JSONObject? = null
         var lastCount = -1
         var stable = 0
@@ -791,15 +1274,16 @@ internal class VideoSearchEngine(
             val data = evaluate(view)
             polls++
             if (data == null) noJs++ else seen = data
-            if (data != null && prevDoc.isNotEmpty() && data.optString("doc") == prevDoc) oldDoc++
+            if (data != null && data.optString("doc") in old) oldDoc++
             val loc = data?.optString("url").orEmpty()
-            if (data != null && loc.startsWith("http") && (prevDoc.isEmpty() || data.optString("doc") != prevDoc)) {
+            if (data != null && loc.startsWith("http") && data.optString("doc") !in old) {
                 val count = data.optJSONArray("items")?.length() ?: 0
                 val ready = data.optString("rs") == "complete"
                 val quiet = data.optLong("quiet")
                 stable = if (ready && count == lastCount) stable + 1 else 0
                 lastCount = count
                 last = data
+                lastDoc[view] = data.optString("doc")
                 if (ready && count > 0 && (quiet >= QUIET_MS || stable >= 2)) return data
                 // Wyzwanie dla przeglądarki często znika samo i dopiero wtedy wczytują się wyniki, więc czekamy do końca limitu.
                 if (ready && count == 0 && view.pageResponse?.challenge != true && elapsed >= EMPTY_MIN_MS && (quiet >= EMPTY_QUIET_MS || stable >= 5)) return data
@@ -808,13 +1292,16 @@ internal class VideoSearchEngine(
             elapsed += POLL_MS
         }
         if (last == null) {
-            // Do logu: czy skrypt w ogóle odpowiadał, czy karta stała na starym dokumencie, czy strona wygląda na blokadę.
-            val t = seen?.optString("title").orEmpty()
-            val blocked = PageDiagnosis.blockedTitle(t, "")
-            navDiag[view] = "polls=$polls noJs=$noJs oldDoc=$oldDoc rs=${seen?.optString("rs") ?: "-"} items=${seen?.optJSONArray("items")?.length() ?: -1} " +
-                "titleLen=${t.length} blocked=$blocked sameUrl=${seen?.optString("url")?.let { PagePatterns.canonical(it) == PagePatterns.canonical(url) } ?: false}"
+            navDiag[view] = navigationDiag(url, polls, noJs, oldDoc, seen)
         }
         return last
+    }
+
+    /** Do logu: czy skrypt w ogóle odpowiadał, czy karta stała na starym dokumencie, czy strona wygląda na blokadę. */
+    private fun navigationDiag(url: String, polls: Int, noJs: Int, oldDoc: Int, seen: JSONObject?): String {
+        val t = seen?.optString("title").orEmpty()
+        return "polls=$polls noJs=$noJs oldDoc=$oldDoc rs=${seen?.optString("rs") ?: "-"} items=${seen?.optJSONArray("items")?.length() ?: -1} " +
+            "titleLen=${t.length} blocked=${PageDiagnosis.blockedTitle(t, "")} sameUrl=${seen?.optString("url")?.let { PagePatterns.canonical(it) == PagePatterns.canonical(url) } ?: false}"
     }
 
     /**
@@ -914,7 +1401,9 @@ internal class VideoSearchEngine(
     private suspend fun act(view: ClintWebView, action: String, arg: String = ""): JSONObject? =
         evaluate(view, "window.__bgvsAct=" + JSONObject.quote(action) + ";window.__bgvsArg=" + JSONObject.quote(arg) + ";\n" + actionsScript)
 
-    private suspend fun evaluate(view: ClintWebView, script: String = extractScript): JSONObject? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+    private fun extractFor(view: ClintWebView): String = (wanted[view]?.let { "window.__bgvsWant=$it;\n" } ?: "") + extractScript
+
+    private suspend fun evaluate(view: ClintWebView, script: String = extractFor(view)): JSONObject? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
         view.evaluateJavascript(script) { raw ->
             val parsed = runCatching { if (raw.isNullOrEmpty() || raw == "null") null else JSONObject(raw) }.getOrNull()
             if (cont.isActive) cont.resumeWith(Result.success(parsed))
@@ -938,12 +1427,15 @@ internal class VideoSearchEngine(
         val metrics = activity.resources.displayMetrics
         host.addView(view, FrameLayout.LayoutParams(metrics.widthPixels.coerceAtLeast(360), metrics.heightPixels.coerceAtLeast(640)))
         live.add(view)
+        if (c.request.sorted) wanted[view] = org.json.JSONArray(wantedNames(c)).toString()
         return view
     }
 
     private fun destroyView(view: ClintWebView) {
         if (!live.remove(view)) return
         navDiag.remove(view)
+        lastDoc.remove(view)
+        wanted.remove(view)
         runCatching { host.removeView(view) }
         runCatching { view.destroy() }
     }
@@ -969,6 +1461,11 @@ internal class VideoSearchEngine(
         private const val FETCH_POLL_MS = 300L
         private const val SCROLL_RETRY_MS = 5_000L
         private const val LAZY_MIN = 3
+        private const val LIGHT_PARALLEL = 6
+        /** Tyle filmów musi dać lekki odczyt pierwszej strony, żeby nie otwierać karty. */
+        private const val MIN_LIGHT = 3
+        /** Od tylu filmów na głównej liście porównanie dróg coś znaczy. */
+        private const val MIN_COMPARE = 5
         private const val LAZY_WAIT_MS = 1_600L
         /** Tyle strona może nic nie robić po kliknięciu lub przewinięciu, zanim uznamy, że nic nie doładuje. */
         private const val IDLE_MS = 2_500L
