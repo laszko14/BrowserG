@@ -152,7 +152,8 @@ internal data class VideoCandidate(
     val left: Int,
     val top: Int,
     val right: Int,
-    val bottom: Int
+    val bottom: Int,
+    val durationSeconds: Double = -1.0
 )
 
 internal data class VideoTrackOption(val id: String, val label: String, val selected: Boolean)
@@ -162,6 +163,8 @@ internal const val VIDEO_TRACK_OFF = "off"
 
 internal class VideoUiState {
     var candidate by mutableStateOf<VideoCandidate?>(null)
+    /** Miejsce w filmie [candidate]. Poza nim, bo zmienia się co sekundę i odświeżałoby ekran. */
+    var candidatePositionSeconds = 0.0
     var dismissedId by mutableStateOf<String?>(null)
     var floatingButton by mutableStateOf(true)
     var active by mutableStateOf(false)

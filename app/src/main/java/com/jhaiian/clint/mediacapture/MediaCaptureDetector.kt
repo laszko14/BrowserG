@@ -42,6 +42,7 @@ object MediaCaptureDetector {
     private const val MIN_EXTENSIONLESS_MEDIA_BYTES = 20_000L
     private const val MIN_VIDEO_BYTES = 20_000L
     private const val SNIFF_BYTES = 512
+    private val REFUSED_STATUSES = setOf(401, 403, 429, 451, 503)
     private val EXCLUDED_HEADERS = setOf(
         "range", "if-range", "if-modified-since", "if-none-match",
         "accept-encoding", "connection", "content-length", "host", "cookie"
@@ -442,12 +443,14 @@ object MediaCaptureDetector {
         manifestUrl: String,
         headers: Map<String, String>?,
         pageUrl: String,
-        useRange: Boolean
+        useRange: Boolean,
+        onRefused: () -> Unit = {}
     ): String? = try {
         val builder = Request.Builder().url(manifestUrl)
         if (useRange) builder.header("Range", "bytes=0-${MAX_MANIFEST_BYTES - 1}")
         applyHeaders(builder, headers, manifestUrl, pageUrl)
         manifestHttpClient.newCall(builder.build()).execute().use { response ->
+            if (response.code in REFUSED_STATUSES) onRefused()
             if (!response.isSuccessful) return null
             response.body.byteStream().bufferedReader().use { reader ->
                 val buffer = CharArray(8 * 1024)
@@ -476,9 +479,16 @@ object MediaCaptureDetector {
     ) {
         ClintDownloadManager.applicationScope.launch {
             if (MediaCaptureStore.generation(tabId) != generation) return@launch
+            var refused = false
             val text = requestManifestBody(manifestUrl, headers, pageUrl, useRange = true)
-                ?: requestManifestBody(manifestUrl, headers, pageUrl, useRange = false)
-                ?: return@launch
+                ?: requestManifestBody(manifestUrl, headers, pageUrl, useRange = false) { refused = true }
+            if (text == null) {
+                // Strona ten film odtwarza, więc zostaje na liście; Play pobierze go przez BrowserG.
+                if (refused && type == ManifestType.HLS && MediaCaptureStore.generation(tabId) == generation) {
+                    MediaCaptureStore.add(tabId, refusedHls(manifestUrl, pageUrl, headers))
+                }
+                return@launch
+            }
             val entries = try {
                 when (type) {
                     ManifestType.HLS -> MediaManifestParser.parseHls(text, manifestUrl)
@@ -497,6 +507,17 @@ object MediaCaptureDetector {
             ready.forEach { MediaCaptureStore.add(tabId, it) }
         }
     }
+
+    private fun refusedHls(url: String, pageUrl: String, headers: Map<String, String>?) = DetectedMedia(
+        id = UUID.randomUUID().toString(),
+        url = url,
+        kind = MediaKind.VIDEO,
+        format = "HLS",
+        pageUrl = pageUrl,
+        detectedAtMillis = System.currentTimeMillis(),
+        requestHeaders = sanitizeHeaders(headers),
+        refusedOutsidePage = true
+    )
 
     private suspend fun enrichFileMedia(media: DetectedMedia, pageUrl: String): DetectedMedia {
         if (!needsFileMetadata(media)) return media

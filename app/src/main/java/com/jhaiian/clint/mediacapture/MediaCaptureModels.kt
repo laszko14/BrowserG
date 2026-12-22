@@ -55,5 +55,7 @@ data class DetectedMedia(
     val isHlsPlaylist: Boolean = false,
     val codecs: String? = null,
     val frameRate: Double? = null,
-    val channels: Int? = null
+    val channels: Int? = null,
+    /** Serwer wydaje listę filmu tylko stronie; poza nią odmówił. */
+    val refusedOutsidePage: Boolean = false
 )

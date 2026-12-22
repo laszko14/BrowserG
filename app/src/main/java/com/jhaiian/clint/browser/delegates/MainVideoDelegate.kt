@@ -3,6 +3,7 @@ package com.jhaiian.clint.browser.delegates
 import android.view.WindowManager
 import androidx.lifecycle.Lifecycle
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.video.PagePlayback
 import com.jhaiian.clint.browser.video.VideoCandidate
 import com.jhaiian.clint.browser.video.VideoFit
 import com.jhaiian.clint.browser.video.VideoPipAction
@@ -56,6 +57,7 @@ internal fun MainActivity.onVideoCandidates(webView: ClintWebView, json: String?
     val viewBottom = location[1] + webView.height
     var best: VideoCandidate? = null
     var bestArea = 0L
+    var bestPosition = 0.0
     for (i in 0 until list.length()) {
         val item = list.optJSONObject(i) ?: continue
         val id = item.optString("id")
@@ -67,7 +69,8 @@ internal fun MainActivity.onVideoCandidates(webView: ClintWebView, json: String?
             location[0] + rect.optInt(0),
             location[1] + rect.optInt(1),
             location[0] + rect.optInt(2),
-            location[1] + rect.optInt(3)
+            location[1] + rect.optInt(3),
+            item.optDouble("d", -1.0)
         )
         val visibleWidth = (minOf(candidate.right, viewRight) - maxOf(candidate.left, location[0])).coerceAtLeast(0)
         val visibleHeight = (minOf(candidate.bottom, viewBottom) - maxOf(candidate.top, location[1])).coerceAtLeast(0)
@@ -75,8 +78,10 @@ internal fun MainActivity.onVideoCandidates(webView: ClintWebView, json: String?
         if (area > bestArea) {
             best = candidate
             bestArea = area
+            bestPosition = item.optDouble("t", 0.0)
         }
     }
+    uiState.video.candidatePositionSeconds = bestPosition
     uiState.video.candidate = best
 }
 
@@ -203,6 +208,14 @@ internal fun MainActivity.setVideoFit(fit: VideoFit) {
     uiState.video.fit = fit
     VideoPlayerSettings.saveFit(this, fit)
     videoCommand("fit", "'${fit.key}'")
+}
+
+/** Film, który strona właśnie pokazuje: na pełnym ekranie albo w treści strony. */
+internal fun MainActivity.pagePlayback(): PagePlayback? {
+    val video = uiState.video
+    if (video.active) return PagePlayback(video.positionMs / 1000.0, video.durationMs / 1000.0)
+    val candidate = video.candidate?.takeIf { it.tabId == tabManager.activeTab?.id } ?: return null
+    return PagePlayback(video.candidatePositionSeconds, candidate.durationSeconds)
 }
 
 internal fun MainActivity.enterVideoTakeover(pip: Boolean) {

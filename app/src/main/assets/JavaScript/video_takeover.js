@@ -90,7 +90,8 @@
     if (v !== cand) { cand = v; candId = v ? rid + "-" + (++seq) : ""; }
     if (!v) return null;
     var r = v.getBoundingClientRect();
-    return { id: candId, r: [r.left, r.top, r.right, r.bottom] };
+    var d = v.duration;
+    return { id: candId, r: [r.left, r.top, r.right, r.bottom], t: Math.floor(v.currentTime || 0), d: isFinite(d) ? Math.round(d * 10) / 10 : -1 };
   }
 
   function report() {
@@ -104,13 +105,13 @@
       return;
     }
     var out = [];
-    if (mine) out.push({ id: mine.id, r: toDevice(mine.r[0], mine.r[1], mine.r[2], mine.r[3]) });
+    if (mine) out.push({ id: mine.id, r: toDevice(mine.r[0], mine.r[1], mine.r[2], mine.r[3]), t: mine.t, d: mine.d });
     for (var k in frames) {
       var f = frames[k], fr = frameRect(f.w);
       if (!fr) { delete frames[k]; continue; }
       if (!f.c) continue;
       var c = f.c.r;
-      out.push({ id: f.c.id, r: toDevice(fr.left + c[0], fr.top + c[1], fr.left + c[2], fr.top + c[3]) });
+      out.push({ id: f.c.id, r: toDevice(fr.left + c[0], fr.top + c[1], fr.left + c[2], fr.top + c[3]), t: +f.c.t || 0, d: +f.c.d || -1 });
     }
     var json = scrolling || fsEl() ? "[]" : JSON.stringify(out);
     if (json !== last) { last = json; call("candidates", json); }

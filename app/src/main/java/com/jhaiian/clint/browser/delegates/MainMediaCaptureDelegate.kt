@@ -19,6 +19,8 @@ import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.dialogs.RefreshLinkDialogRequest
+import com.jhaiian.clint.browser.video.PlayRoute
+import com.jhaiian.clint.browser.video.PlayRouter
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.browser.webview.TabMediaControl
@@ -34,7 +36,6 @@ import com.jhaiian.clint.mediacapture.MEDIA_CAPTURE_CONVERT_TS_TO_MP4_DEFAULT
 import com.jhaiian.clint.mediacapture.MEDIA_CAPTURE_CONVERT_TS_TO_MP4_PREF
 import com.jhaiian.clint.mediacapture.MediaCaptureDialog
 import com.jhaiian.clint.mediacapture.MediaCaptureEntry
-import com.jhaiian.clint.mediacapture.MediaCaptureSort
 import com.jhaiian.clint.mediacapture.MediaCaptureStore
 import com.jhaiian.clint.mediacapture.MediaKind
 import com.jhaiian.clint.mediacapture.download.HlsSubtitleResolver
@@ -45,9 +46,9 @@ import com.jhaiian.clint.mediacapture.audioTrackName
 import com.jhaiian.clint.mediacapture.compatibleAudioTracks
 import com.jhaiian.clint.mediacapture.mediaCaptureEntryBytes
 import com.jhaiian.clint.mediacapture.pickSoleSubtitle
-import com.jhaiian.clint.mediacapture.sortMediaCapture
 import com.jhaiian.clint.mediacapture.suggestMediaCaptureFilename
 import com.jhaiian.clint.settings.downloads.DownloadSettingsKeys
+import com.jhaiian.clint.streambridge.BridgeHeaders
 import com.jhaiian.clint.tabs.BrowserTab
 import com.jhaiian.clint.ui.listscreen.ConfirmDialogConfig
 import com.jhaiian.clint.ui.showClintSnackbar
@@ -97,6 +98,9 @@ private fun MainActivity.showMediaCaptureDialog(tab: BrowserTab, pageUrl: String
                 onPlayVideo = if (tab.isRefreshLinkTab) null else { media ->
                     if (playCapturedVideo(tabId, media)) overlayContent = null
                 },
+                onPlayThroughBrowser = if (tab.isRefreshLinkTab) null else { media ->
+                    if (playCapturedVideo(tabId, media, throughBrowser = true)) overlayContent = null
+                },
                 onDownload = { media, audio, allItems, estimatedBytes, containerExtension ->
                     val proceed = { showMediaCaptureDownloadDialog(media, audio, pageUrl, pageTitle, allItems, estimatedBytes, containerExtension) }
                     if (!offerRefreshLinkUpdate(media, audio, pageUrl, proceed)) proceed()
@@ -119,7 +123,7 @@ internal fun DetectedMedia.isPlayableVideo(pageUrl: String?): Boolean =
         !pageUrl.isNullOrBlank() && this.pageUrl.substringBefore('#') == pageUrl.substringBefore('#') &&
         isPlayableMediaUrl(url)
 
-internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMedia? = null): Boolean {
+internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMedia? = null, throughBrowser: Boolean = false): Boolean {
     val tab = tabManager.activeTab ?: return false
     if (tab.id != tabId || tab.isRefreshLinkTab || !uiState.isMediaCaptureEnabled) return false
     val bestBlocked = uiState.isHomePage || uiState.isFullscreen || uiState.searchOverlayOpen ||
@@ -129,8 +133,20 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     val generation = MediaCaptureStore.generation(tabId)
     val pageUrl = MediaCaptureStore.pageUrlFor(tabId) ?: tab.webView.url
     val items = MediaCaptureStore.observe(tabId).value
+    val page = pagePlayback()
     val media = if (selected == null) {
-        sortMediaCapture(items.filter { it.isPlayableVideo(pageUrl) }, MediaCaptureSort.QUALITY).firstOrNull()
+        when (val route = PlayRouter.choose(items.filter { it.isPlayableVideo(pageUrl) }, page)) {
+            is PlayRoute.Stream -> route.media
+            PlayRoute.PagePlayer -> {
+                enterVideoTakeover(pip = false)
+                return true
+            }
+            PlayRoute.OnlyPreviews -> {
+                Toast.makeText(this, R.string.play_route_only_previews, Toast.LENGTH_LONG).show()
+                return false
+            }
+            null -> null
+        }
     } else {
         items.firstOrNull { it.id == selected.id && it.url == selected.url && it.isPlayableVideo(pageUrl) }
     }
@@ -146,10 +162,11 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     } else {
         media.url
     }
-    return openMpvAlpha(media, playbackUrl, tab.webView, tab.title, tabId)
+    val bridged = throughBrowser || media.refusedOutsidePage
+    return openMpvAlpha(media, playbackUrl, tab.webView, tab.title, tabId, PlayRouter.startPositionMs(media, page), bridged)
 }
 
-private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String, source: ClintWebView, pageTitle: String?, tabId: String): Boolean {
+private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String, source: ClintWebView, pageTitle: String?, tabId: String, positionMs: Int?, throughBrowser: Boolean): Boolean {
     // If the address redirected (e.g. a PHP script to a CDN link with a token), hand over the address the browser ended on.
     val finalUrl = MediaCaptureStore.resolveFinalUrl(tabId, originalUrl)
     val url = finalUrl.takeIf { isPlayableMediaUrl(it) } ?: originalUrl
@@ -182,13 +199,19 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String,
     // Always send a title: without one the player falls back to a HEAD request that carries no cookies or Referer.
     val title = pageTitle?.trim()?.takeIf { it.isNotEmpty() && it.isSafePlaybackHeader() }?.take(200)
         ?: fallbackPlaybackTitle(url)
+    if (throughBrowser) {
+        openThroughBridge(source, url, media.format.equals("HLS", ignoreCase = true), BridgeHeaders(userAgent, referer, extraHeaders)) { bridgeUrl ->
+            launchMpvAlpha(media, url, source, mime, null, null, "", emptyList(), title, bridgeStreamInfo(streamInfo), positionMs, bridgeUrl)
+        }
+        return true
+    }
     if (!PreferenceManager.getDefaultSharedPreferences(this).getBoolean(PREF_PLAY_SEND_COOKIES, true)) {
-        return launchMpvAlpha(media, url, source, mime, userAgent, referer, "", extraHeaders, title, streamInfo)
+        return launchMpvAlpha(media, url, source, mime, userAgent, referer, "", extraHeaders, title, streamInfo, positionMs)
     }
     // Cookies are read for the stream URL only (Gecko returns what applies to that origin), asynchronously
     // because the cookie store cannot be read on the main thread.
     ClintGecko.cookiesAsync(url, source.cookieStoreId) { cookie ->
-        runOnUiThread { launchMpvAlpha(media, url, source, mime, userAgent, referer, cookie, extraHeaders, title, streamInfo) }
+        runOnUiThread { launchMpvAlpha(media, url, source, mime, userAgent, referer, cookie, extraHeaders, title, streamInfo, positionMs) }
     }
     return true
 }
@@ -196,7 +219,8 @@ private fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String,
 private fun MainActivity.launchMpvAlpha(
     media: DetectedMedia, url: String, source: ClintWebView, mime: String,
     userAgent: String?, referer: String?, cookie: String,
-    extraHeaders: List<Pair<String, String>>, title: String?, streamInfo: String?
+    extraHeaders: List<Pair<String, String>>, title: String?, streamInfo: String?,
+    positionMs: Int?, playerUrl: String = url
 ): Boolean {
     val headers = buildList {
         if (cookie.isNotBlank() && cookie.isSafePlaybackHeader()) {
@@ -218,11 +242,12 @@ private fun MainActivity.launchMpvAlpha(
     }.toTypedArray()
     fun viewIntent(component: ComponentName?) = Intent(Intent.ACTION_VIEW).apply {
         if (component != null) setComponent(component)
-        setDataAndType(Uri.parse(url), mime)
-        putExtra("headers", headers)
+        setDataAndType(Uri.parse(playerUrl), mime)
+        if (headers.isNotEmpty()) putExtra("headers", headers)
         if (title != null) putExtra("title", title)
         // Extra metadata for players that understand it (MpvG); other players ignore unknown extras.
         if (streamInfo != null) putExtra("browserg_stream_info", streamInfo)
+        if (positionMs != null) putExtra("position", positionMs)
     }
     val chosen = readPlayPlayerComponent(this)
     try {

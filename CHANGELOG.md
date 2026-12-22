@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.64 (versionCode 73)
+
+- Play pomija kilkusekundowe podglądy. Gdy strona nie daje adresu filmu, a film jest na ekranie, otwiera go w odtwarzaczu BrowserG.
+- MpvG zaczyna film od miejsca, do którego doszedł na stronie (wymaga MpvG 0.54).
+- „Odtwórz przez BrowserG” w menu filmu na liście multimediów: MpvG dostaje film pobierany przez przeglądarkę, gdy serwer nie wpuszcza odtwarzacza. Działa dla HLS i zwykłych plików, bez zapisywania filmu.
+- Lista multimediów pokazuje też filmy HLS, których listę serwer wydaje tylko stronie; Play otwiera je przez BrowserG.
+
 # 0.9.63 (versionCode 72)
 
 - Pełny ekran: film zajmuje całą szerokość ekranu, bez szarego pasa przy aparacie. Przyciski i HUD omijają otwór aparatu.

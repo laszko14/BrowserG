@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="play_route_only_previews">Only short previews were found. Start the video on the page, keep it on screen and press Play again.</string>
+    <string name="stream_bridge_play">Play through BrowserG</string>
+    <string name="stream_bridge_connecting">Connecting through BrowserG\u2026</string>
+    <string name="stream_bridge_failed">The server didn\u2019t release this video to BrowserG either</string>
+    <string name="stream_bridge_channel">Video through BrowserG</string>
+    <string name="stream_bridge_title">Video through BrowserG</string>
+    <string name="stream_bridge_text">The player is getting the video through BrowserG. Ending this stops the video.</string>
+    <string name="stream_bridge_stop">End</string>
+</resources>

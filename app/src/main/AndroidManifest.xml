@@ -402,6 +402,12 @@
             </intent-filter>
         </service>
 
+        <!-- Utrzymuje BrowserG, gdy odtwarzacz pobiera przez niego film („Odtwórz przez BrowserG”). -->
+        <service
+            android:name=".streambridge.StreamBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- WorkManager runs DownloadScheduleWorker's setForeground() promotion through its own
              internal service, so that service needs the same type declared here too. -->
         <service

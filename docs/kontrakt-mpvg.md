@@ -1,6 +1,6 @@
 # Kontrakt BrowserG → MpvG
 
-Wersja kontraktu: 2. Stronę nadawcy sprawdzono w kodzie BrowserG 0.9.51 (21.12.2026). Kolumna „MpvG” pochodzi z analizy MpvG 0.46 i nie była ponownie sprawdzana.
+Wersja kontraktu: 3. Stronę nadawcy sprawdzono w kodzie BrowserG 0.9.51 (21.12.2026). Kolumna „MpvG” pochodzi z analizy MpvG 0.46 i nie była ponownie sprawdzana.
 
 ## Wykryty strumień (Play, lista multimediów)
 
@@ -19,7 +19,7 @@ Intent `ACTION_VIEW` z jawnym komponentem. Gdy użytkownik wybrał odtwarzacz w 
 | `headers` | String[] | Naprzemiennie nazwa i wartość: Cookie, User-Agent, Referer, Accept, Accept-Language, Origin, Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site. Brakujące są pomijane | Nagłówki żądań |
 | `title` | String | Tytuł karty, do 200 znaków. Gdy go brak: host i ostatni segment adresu | Nazwa filmu |
 | `browserg_stream_info` | String (JSON) | Opis strumienia, niżej | Czyta wybrane pola, resztę pomija |
-| `position` | Int, milisekundy | **Nie jest wysyłane** | Obsługiwane; typ inny niż Int nie zadziała |
+| `position` | Int, milisekundy | Miejsce filmu na stronie. Tylko gdy długość strumienia i filmu na stronie różni się o mniej niż 3 s, od 5. sekundy i nie w ostatnich 10 s | Pozycja startu, ważniejsza niż zapamiętana. Od MpvG 0.54; starsze wersje wracały na początek. Typ inny niż Int nie zadziała |
 
 - Cookie dotyczy tylko adresu strumienia i zależy od ustawienia `play_send_cookies` (domyślnie włączone).
 - `headers` w tej postaci to rozszerzenie forków; oryginalny mpv-android go nie czyta.
@@ -54,6 +54,18 @@ Kod: BrowserG `remotevideo/` i `browser/delegates/MainRemoteVideoDelegate.kt`, M
 | `browserg.remote.CLEAR_SURFACE` | brak | Po odpowiedzi MpvG może zwolnić powierzchnię |
 
 Koniec: MpvG się rozłącza, a BrowserG zatrzymuje film, albo BrowserG wraca na ekran i zamyka sesję, a film gra dalej na stronie.
+
+## Most: film przez BrowserG
+
+Od wersji 3 kontraktu: BrowserG 0.9.64. Dla HLS i zwykłych plików, których serwer nie wydaje odtwarzaczowi. Włącza go „Odtwórz przez BrowserG” w menu filmu na liście multimediów, a sam tylko wtedy, gdy serwer odmówił BrowserG listy HLS poza stroną.
+
+Ten sam intent co przy wykrytym strumieniu, z różnicami:
+
+- data: `http://127.0.0.1:<port>/<losowy klucz>/film.m3u8` albo `.../film.mp4`. Adres działa tylko na tym telefonie i do końca sesji.
+- Bez `headers`; BrowserG dodaje je sam.
+- `browserg_stream_info` bez `originalUrl`, `expiresAtMillis`, `ipBoundHint` i `status`.
+
+Dane są przekazywane bez zmian i bez zapisywania; zmieniane są tylko adresy w listach HLS. Kluczem AES-128 z listy zajmuje się odtwarzacz. Serwer przyjmuje GET i HEAD, obsługuje Range, a jedno połączenie to jedno żądanie. Sesję kończy nowy film, przycisk w powiadomieniu albo 30 minut bez żądań; potem adres przestaje działać.
 
 ## Przy zmianie kontraktu
 

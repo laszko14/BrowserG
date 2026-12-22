@@ -124,6 +124,7 @@ fun MediaCaptureDialog(
     onCopyLink: (String) -> Unit,
     onPreviewMediaStarted: () -> Unit,
     onPlayVideo: ((DetectedMedia) -> Unit)?,
+    onPlayThroughBrowser: ((DetectedMedia) -> Unit)? = null,
     onDownload: (DetectedMedia, DetectedMedia?, List<DetectedMedia>, Long?, String?) -> Unit,
     onDownloadSelected: (List<MediaCaptureEntry>, List<DetectedMedia>) -> Unit,
     isYouTube: Boolean = false,
@@ -288,6 +289,7 @@ fun MediaCaptureDialog(
                                 onToggleSelect = { toggle(option.key) },
                                 onLongClick = { longPress(option.key) },
                                 onPlay = onPlayVideo?.let { play -> { play(media) } },
+                                onPlayThroughBrowser = onPlayThroughBrowser?.takeUnless { media.format.equals("DASH", ignoreCase = true) }?.let { play -> { play(media) } },
                                 // Video preview (Media3) is switched off in config: video goes to MPV. The code stays for a later decision.
                                 onPreview = if (VIDEO_PREVIEW_MEDIA3_ENABLED) {
                                     { onPreviewMediaStarted(); VideoPreviewActivity.start(context, tabId, media.id, option.audio?.id) }
@@ -994,6 +996,7 @@ private fun MediaCaptureRow(
     onToggleSelect: () -> Unit = {},
     onLongClick: () -> Unit = {},
     onPlay: (() -> Unit)? = null,
+    onPlayThroughBrowser: (() -> Unit)? = null,
     onPreview: (() -> Unit)? = null,
     onDownload: (Long?, String?) -> Unit
 ) {
@@ -1130,6 +1133,12 @@ private fun MediaCaptureRow(
                     // Videos go through the same MPV handoff as the Play button (headers, cookies, final address);
                     // the bare chooser below carries no headers and is only a fallback for other kinds.
                     if (onPlay != null) onPlay() else startExternalStream(context, media)
+                }
+                if (onPlayThroughBrowser != null) {
+                    ListMenuItem(Icons.Filled.PlayCircle, stringResource(R.string.stream_bridge_play), checked = false) {
+                        menuExpanded = false
+                        onPlayThroughBrowser()
+                    }
                 }
                 if (onPreview != null) {
                     ListMenuItem(Icons.Filled.Visibility, stringResource(R.string.media_capture_menu_preview), checked = false) {

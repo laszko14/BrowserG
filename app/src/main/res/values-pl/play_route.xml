@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="play_route_only_previews">Wykryto tylko krótkie podglądy. Uruchom film na stronie, zostaw go na ekranie i naciśnij Play jeszcze raz.</string>
+    <string name="stream_bridge_play">Odtwórz przez BrowserG</string>
+    <string name="stream_bridge_connecting">Łączenie przez BrowserG…</string>
+    <string name="stream_bridge_failed">Serwer nie wydał tego filmu także przez BrowserG</string>
+    <string name="stream_bridge_channel">Film przez BrowserG</string>
+    <string name="stream_bridge_title">Film przez BrowserG</string>
+    <string name="stream_bridge_text">Odtwarzacz pobiera film przez BrowserG. Zakończenie zatrzyma film.</string>
+    <string name="stream_bridge_stop">Zakończ</string>
+</resources>
