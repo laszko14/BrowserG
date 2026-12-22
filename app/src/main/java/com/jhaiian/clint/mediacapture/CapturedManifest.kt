@@ -14,6 +14,15 @@ internal object CapturedManifest {
     fun isProtected(text: String): Boolean =
         if (isHls(text)) DRM_FORMAT.containsMatchIn(text) || DRM_METHOD.containsMatchIn(text) else DASH_PROTECTION.containsMatchIn(text)
 
+    private val BARE_AMPERSAND = Regex("""&(?!(?:#\d{1,7}|#x[0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,9});)""")
+
+    /** Lista DASH do odczytu: bez znaków przed początkiem i z poprawionym „&” w adresach. Odtwarzacze to wybaczają, a parser Androida nie. */
+    fun readableXml(text: String): String = text.substring(text.indexOf('<').coerceAtLeast(0)).replace(BARE_AMPERSAND, "&amp;")
+
+    /** Opis nieczytelnej listy do logu: same liczby, bez treści. */
+    fun shapeOf(text: String): String =
+        "${text.length} znaków, ${text.count { it == '\n' } + 1} wierszy, " + if (Regex("</([\\w.-]+:)?MPD>\\s*$").containsMatchIn(text)) "cała" else "ucięta"
+
     /** Zapisana lista zastąpi pobraną na nowo, tylko jeśli się nie starzeje: lista główna albo cały film. */
     fun staysValid(text: String): Boolean = "#EXT-X-ENDLIST" in text || "#EXT-X-STREAM-INF" in text
 }

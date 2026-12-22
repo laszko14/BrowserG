@@ -170,7 +170,7 @@ internal object VideoSearchThumbs {
             if (unavailable.size < MAX_NOTES) unavailable += url
             return null
         }
-        disk?.put(url, if (bytes.size <= MAX_DISK_FILE) bytes else ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray())
+        disk?.put(url, if (bytes.size <= MAX_DISK_FILE && !ThumbRoute.isVideo(bytes)) bytes else ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray())
         return bitmap
     }
 
@@ -241,7 +241,7 @@ internal object VideoSearchThumbs {
     }
 
     /** Dekoduje obraz w szerokości listy ([TARGET_WIDTH]) i bez przezroczystości na dwa bajty na piksel. */
-    private fun decode(bytes: ByteArray): Bitmap? = runCatching {
+    private fun decode(bytes: ByteArray): Bitmap? = if (ThumbRoute.isVideo(bytes)) VideoFrame.of(bytes, TARGET_WIDTH) else runCatching {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         val width = o.outWidth

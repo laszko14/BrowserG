@@ -168,6 +168,42 @@ class LightSearchTest {
         assertFalse(page.covers(11, 2_000 + SinglePage.KEEP_MS))
     }
 
+    private fun titles(rows: List<ResultRow>) = rows.map { row -> row.members.map { it.title }.toSet() }.toSet()
+
+    /** Ta sama strona pokazuje oba tytuły, więc to dwa filmy, choć mają tę samą długość i wspólną wytwórnię albo osobę. */
+    @Test fun differentVideosOfOneSiteStayApart() {
+        val cfg = MergeConfig(enabled = true, titleLevel = 2, queryWords = ResultMerger.queryWords("wytwornia"))
+        for ((x, y) in listOf(
+            "Laura Green – She Is No Angel – Wytwornia" to "Anna Wind – Learning With Angel – Wytwornia",
+            "Sara Sage – Obedient Student – Wytwornia" to "Sara Sage – Big Problem – Wytwornia"
+        )) for (order in listOf(listOf(x to "a", y to "a", x to "b", y to "b"), listOf(x to "a", y to "b", y to "a", x to "b"), listOf(y to "b", x to "a", x to "b", y to "a"))) {
+            val rows = ResultMerger.group(order.map { (t, s) -> film(t, 2740, s, if (t == x) 1 else 2) }, cfg)
+            assertEquals(setOf(setOf(x), setOf(y)), titles(rows))
+        }
+    }
+
+    /** Pospolite słowa i ta sama sekunda to za mało; osoba podana w obu tytułach na różnych stronach wystarcza. */
+    @Test fun sameLengthNeedsMeaningfulWords() {
+        val cfg = MergeConfig(enabled = true, titleLevel = 2, queryWords = ResultMerger.queryWords("kot"))
+        val angel = listOf(film("Laura Green Kot And Angel", 900, "a", 1), film("Marta Wind Kot Meets Angel Today", 900, "b", 1))
+        assertEquals(2, ResultMerger.group(angel, cfg).size)
+        val person = listOf(film("Laura Green – The Garden", 900, "a", 1), film("Kot Laura Green Suburbs Walk", 900, "b", 1))
+        assertEquals(1, ResultMerger.group(person, cfg).size)
+    }
+
+    @Test fun onlyNextLinkProvesTheEnd() {
+        assertTrue(LearnedPaging(PagingMode.NEXT).showsNext)
+        assertFalse(LearnedPaging(PagingMode.URL).showsNext)
+        assertFalse(LearnedPaging(PagingMode.BUTTON).showsNext)
+    }
+
+    @Test fun videoInsteadOfThumbnail() {
+        fun file(head: String) = head.toByteArray(Charsets.ISO_8859_1).copyOf(64)
+        assertTrue(ThumbRoute.isVideo(file("\u0000\u0000\u0000 ftypisom")))
+        assertFalse(ThumbRoute.isVideo(file("\u0000\u0000\u0000 ftypavif")))
+        assertFalse(ThumbRoute.isVideo(file("\u00FF\u00D8\u00FF\u00E0")))
+    }
+
     /** Miniatura wybrana do porównania rzeczywiście może połączyć parę. */
     @Test fun comparedThumbnailCanMerge() {
         val cfg = MergeConfig(enabled = true, criterion = MergeCriterion.NAME)

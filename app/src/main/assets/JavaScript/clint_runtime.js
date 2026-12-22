@@ -14,6 +14,12 @@ function post(msg) {
   try { return browser.runtime.sendNativeMessage("clint", msg); } catch (e) { return Promise.reject(e); }
 }
 
+// Wywołanie, na którego wynik czekamy. Aplikacja oddaje go jako tekst, bo Gecko nie przenosi obiektów JSON.
+function ask(msg) {
+  msg.w = true;
+  return post(msg).then(function (r) { return typeof r === "string" ? JSON.parse(r) : null; });
+}
+
 function ser(v) {
   try {
     var s = JSON.stringify(v);
@@ -69,7 +75,7 @@ function invoke(iface, method, kind, args) {
   }
   if (kind === "p") {
     var ck = key + "|" + args[0];
-    post({ k: "call", i: iface, m: method, a: toArgs(args) }).then(function (r) {
+    ask({ k: "call", i: iface, m: method, a: toArgs(args) }).then(function (r) {
       if (r && r.r !== undefined) permCache[ck] = r.r;
     }, function () {});
     return permCache[ck] !== undefined ? permCache[ck] : (CFG.perm[ck] !== undefined ? CFG.perm[ck] : "default");
@@ -77,12 +83,12 @@ function invoke(iface, method, kind, args) {
   if (kind === "a") {
     var a = toArgs(args);
     return new W.Promise(exportFunction(function (resolve) {
-      post({ k: "call", i: iface, m: method, a: a }).then(function (r) {
+      ask({ k: "call", i: iface, m: method, a: a }).then(function (r) {
         resolve(r && r.r !== undefined && r.r !== null ? r.r : "");
       }, function () { resolve(""); });
     }, W));
   }
-  post({ k: "call", i: iface, m: method, a: toArgs(args) });
+  post({ k: "call", i: iface, m: method, a: toArgs(args) }).catch(function () {});
 }
 
 function exposeInterface(spec) {

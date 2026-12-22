@@ -606,18 +606,33 @@ internal class VideoSearchController(
         val known = hashes
         val apart = notSame
         val built = rows + unsureRows + noWordsRows + otherRows
+        // Przebieg od razu, bo w czasie porównywania tytułów może ruszyć następne szukanie z innym zapytaniem.
+        val head = logHead(cfg, snapshot, known)
         scope.launch {
-            val (near, groups) = withContext(Dispatchers.Default) {
-                ResultMerger.nearMisses(snapshot, cfg, det, known, apart) to (if (cfg.enabled) ResultMerger.describeGroups(built) else emptyList())
+            val text = withContext(Dispatchers.Default) {
+                val near = ResultMerger.nearMisses(mostRelevant(snapshot), cfg, det, known, apart)
+                val groups = if (cfg.enabled) ResultMerger.describeGroups(built) else emptyList()
+                redactor.redact(head + if (cfg.enabled) logPairs(near, groups) else "")
             }
-            copyLogText(redactor, cfg, snapshot, known, near, groups)
+            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("BrowserG log", text))
+            Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun copyLogText(redactor: VideoSearchLogRedactor, cfg: MergeConfig, snapshot: List<SearchResult>, known: Map<String, ThumbHash>, near: List<String>, groups: List<String>) {
+    /** Porównanie każdego filmu z każdym jest za ciężkie dla tysięcy wyników: wtedy tylko najtrafniejsze. */
+    private fun mostRelevant(list: List<SearchResult>) = if (list.size <= MAX_COMPARED) list else list.sortedByDescending { it.score }.take(MAX_COMPARED)
+
+    private fun logPairs(near: List<String>, groups: List<String>) = buildString {
+        append("  groups with different titles: ").append(groups.size).append('\n')
+        groups.forEach { append("  ").append(it).append('\n') }
+        append("  near misses (wynik<próg dług. miniatura strony | tytuł | tytuł): ").append(near.size).append('\n')
+        near.forEach { append("  ").append(it).append('\n') }
+    }
+
+    private fun logHead(cfg: MergeConfig, snapshot: List<SearchResult>, known: Map<String, ThumbHash>): String {
         val pages = VideoSearchPrefs.pagesSetting(prefs)
         val limit = VideoSearchPrefs.limitSetting(prefs)
-        val raw = buildString {
+        return buildString {
             append("BrowserG video search log (adresy, nazwy stron i zapytanie ukryte)\n")
             append("app=").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(")\nquery: {q} (").append(lastQuery.length).append(" znaków) mode=").append(request.mode)
                 .append(" names=").append(request.targets.size).append(" any=").append(request.anyTarget).append(" tags=").append(request.tags.size)
@@ -641,23 +656,19 @@ internal class VideoSearchController(
                 .append(" studios=").append(studioCounts.size).append(" tags=").append(tagCounts.size).append(" thumbHashes=").append(known.size).append(" notSame=").append(notSame.size).append('\n')
             if (cfg.enabled) {
                 missingHashes(snapshot, known).forEach { append("  ").append(it).append('\n') }
-                append("  groups with different titles: ").append(groups.size).append('\n')
-                groups.forEach { append("  ").append(it).append('\n') }
-                append("  near misses (wynik<próg dług. miniatura strony | tytuł | tytuł): ").append(near.size).append('\n')
-                near.forEach { append("  ").append(it).append('\n') }
             }
         }
-        val text = redactor.redact(raw)
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-            .setPrimaryClip(ClipData.newPlainText("BrowserG log", text))
-        Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
     }
 
     /** Dla każdej strony: ile miniatur nie ma odcisku i dlaczego (np. „http 403”). */
     private fun missingHashes(snapshot: List<SearchResult>, known: Map<String, ThumbHash>): List<String> =
         snapshot.filter { it.thumbUrl !in known }.groupBy { it.sourceName }.map { (name, list) ->
             val reasons = list.groupingBy {
-                if (it.thumbUrl.isEmpty()) "no thumbnail" else VideoSearchThumbs.hashError(it.thumbUrl) ?: "not needed"
+                if (it.thumbUrl.isEmpty()) "no thumbnail" else VideoSearchThumbs.hashError(it.thumbUrl) ?: when {
+                    it.thumbUrl !in hashAttempted -> "not needed"
+                    hashJob?.isActive == true -> "still comparing"
+                    else -> "no hash"
+                }
             }.eachCount().entries.sortedByDescending { it.value }
             "no thumb hash $name: " + reasons.take(4).joinToString(", ") { "${it.key} x${it.value}" }
         } + snapshot.filter { VideoSearchThumbs.usedGecko(it.thumbUrl) }.groupBy { it.sourceName }.map { (name, list) -> "thumbs via gecko $name: ${list.size}" }
@@ -929,7 +940,7 @@ internal class VideoSearchController(
                 val det = detached
                 val apart = notSame
                 val before = hashes
-                val wanted = withContext(Dispatchers.Default) { ResultMerger.missingThumbs(if (snapshot.size <= MAX_COMPARED) snapshot else snapshot.sortedByDescending { it.score }.take(MAX_COMPARED), cfg, det, before, apart).distinctBy { it.thumbUrl } }
+                val wanted = withContext(Dispatchers.Default) { ResultMerger.missingThumbs(mostRelevant(snapshot), cfg, det, before, apart).distinctBy { it.thumbUrl } }
                     .filter { it.thumbUrl !in hashAttempted }.take((MAX_HASHES - hashAttempted.size).coerceAtLeast(0))
                 wanted.forEach { hashAttempted += it.thumbUrl }
                 val found = coroutineScope { wanted.map { r -> async { VideoSearchThumbs.hash(r.thumbUrl, VideoSearchThumbs.refererOf(r.url))?.let { r.thumbUrl to it } } }.awaitAll() }.filterNotNull()

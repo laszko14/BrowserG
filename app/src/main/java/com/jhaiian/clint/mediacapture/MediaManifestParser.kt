@@ -6,6 +6,7 @@ import java.io.StringReader
 import java.net.URI
 import java.util.UUID
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 
 object MediaManifestParser {
 
@@ -193,7 +194,7 @@ object MediaManifestParser {
         try {
             val parser = Xml.newPullParser()
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            parser.setInput(StringReader(text))
+            parser.setInput(StringReader(CapturedManifest.readableXml(text)))
 
             var eventType = parser.eventType
             var mpdDuration: Double? = null
@@ -287,7 +288,8 @@ object MediaManifestParser {
                 eventType = parser.next()
             }
         } catch (e: Exception) {
-            BrowserLogs.error("lista DASH", e)
+            val place = (e as? XmlPullParserException)?.let { ", błąd w wierszu ${it.lineNumber}, kolumnie ${it.columnNumber}" }.orEmpty()
+            BrowserLogs.error("lista DASH (${CapturedManifest.shapeOf(text)}$place)", e)
         }
         return results
     }

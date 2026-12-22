@@ -12,9 +12,10 @@ assert.strictEqual(L.frameStats([], 60), null);
 const smooth = L.frameStats([5000].concat(Array(60).fill(16.7)), 60);
 assert.deepStrictEqual([smooth.count, smooth.late, smooth.longest, smooth.pauses], [60, 0, 17, 0]);
 const janky = L.frameStats([0].concat(Array(50).fill(8.3), [400, 33], [3000]), 120);
-assert.deepStrictEqual([janky.count, janky.late, janky.longest, janky.pauses, janky.typical], [52, 2, 400, 1, 8.3]);
+assert.deepStrictEqual([janky.count, janky.late, janky.longest, janky.stops, janky.stopped, janky.pauses, janky.typical], [51, 1, 33, 1, 400, 1, 8.3]);
 // Film 60 kl./s na ekranie 120 Hz nie jest spóźniony.
 assert.strictEqual(L.frameStats([0].concat(Array(60).fill(16.7)), 120).late, 0);
+assert.strictEqual(smooth.stopped, 0);
 
 // Sieć: bez kart prywatnych i bez adresów, przerwane osobno.
 const net = L.networkCounter();
@@ -26,6 +27,7 @@ net.failed(req('4', { error: 'NS_BINDING_ABORTED' }));
 net.failed(req('5', { type: 'main_frame', error: 'NS_ERROR_NET_TIMEOUT' }));
 net.failed(req('6', { error: 'dziwny https://tajne.pl' }));
 net.failed(req('7', { tabId: 8, incognito: true, error: 'NS_ERROR_NET_RESET' }));
+net.failed(req('9', { tabId: 9, error: 'NS_ERROR_PARSED_DATA_CACHED' }));
 net.completed(req('8', { tabId: 9, statusCode: 200 }));
 const bad = net.take();
 assert.deepStrictEqual(bad, [{ tab: 7, all: 6, cancelled: 1, slow: 1, slowest: 6000, codes: { 503: 1, 'strona NS_ERROR_NET_TIMEOUT': 1, INNY: 1 } }]);

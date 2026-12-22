@@ -8,13 +8,16 @@ var ClintLogs = (function () {
   var SLOW_MS = 5000;
   var MAX_STARTED = 3000;
   var IDLE_GAP_MS = 1000;
+  // Taka przerwa to zacięcie albo postój między ruchami palca. Z samych klatek nie da się tego rozróżnić.
+  var STOP_MS = 250;
   // Te żądania z natury trwają długo.
   var longLived = { media: 1, websocket: 1, ping: 1, beacon: 1 };
 
   /** Opis płynności z odstępów między klatkami. Pierwszy odstęp obejmuje postój przed ruchem. */
   function frameStats(intervals, hz) {
     var all = (intervals || []).slice(1);
-    var moving = all.filter(function (ms) { return ms > 0 && ms <= IDLE_GAP_MS; });
+    var moving = all.filter(function (ms) { return ms > 0 && ms < STOP_MS; });
+    var stops = all.filter(function (ms) { return ms >= STOP_MS && ms <= IDLE_GAP_MS; });
     if (moving.length < 5) return null;
     var sorted = moving.slice().sort(function (a, b) { return a - b; });
     var typical = Math.max(sorted[sorted.length >> 1], 1000 / (hz || 60));
@@ -23,7 +26,9 @@ var ClintLogs = (function () {
       late: moving.filter(function (ms) { return ms > typical * 1.8; }).length,
       typical: Math.round(typical * 10) / 10,
       longest: Math.round(sorted[sorted.length - 1]),
-      pauses: all.length - moving.length,
+      stops: stops.length,
+      stopped: Math.round(Math.max.apply(null, stops.concat(0))),
+      pauses: all.filter(function (ms) { return ms > IDLE_GAP_MS; }).length,
       ms: Math.round(moving.reduce(function (sum, ms) { return sum + ms; }, 0))
     };
   }
@@ -73,6 +78,8 @@ var ClintLogs = (function () {
         finish(d);
         var entry = tab(d.tabId);
         entry.all++;
+        // Obraz albo skrypt wzięty z pamięci zamiast z sieci to nie błąd.
+        if (d.error === "NS_ERROR_PARSED_DATA_CACHED") return;
         var code = errorKind(d.error);
         if (code) add(entry, code, d);
         else entry.cancelled++;

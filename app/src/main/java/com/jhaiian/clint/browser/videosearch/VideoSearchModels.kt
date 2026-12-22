@@ -256,13 +256,13 @@ internal object VideoSearchPrefs {
         val mode = PagingMode.parse(o.optString("mode"))
         if (mode == PagingMode.AUTO) return null
         val template = o.optString("pattern")
-        LearnedPaging(mode, if (template.contains("{page}")) PagePattern(template, o.optInt("start", 1), o.optInt("step", 1).coerceAtLeast(1)) else null)
+        LearnedPaging(mode, if (template.contains("{page}")) PagePattern(template, o.optInt("start", 1), o.optInt("step", 1).coerceAtLeast(1)) else null, o.optBoolean("light"))
     }.getOrNull()
 
     fun saveLearnedPaging(prefs: SharedPreferences, id: String, learned: LearnedPaging?) {
         val root = runCatching { JSONObject(prefs.getString(PREF_LEARNED_PAGING, null) ?: "{}") }.getOrDefault(JSONObject())
         if (learned == null) root.remove(id)
-        else root.put(id, JSONObject().put("mode", learned.mode.name).apply {
+        else root.put(id, JSONObject().put("mode", learned.mode.name).put("light", learned.light).apply {
             learned.pattern?.let { put("pattern", it.template).put("start", it.start).put("step", it.step) }
         })
         prefs.edit().putString(PREF_LEARNED_PAGING, root.toString()).apply()

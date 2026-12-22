@@ -56,7 +56,14 @@ internal data class PagePattern(val template: String, val start: Int = 1, val st
 }
 
 /** Zapamiętany dla danej strony sposób przechodzenia dalej (z trybu automatycznego). */
-internal data class LearnedPaging(val mode: PagingMode, val pattern: PagePattern? = null)
+internal data class LearnedPaging(
+    val mode: PagingMode, val pattern: PagePattern? = null,
+    /** Link „Dalej” był widoczny już w samym pobranym kodzie, więc jego brak na pierwszej stronie oznacza koniec wyników. */
+    val light: Boolean = false
+) {
+    /** Strona pokazuje link „Dalej”, gdy ma dalszy ciąg, więc bez niego można pamiętać, że wyników nie ma więcej ([SinglePage]). */
+    val showsNext: Boolean get() = mode == PagingMode.NEXT
+}
 
 /**
  * Strona, która pokazuje wszystkie wyniki od razu: przy [items] filmach nie zadziałał żaden sposób przejścia dalej.

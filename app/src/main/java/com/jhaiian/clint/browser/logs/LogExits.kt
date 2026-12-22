@@ -11,15 +11,17 @@ import com.jhaiian.clint.crash.CrashHandler
 internal object LogExits {
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val MAX = 12
+    private const val MAX_REPORT = 40_000
 
     fun recent(context: Context, now: Long): List<String> = collect(context, now - DAY_MS) { "${(now - it) / 60_000} min przed zapisem" }
 
     fun since(context: Context, from: Long): List<String> = collect(context, from) { "${(it - from) / 1000} s od początku zapisu" }
 
     private fun collect(context: Context, from: Long, time: (Long) -> String): List<String> {
-        val reports = CrashHandler.getCrashFiles(context).filter { it.lastModified() >= from }.take(MAX)
-            .map { "raport awarii ${if (it.name.contains("gecko")) "silnika lub zadania" else "aplikacji"}, ${time(it.lastModified())}" }
-        return (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) exits(context, from, time) else emptyList()) + reports
+        val reports = CrashHandler.getCrashFiles(context).filter { it.lastModified() >= from }
+        val described = reports.take(MAX).map { "raport awarii: ${runCatching { CrashSummary.of(it.readText().take(MAX_REPORT)) }.getOrDefault("nieczytelny")}, ${time(it.lastModified())}" } +
+            listOfNotNull((reports.size - MAX).takeIf { it > 0 }?.let { "raport awarii: jeszcze $it starszych" })
+        return (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) exits(context, from, time) else emptyList()) + described
     }
 
     @RequiresApi(Build.VERSION_CODES.R)

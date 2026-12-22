@@ -138,7 +138,7 @@ object DashSegmentResolver {
     ): ParsedDash? {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        parser.setInput(java.io.StringReader(text))
+        parser.setInput(java.io.StringReader(com.jhaiian.clint.mediacapture.CapturedManifest.readableXml(text)))
 
         var mpdBase = documentUrl
         var periodBase = documentUrl

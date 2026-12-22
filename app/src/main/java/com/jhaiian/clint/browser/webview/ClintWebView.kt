@@ -321,8 +321,9 @@ class ClintWebView(
         port.postMessage(message)
     }
 
-    private fun handleCall(msg: JSONObject): GeckoResult<Any> {
-        val result = GeckoResult<Any>()
+    /** Odpowiedź idzie jako tekst: Gecko nie przyjmuje JSONObject i odrzuca wtedy każde wywołanie z błędem. */
+    private fun handleCall(msg: JSONObject): GeckoResult<Any>? {
+        val result = if (msg.optBoolean("w")) GeckoResult<Any>() else null
         val iface = msg.optString("i")
         val method = msg.optString("m")
         val args = msg.optJSONArray("a") ?: JSONArray()
@@ -332,7 +333,7 @@ class ClintWebView(
                 val value = invokeBridge(iface, method, args)
                 if (value != null) out.put("r", value)
             }
-            result.complete(out)
+            result?.complete(out.toString())
         }
         return result
     }

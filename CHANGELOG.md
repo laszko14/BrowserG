@@ -4,6 +4,16 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.71 (versionCode 80)
+
+- Przewijanie stron: aplikacja nie wysyła już wiadomości ze strony przy każdej klatce, a jej odpowiedzi mają format, który silnik przyjmuje. Wcześniej każde takie wywołanie kończyło się błędem. Strony dostają też prawdziwy stan zgody na powiadomienia zamiast zawsze „nie zapytano”.
+- Szukaj wideo: strona, która zwykle pokazuje link „Dalej”, a teraz go nie ma, kończy szukanie od razu, bez ukrytej karty (po pierwszym szukaniu, w którym link zadziałał).
+- Scalanie: dwa filmy z tej samej strony o różnych tytułach zostają osobno, nawet gdy mają tę samą długość i wspólną osobę lub wytwórnię. Pospolite słowa i sama nazwa wytwórni nie łączą już różnych filmów.
+- Miniatury: gdy strona podaje obok obrazka krótki film, brany jest obrazek, a gdy ma tylko film, pokazuje się jego klatka.
+- Log wyszukiwarki zawsze opisuje jedno szukanie i ukrywa jego zapytanie, także gdy w czasie kopiowania ruszy następne. Przy tysiącach wyników powstaje dużo szybciej.
+- Listy DASH ze znakami przed początkiem albo z „&” w adresie są odczytywane. Przy innym błędzie log „Logi” podaje jego miejsce i czy lista była cała.
+- Logi: postój między ruchami palca nie jest liczony jako zacięcie, a wcześniejsze raporty awarii mają podany rodzaj i przyczynę.
+
 # 0.9.70 (versionCode 79)
 
 - Szukaj wideo, miniatury: te na ekranie pobierają się pierwsze i nie czekają już za setkami miniatur pobieranych do scalania. Kilkanaście następnych na liście pobiera się na zapas. Każda miniatura pobiera się raz i zostaje w telefonie (do 60 MB, najwyżej 14 dni od ostatniego użycia), więc przy przewijaniu i kolejnym szukaniu jest od razu. Wyczyszczenie historii wyszukiwania usuwa też miniatury.

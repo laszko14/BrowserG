@@ -8,7 +8,7 @@ const title = (i) => [0, 3, 7, 11].map((k) => WORDS[(i * 5 + k * (i % 4 + 1)) % 
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1)).join('\n');
 const time = (i) => `${5 + (i % 40)}:${String((i * 7) % 60).padStart(2, '0')}`;
 const page = (body, head = '') => `<!DOCTYPE html>\n<html lang="pl"><head><title>Szukaj</title>${head}</head><body>${body}</body></html>`;
-const tile = (i, extra = '') => `<div class="thumb-item"><a href="/video/${1000 + i}/film-${i}/" title="${title(i)}"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-original="https://cdn.example.com/t/${i}/1.jpg" alt=""></a><span class="duration">${time(i)}</span>${extra}</div>`;
+const tile = (i, extra = '') => `<div class="thumb-item"><a href="/video/${1000 + i}/film-${i}/" title="${title(i)}"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="https://cdn.example.com/t/${i}/podglad.mp4?x=1" data-original="https://cdn.example.com/t/${i}/1.jpg" alt=""></a><span class="duration">${time(i)}</span>${extra}</div>`;
 const pager = (cur, last, href) => `<div class="pagination">${range(last, (n) => n === cur ? `<span class="current">${n}</span>` : `<a href="${href(n)}">${n}</a>`)}${cur < last ? `<a class="next" href="${href(cur + 1)}">Next</a>` : ''}</div>`;
 
 const pages = {

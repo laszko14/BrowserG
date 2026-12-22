@@ -711,8 +711,13 @@ internal class VideoSearchEngine(
         }
         val learned = VideoSearchPrefs.learnedPaging(prefs, c.source.id)
         // Pierwsza strona bez śladu dalszych: sprawdzanie tego w karcie trwa kilkanaście sekund, więc wynik zostaje zapamiętany.
-        val plain = next == 2 && c.source.mode == PagingMode.AUTO && learned == null && !c.source.hasPagePlaceholder && c.found + c.unsure > 0 &&
+        val plain = next == 2 && c.source.mode == PagingMode.AUTO && (learned == null || learned.showsNext) && !c.source.hasPagePlaceholder && c.found + c.unsure > 0 &&
             !good.optString("next").startsWith("http") && (good.optJSONArray("pl")?.length() ?: 0) == 0 && good.optString("more").isEmpty()
+        if (plain && learned?.light == true) {
+            log(c, listener, "p2 no next link (items=$goodItems), end")
+            c.reason = StopReason.END
+            return false
+        }
         if (plain && VideoSearchPrefs.singlePage(prefs, c.source.id)?.covers(goodItems, System.currentTimeMillis()) == true) {
             log(c, listener, "p2 known single page (items=$goodItems), end")
             c.reason = StopReason.END
@@ -867,7 +872,7 @@ internal class VideoSearchEngine(
             c.lastAdded = accepted
             if (c.mode == null) {
                 c.mode = mode
-                remember(c, mode, learned)
+                remember(c, mode, learned, light = fetched)
             }
             listener.onPage(c.source.id, PageReport(next, mode, fresh, accepted))
             return true
@@ -1058,12 +1063,12 @@ internal class VideoSearchEngine(
     }
 
     /** Zapamiętuje sposób, który zadziałał w trybie automatycznym, żeby kolejne wyszukiwania szły od razu tą drogą. */
-    private fun remember(c: SourceCursor, mode: PagingMode, previous: LearnedPaging?) {
+    private fun remember(c: SourceCursor, mode: PagingMode, previous: LearnedPaging?, light: Boolean) {
         if (c.source.mode != PagingMode.AUTO) return
         val pattern = if (mode == PagingMode.URL && !c.source.hasPagePlaceholder) {
             c.pattern?.let { p -> PagePatterns.generalize(p.template, c.query)?.let { p.copy(template = it) } ?: p.takeIf { it.template.contains("{q") } }
         } else null
-        val learned = LearnedPaging(mode, pattern)
+        val learned = LearnedPaging(mode, pattern, mode == PagingMode.NEXT && (light || (previous?.mode == mode && previous.light)))
         if (learned != previous) VideoSearchPrefs.saveLearnedPaging(prefs, c.source.id, learned)
     }
 

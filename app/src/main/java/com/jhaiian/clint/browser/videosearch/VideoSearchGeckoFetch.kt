@@ -104,6 +104,14 @@ internal class ThumbRoute {
         fun worthRetry(code: Int, type: String, bytes: ByteArray): Boolean =
             if (code in 200..299) isNotImage(type, bytes) else code == 401 || code == 403 || code == 429
 
+        /** Krótki film zamiast obrazka (MP4 albo WebM). */
+        fun isVideo(bytes: ByteArray): Boolean {
+            if (bytes.size < 12) return false
+            val box = String(bytes, 4, 8, Charsets.ISO_8859_1)
+            if (box.startsWith("ftyp")) return box.substring(4) !in setOf("avif", "avis", "heic", "heix", "mif1", "msf1")
+            return bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() && bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
+        }
+
         /** Rodzaj pliku z jego pierwszych bajtów, do logu. */
         fun format(bytes: ByteArray): String {
             val head = String(bytes, 0, minOf(bytes.size, 12), Charsets.ISO_8859_1)

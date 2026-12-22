@@ -94,6 +94,11 @@ internal object ResultMerger {
     private const val THUMB_WEIGHT = 0.3f
     /** Najwyżej tyle słów tytułu: użyte słowa pary są bitami liczby 64-bitowej. */
     private const val MAX_WORDS = 60
+    /** Słowo jest pospolite, gdy ma je więcej niż taka część wyników, ale co najmniej tyle filmów. */
+    private const val COMMON_SHARE = 0.02f
+    private const val COMMON_MIN = 12
+    /** Tytuły dwóch filmów jednej strony muszą być tak podobne, żeby uznać je za powtórkę. */
+    private const val REPEAT_SCORE = 0.8f
     /** Od tylu wyników wagi słów liczą się z rzadkości; przy mniejszej liczbie każde słowo waży tyle samo. */
     private const val IDF_MIN_RESULTS = 20
 
@@ -125,12 +130,18 @@ internal object ResultMerger {
         val stems: Array<String> = Array(words.size) { canonical(words[it]) }
         /** Sąsiednie słowa sklejone w jedno („step” + „mom”), do porównania z [stems]. */
         val joined: Array<String> = Array((words.size - 1).coerceAtLeast(0)) { canonical(words[it] + words[it + 1]) }
+        /** Słowa pospolite w bieżących wynikach („friend”): sama ich zgodność nie łączy różnych tytułów. */
+        var common: BooleanArray = BooleanArray(words.size)
         /** Zbiór liter słowa jako bity: literówka zmienia najwyżej dwa bity, więc większość par odpada bez liczenia odległości. */
         val letters: LongArray = LongArray(words.size) { i -> words[i].fold(0L) { m, ch -> m or (1L shl (ch.code and 63)) } }
     }
 
     /** Wynik oceny pary: podobieństwo tytułów i próg obniżony o zgodną długość lub miniaturę. */
-    internal class Verdict(val score: Float, val threshold: Float) {
+    internal class Verdict(
+        val score: Float, val threshold: Float,
+        /** Tytuły albo miniatury wystarczają same, bez obniżenia progu za tę samą długość. */
+        val strong: Boolean
+    ) {
         val accepted: Boolean get() = score >= threshold
         val margin: Float get() = score - threshold
     }
@@ -202,6 +213,8 @@ internal object ResultMerger {
         for (p in all) for (w in p.words) df[w] = (df[w] ?: 0) + 1
         val n = all.size.toFloat()
         for (p in all) p.weights = FloatArray(p.words.size) { i -> p.factors[i] * max(0.3f, ln((n + 1f) / (df[p.words[i]] ?: 1))) }
+        val often = max(COMMON_MIN, (all.size * COMMON_SHARE).toInt())
+        for (p in all) p.common = BooleanArray(p.words.size) { i -> (df[p.words[i]] ?: 1) > often }
     }
 
     /**
@@ -296,16 +309,17 @@ internal object ResultMerger {
 
     /**
      * Czy różne tytuły przy długości różnej o [diff] s mają dość wspólnego: dwa wspólne słowa, w tym co najmniej jedno
-     * spoza zapytania. Gdy spoza zapytania jest tylko jedno, długość musi być identyczna co do sekundy.
+     * spoza zapytania. Gdy spoza zapytania jest tylko jedno, muszą się zgadzać dwa słowa zapytania (np. imię i nazwisko)
+     * i długość co do sekundy. Słowa pospolite w wynikach się nie liczą.
      * Słowa sklejone po jednej stronie też się liczą, a słowa z nawiasów nie.
      */
     private fun sharesTopic(a: Prepared, b: Prepared, diff: Int, queryWords: Set<String>): Boolean {
         var all = 0
         var own = 0
-        fun hit(w: String) { all++; if (w !in queryWords) own++ }
-        for (i in a.stems.indices) if (a.factors[i] >= 1f && (a.stems[i] in b.stems || a.stems[i] in b.joined)) hit(a.stems[i])
-        for (w in a.joined) if (w in b.stems) hit(w)
-        return all >= 2 && (own >= 2 || (own == 1 && diff == 0))
+        fun hit(w: String, common: Boolean) { if (w in queryWords) all++ else if (!common) { all++; own++ } }
+        for (i in a.stems.indices) if (a.factors[i] >= 1f && (a.stems[i] in b.stems || a.stems[i] in b.joined)) hit(a.stems[i], a.common[i])
+        for (w in a.joined) { val j = b.stems.indexOf(w); if (j >= 0) hit(w, b.common[j]) }
+        return own >= 2 || (own == 1 && all >= 3 && diff == 0)
     }
 
     /** Ocena pary; null, gdy coś wyklucza scalenie (inne numery, lata albo zbyt różna długość). */
@@ -314,16 +328,16 @@ internal object ResultMerger {
         val db = b.result.durationSec
         val known = da > 0 && db > 0
         val durationOk = known && abs(da - db) <= cfg.durationTolerance(da, db)
-        if (cfg.criterion == MergeCriterion.DURATION && known) return if (durationOk) Verdict(1f, 0f) else null
+        if (cfg.criterion == MergeCriterion.DURATION && known) return if (durationOk) Verdict(1f, 0f, strong = true) else null
+        val useDuration = cfg.criterion == MergeCriterion.BOTH && known
+        if (useDuration && !durationOk) return null
         if (a.parts.isNotEmpty() && b.parts.isNotEmpty() && a.parts != b.parts) return null
         if (a.years.isNotEmpty() && b.years.isNotEmpty() && a.years.intersect(b.years).isEmpty()) return null
         val sameLength = known && abs(da - db) <= 2
         if (!sameLength && a.ids.isNotEmpty() && b.ids.isNotEmpty() && a.ids != b.ids) return null
-        val useDuration = cfg.criterion == MergeCriterion.BOTH && known
-        if (useDuration && !durationOk) return null
         var threshold = cfg.titleThreshold
         // Prawie identyczna długość (±2 s lub 0,5%) to mocny sygnał: wystarczy słabiej podobny tytuł.
-        if (useDuration && abs(da - db) <= max(2, max(da, db) / 200)) threshold -= 0.15f
+        val bonus = if (useDuration && abs(da - db) <= max(2, max(da, db) / 200)) 0.15f else 0f
         if (a.hash != null && b.hash != null) {
             val d = a.hash.distance(b.hash)
             threshold -= when { d <= ThumbHash.SAME -> THUMB_WEIGHT; d <= ThumbHash.SIMILAR -> 0.15f; else -> 0f }
@@ -331,51 +345,118 @@ internal object ResultMerger {
         // Długość podobna, ale nie ta sama, to słaby dowód: dwa filmy jednej osoby mają wspólne nazwisko, a resztę tytułu inną.
         val minCoverage = if (useDuration && abs(da - db) > max(2, max(da, db) / 200)) 0.9f else 0f
         val score = titleScore(a, b, allowShortContainment = useDuration, queryWords = cfg.queryWords, minCoverage = minCoverage)
+        val strong = score >= max(threshold, MIN_THRESHOLD)
         // Ten sam film pod innym tytułem: od stopnia „luźne” wystarczy ta sama długość (od 5 minut) i wspólny temat
-        // ([sharesTopic]), np. nazwisko i jeszcze jedno słowo. Pomyłka jest możliwa, dlatego ostrzejsze stopnie tego nie robią.
-        if (useDuration && cfg.titleLevel >= 2 && abs(da - db) <= 1 && da >= 300 && sharesTopic(a, b, abs(da - db), cfg.queryWords)) return Verdict(max(score, MIN_THRESHOLD), MIN_THRESHOLD)
-        return Verdict(score, max(threshold, MIN_THRESHOLD))
+        // ([sharesTopic]), np. imię i nazwisko. Pomyłka jest możliwa, dlatego ostrzejsze stopnie tego nie robią.
+        if (useDuration && cfg.titleLevel >= 2 && abs(da - db) <= 1 && da >= 300 && sharesTopic(a, b, abs(da - db), cfg.queryWords)) return Verdict(max(score, MIN_THRESHOLD), MIN_THRESHOLD, strong)
+        return Verdict(score, max(threshold - bonus, MIN_THRESHOLD), strong)
     }
 
     /**
-     * Czy dwa wpisy z jednej strony mogą być tym samym nagraniem: ta sama długość (±2 s); podobieństwo tytułów sprawdza
-     * wtedy zwykła ocena grupy. Bez długości, i przy scalaniu po samej długości, tytuł musi rozstrzygnąć sam.
+     * Czy dwa wpisy z jednej strony mogą być tym samym nagraniem: ta sama długość (±2 s) i prawie taki sam tytuł. Dwa różne
+     * tytuły na jednej stronie to dwa filmy, nawet tej samej osoby i tej samej długości. Bez długości, i przy scalaniu po samej długości, tytuł musi rozstrzygnąć sam.
      */
     private fun repeatedOnSite(a: Prepared, b: Prepared, cfg: MergeConfig): Boolean {
         val da = a.result.durationSec
         val db = b.result.durationSec
         if (da <= 0 || db <= 0) return a.parts == b.parts && a.ids == b.ids && titleScore(a, b) >= 0.98f
-        return abs(da - db) <= 2 && (cfg.criterion != MergeCriterion.DURATION || titleScore(a, b, allowShortContainment = true) >= 0.65f)
+        return abs(da - db) <= 2 && titleScore(a, b, allowShortContainment = true, queryWords = cfg.queryWords) >= (if (cfg.criterion == MergeCriterion.DURATION) 0.65f else REPEAT_SCORE)
     }
 
-    private class Group(val anchor: Prepared, val closed: Boolean) {
+    private class Group(val anchor: Prepared, val closed: Boolean, val index: Int = 0) {
         val members = ArrayList<SearchResult>()
         val prepared = ArrayList<Prepared>()
         val sourceIds = HashSet<String>()
         fun add(p: Prepared) { members.add(p.result); prepared.add(p); sourceIds.add(p.result.sourceId) }
     }
 
+    /** Grupy ułożone po długości pierwszego filmu, żeby przy tysiącach wyników porównywać tylko te o podobnej długości. */
+    private class ByLength(private val cfg: MergeConfig) {
+        private val known = java.util.TreeMap<Int, MutableList<Group>>()
+        private val unknown = ArrayList<Group>()
+
+        fun add(g: Group) {
+            val d = g.anchor.result.durationSec
+            if (d > 0) known.getOrPut(d) { ArrayList(1) }.add(g) else unknown.add(g)
+        }
+
+        /** Grupy, do których może należeć film [p]; dokładną różnicę długości sprawdza [farApart]. */
+        fun near(p: Prepared): Sequence<Group> {
+            val d = p.result.durationSec
+            val range = if (d <= 0 || cfg.criterion == MergeCriterion.NAME) known else (cfg.durationTolerance(d, d) * 5 / 4 + 2).let { known.subMap(d - it, true, d + it, true) }
+            return range.values.asSequence().flatten() + unknown
+        }
+    }
+
+    /** Szybkie odrzucenie po samej długości, zanim zaczniemy porównywać tytuły. */
+    private fun farApart(a: Prepared, b: Prepared, cfg: MergeConfig): Boolean {
+        val da = a.result.durationSec
+        val db = b.result.durationSec
+        return cfg.criterion != MergeCriterion.NAME && da > 0 && db > 0 && abs(da - db) > cfg.durationTolerance(da, db)
+    }
+
+    /**
+     * Łączy grupy o prawie tej samej długości, których tytuły są podobne za słabo, żeby rozstrzygnąć same. Tylko między
+     * różnymi stronami: gdy obie grupy mają filmy z jednej strony, ta strona pokazuje je jako dwa różne nagrania.
+     */
+    private fun joinByLength(groups: MutableList<Group>, cfg: MergeConfig) {
+        if (cfg.criterion != MergeCriterion.BOTH) return
+        val ordered = groups.filter { !it.closed && it.anchor.result.durationSec > 0 }.sortedBy { it.anchor.result.durationSec }
+        val pairs = ArrayList<Triple<Float, Group, Group>>()
+        for (i in ordered.indices) for (j in i + 1 until ordered.size) {
+            // Niższy próg dotyczy tylko prawie tej samej długości (zapas na różnice między członkami grupy).
+            val longer = ordered[j].anchor.result.durationSec
+            if (longer - ordered[i].anchor.result.durationSec > 2 * max(2, longer / 200)) break
+            val (first, second) = if (ordered[i].index < ordered[j].index) ordered[i] to ordered[j] else ordered[j] to ordered[i]
+            if (first.sourceIds.none { it in second.sourceIds }) closeness(first, second, cfg)?.let { pairs += Triple(it, first, second) }
+        }
+        // Najpewniejsze pary najpierw; po połączeniu grupa ma więcej stron, więc kolejne sprawdzamy od nowa.
+        val movedTo = HashMap<Group, Group>()
+        fun current(g: Group): Group { var x = g; while (true) x = movedTo[x] ?: return x }
+        for ((_, a, b) in pairs.sortedByDescending { it.first }) {
+            val x = current(a)
+            val y = current(b)
+            if (x === y || x.sourceIds.any { it in y.sourceIds }) continue
+            if ((x !== a || y !== b) && closeness(x, y, cfg) == null) continue
+            val (kept, gone) = if (x.index < y.index) x to y else y to x
+            gone.prepared.forEach { kept.add(it) }
+            movedTo[gone] = kept
+        }
+        if (movedTo.isNotEmpty()) groups.removeAll { it in movedTo }
+    }
+
+    /** Najlepszy zapas nad progiem między członkami grup; null, gdy żadna para nie pasuje albo coś wyklucza połączenie. */
+    private fun closeness(a: Group, b: Group, cfg: MergeConfig): Float? {
+        var best: Float? = null
+        for (x in a.prepared) for (y in b.prepared) {
+            if (x.separated.isNotEmpty() && y.key in x.separated) return null
+            val v = evaluate(x, y, cfg) ?: return null
+            if (v.accepted && v.margin > (best ?: Float.NEGATIVE_INFINITY)) best = v.margin
+        }
+        return best
+    }
+
     /** Najlepsza grupa dla [p] albo null. Każdy członek musi dać się pogodzić z [p] (bez sprzecznych numerów i długości). */
-    private fun bestGroup(groups: List<Group>, p: Prepared, cfg: MergeConfig): Group? {
+    private fun bestGroup(groups: Sequence<Group>, p: Prepared, cfg: MergeConfig): Group? {
         var best: Group? = null
         var bestMargin = Float.NEGATIVE_INFINITY
         for (g in groups) {
-            if (g.closed) continue
+            if (g.closed || farApart(g.anchor, p, cfg)) continue
             if (p.separated.isNotEmpty() && g.prepared.any { it.key in p.separated }) continue
             // Ta sama strona bywa w grupie tylko wtedy, gdy pokazuje to samo nagranie dwa razy.
             if (p.result.sourceId in g.sourceIds && g.prepared.any { it.result.sourceId == p.result.sourceId && !repeatedOnSite(it, p, cfg) }) continue
             val anchor = evaluate(g.anchor, p, cfg) ?: continue
             if (anchor.score < anchor.threshold - CHAIN_SLACK) continue
-            var margin = if (anchor.accepted) anchor.margin else Float.NEGATIVE_INFINITY
+            var margin = if (anchor.strong) anchor.margin else Float.NEGATIVE_INFINITY
             var rejected = false
             for (m in g.prepared) {
                 if (m === g.anchor) continue
                 val v = evaluate(m, p, cfg)
                 if (v == null) { rejected = true; break }
-                if (v.accepted && v.margin > margin) margin = v.margin
+                if (v.strong && v.margin > margin) margin = v.margin
             }
             if (rejected || margin == Float.NEGATIVE_INFINITY) continue
-            if (margin > bestMargin) { best = g; bestMargin = margin }
+            if (margin > bestMargin || (margin == bestMargin && g.index < (best?.index ?: 0))) { best = g; bestMargin = margin }
         }
         return best
     }
@@ -403,15 +484,17 @@ internal object ResultMerger {
         }
         applyWeights(prepared.filterNotNull())
         val groups = ArrayList<Group>()
+        val byLength = ByLength(cfg)
         results.forEachIndexed { i, r ->
             val p = prepared[i]
             if (p == null) {
                 groups.add(Group(Prepared(r, emptyList(), FloatArray(0), emptySet(), emptySet(), emptySet(), null), closed = true).also { it.members.add(r); it.sourceIds.add(r.sourceId) })
                 return@forEachIndexed
             }
-            val best = bestGroup(groups, p, cfg)
-            if (best != null) best.add(p) else groups.add(Group(p, closed = false).also { it.add(p) })
+            val best = bestGroup(byLength.near(p), p, cfg)
+            if (best != null) best.add(p) else Group(p, closed = false, index = i).also { it.add(p); groups.add(it); byLength.add(it) }
         }
+        if (cfg.enabled) joinByLength(groups, cfg)
         return groups
     }
 

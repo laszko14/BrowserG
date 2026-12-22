@@ -56,20 +56,23 @@ internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyLis
 
 /** Treść wpisów z danych silnika. */
 internal object LogEngineText {
-    private const val PROBLEM_GAP_MS = 300
     private const val PROBLEM_LATE_PERCENT = 15
+    /** Przy dłuższej przerwie wystarczy mniej spóźnionych klatek, żeby uznać ją za zacięcie, a nie postój. */
+    private const val PROBLEM_STOP_PERCENT = 5
     private const val MIN_FRAMES = 20
 
-    /** [moving]: strona była przewijana, więc przerwa między klatkami to na pewno szarpnięcie, a nie postój. */
+    /** [moving]: strona była przewijana. Sama przerwa od 250 ms bywa postojem między ruchami palca, więc problemem jest dopiero ze spóźnionymi klatkami. */
     fun frames(item: JSONObject, moving: Boolean): Pair<String, Boolean> {
         val count = item.optInt("count")
         val late = item.optInt("late")
         val percent = if (count > 0) late * 100 / count else 0
         val longest = item.optInt("longest")
         val pauses = item.optInt("pauses")
+        val stops = item.optInt("stops")
         val text = "${item.optInt("ms")} ms ruchu: $count klatek co ${item.optDouble("typical")} ms, spóźnione $late ($percent%), najdłuższa przerwa $longest ms" +
+            (if (stops > 0) ", zacięcie albo postój $stops razy, najdłużej ${item.optInt("stopped")} ms" else "") +
             (if (pauses > 0) ", przerwy ponad 1 s: $pauses" else "") + if (moving) ", przewijanie" else ""
-        return text to (moving && (longest >= PROBLEM_GAP_MS || pauses > 0 || (count >= MIN_FRAMES && percent >= PROBLEM_LATE_PERCENT)))
+        return text to (moving && late > 1 && (count >= MIN_FRAMES || stops > 0) && percent >= (if (stops > 0) PROBLEM_STOP_PERCENT else PROBLEM_LATE_PERCENT))
     }
 
     fun network(item: JSONObject, site: String?): String {
