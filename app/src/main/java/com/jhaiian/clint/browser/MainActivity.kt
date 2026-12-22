@@ -761,6 +761,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onStart() {
         super.onStart()
+        com.jhaiian.clint.remotevideo.RemoteVideoHub.end()
         val perfStart = android.os.SystemClock.elapsedRealtime()
         val awayMs = if (stoppedAtElapsed > 0L) perfStart - stoppedAtElapsed else -1L
         tabManager.activeTab?.webView?.onResume()
@@ -829,6 +830,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
     override fun onDestroy() {
         com.jhaiian.clint.browser.videosearch.VideoSearchBridge.activeView = null
         resetSideDrawer()
+        com.jhaiian.clint.remotevideo.RemoteVideoHub.end()
         markersSafely { markersTestLab.destroy() }
         markersSafely { videoMarkers.destroy() }
         if (isFinishing) com.jhaiian.clint.profiles.ProfileWiper.purgeTemporary(this, synchronous = false)

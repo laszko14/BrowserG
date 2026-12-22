@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.59 (versionCode 68)
+
+- Odtwarzacz: nowy przycisk „MpvG (test)” na pasku przy filmie. Film dalej odtwarza strona, a MpvG pokazuje jego obraz i daje pauzę, przewijanie i prędkość. Przydaje się tam, gdzie strona nie podaje adresu filmu. Wymaga MpvG 0.53. To prototyp, bez gestów.
+
 # 0.9.58 (versionCode 67)
 
 - Szukaj wideo: po szukaniu aplikacja sprawdza tagi znalezionych filmów i je zapamiętuje. Gdy lista wyników ich nie podaje, otwiera strony filmów, bez obrazków, najwyżej 20 z jednej strony i 100 łącznie. Więcej sprawdza na życzenie, a w ustawieniach można to wyłączyć.

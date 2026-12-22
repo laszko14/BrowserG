@@ -288,6 +288,10 @@
       else if (c === "seek") v.currentTime = Math.max(0, x);
       else if (c === "skip") v.currentTime = Math.max(0, (v.currentTime || 0) + x);
       else if (c === "rate") v.playbackRate = x;
+      else if (c === "full") {
+        var p = v.requestFullscreen ? v.requestFullscreen() : v.mozRequestFullScreen();
+        if (p && p.catch) p.catch(function () {});
+      }
       else if (c === "fit") { fit = String(x); v.setAttribute("data-clint-vt", fit); }
       else if (c === "sub") {
         for (var j = 0; j < v.textTracks.length; j++) {

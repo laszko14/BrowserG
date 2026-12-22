@@ -59,6 +59,7 @@ internal fun MainActivity.trimBackgroundTabs(keepLive: Int = Int.MAX_VALUE, maxH
 
 internal fun MainActivity.hibernateActiveTabIfHidden() {
     if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+    if (com.jhaiian.clint.remotevideo.RemoteVideoHub.active) return
     val done = tabManager.activeTab?.webView?.hibernate(force = true) == true
     perfLog("hibernateActiveTabIfHidden done=$done")
 }

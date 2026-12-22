@@ -58,6 +58,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -96,6 +97,7 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.MainUiState
 import com.jhaiian.clint.browser.delegates.enterVideoTakeover
+import com.jhaiian.clint.browser.delegates.showVideoInMpvG
 import com.jhaiian.clint.mediacapture.formatMediaPreviewClock
 import com.jhaiian.clint.ui.ClintSlider
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -161,6 +163,9 @@ internal fun VideoFloatingBar(activity: MainActivity, state: MainUiState, onBoun
                 }
                 IconButton(onClick = { activity.enterVideoTakeover(pip = false) }) {
                     Icon(Icons.Filled.Fullscreen, stringResource(R.string.video_player_fullscreen), tint = colors.iconTint)
+                }
+                TextButton(onClick = { activity.showVideoInMpvG() }) {
+                    Text(stringResource(R.string.remote_video_show), color = colors.iconTint, fontSize = 13.sp)
                 }
                 IconButton(onClick = { video.dismissedId = candidate.id }) {
                     Icon(Icons.Filled.Close, stringResource(R.string.action_close), tint = colors.iconTint)

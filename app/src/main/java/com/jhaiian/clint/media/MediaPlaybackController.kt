@@ -60,6 +60,8 @@ object MediaPlaybackController {
     @Volatile var tabIdResolver: ((ClintWebView) -> String?)? = null
     var onPlaybackChanged: (() -> Unit)? = null
     var inPictureInPicture = false
+    /** Film z karty jest pokazany w MpvG: BrowserG nie jest widoczny, ale nie wolno zatrzymać odtwarzania. */
+    var shownRemotely = false
     var pauseHandler: ((ClintWebView) -> Boolean)? = null
 
     private fun pauseEntry(entry: MediaEntry) {
@@ -112,11 +114,11 @@ object MediaPlaybackController {
 
     private fun onAppVisibilityChanged(visible: Boolean) {
         appVisible = visible
-        if (!visible && !inPictureInPicture && !MediaPlaybackSettings.isBackgroundPlaybackEnabled(appContext)) pauseAll()
+        if (!visible && !inPictureInPicture && !shownRemotely && !MediaPlaybackSettings.isBackgroundPlaybackEnabled(appContext)) pauseAll()
     }
 
     private fun shouldBlockPlayback(): Boolean =
-        !appVisible && !inPictureInPicture && !MediaPlaybackSettings.isBackgroundPlaybackEnabled(appContext)
+        !appVisible && !inPictureInPicture && !shownRemotely && !MediaPlaybackSettings.isBackgroundPlaybackEnabled(appContext)
 
     internal fun current(): MediaEntry? =
         entries.values.filter { it.playing }.maxByOrNull { it.lastPlayedAt }

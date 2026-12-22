@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_video_show">MpvG (test)</string>
+    <string name="remote_video_player_missing">Install the new version of MpvG to show the video there</string>
+    <string name="remote_video_failed">Couldn\u2019t show the video in MpvG. Start it on the page and try again.</string>
+</resources>

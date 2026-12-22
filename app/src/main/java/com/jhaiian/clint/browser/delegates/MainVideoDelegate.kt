@@ -19,6 +19,7 @@ import com.jhaiian.clint.mediacapture.audioTrackName
 import com.jhaiian.clint.mediacapture.compatibleAudioTracks
 import com.jhaiian.clint.mediacapture.trackLanguageName
 import com.jhaiian.clint.R
+import com.jhaiian.clint.remotevideo.RemoteVideoHub
 import com.jhaiian.clint.browser.video.canEnterVideoPip
 import com.jhaiian.clint.browser.video.registerVideoPipReceiver
 import com.jhaiian.clint.browser.video.setVideoBrightness
@@ -97,6 +98,7 @@ internal fun MainActivity.onVideoState(webView: ClintWebView, json: String?) {
     video.subtitleMetadata = o.optJSONArray("tt")
     video.subtitles = pageSubtitleOptions(video.subtitleMetadata)
     updateCaptureTrackOptions()
+    RemoteVideoHub.changed()
     if (video.paused) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     if (!wasActive) {
@@ -119,17 +121,24 @@ internal fun MainActivity.onVideoPlaybackChanged() {
     val playing = com.jhaiian.clint.media.MediaPlaybackController.playingState(webView) ?: return
     if (video.paused != playing) return
     video.paused = !playing
+    RemoteVideoHub.changed()
     if (video.inPip) runCatching { setPictureInPictureParams(videoPipParams(uiState.video)) }
 }
 
 internal fun MainActivity.onVideoDetached(webView: ClintWebView) {
     if (!isActiveWebView(webView)) return
     uiState.video.active = false
+    RemoteVideoHub.changed()
     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 }
 
 internal fun MainActivity.onPageFullscreenHidden() {
     val video = uiState.video
+    val activeView = tabManager.activeTab?.webView
+    if (fullscreenView != null && activeView != null && RemoteVideoHub.isShowing(activeView) && RemoteVideoHub.useFullscreenRetry()) {
+        keepRemoteVideoFullscreen(activeView)
+        return
+    }
     val pipActive = video.inPip || android.os.SystemClock.elapsedRealtime() - video.pipRequestedAt < 3000
     if (fullscreenView != null && pipActive) {
         tabManager.activeTab?.webView?.broadcastScript("window.__clintVt&&window.__clintVt.pin()")
@@ -148,6 +157,7 @@ internal fun MainActivity.refreshVideoCandidates(webView: ClintWebView) {
 }
 
 internal fun MainActivity.onVideoTakeoverEnded() {
+    RemoteVideoHub.end()
     tabManager.activeTab?.webView?.broadcastScript("window.__clintVt&&window.__clintVt.release()")
     uiState.video.reset()
     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -247,6 +257,7 @@ internal fun MainActivity.releaseVideoPipReceiver() {
 }
 
 internal fun MainActivity.onVideoUserLeaveHint() {
+    if (RemoteVideoHub.active) return
     val video = uiState.video
     if (uiState.isFullscreen && video.active && !video.paused && VideoPlayerSettings.isAutoPip(this)) enterVideoPip()
 }

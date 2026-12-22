@@ -392,6 +392,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- MpvG łączy się tu po obraz i sterowanie filmem ze strony; bez jednorazowego klucza połączenie jest odrzucane. -->
+        <service
+            android:name=".remotevideo.RemoteVideoService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
         <!-- WorkManager runs DownloadScheduleWorker's setForeground() promotion through its own
              internal service, so that service needs the same type declared here too. -->
         <service

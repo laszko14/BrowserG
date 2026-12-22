@@ -818,6 +818,7 @@ class ClintWebView(
         MediaPlaybackController.onViewReleased(this)
         ClintGecko.clearForeground(this)
         ClintGecko.unregisterView(this)
+        if (com.jhaiian.clint.remotevideo.RemoteVideoHub.isShowing(this)) com.jhaiian.clint.remotevideo.RemoteVideoHub.end()
         runCatching { geckoView.releaseSession() }
         runCatching { session.close() }
         runCatching {
@@ -1324,6 +1325,7 @@ class ClintWebView(
         neverOpened = false
         pagePainted = false
         sessionDeactivated = false
+        if (com.jhaiian.clint.remotevideo.RemoteVideoHub.isShowing(this)) com.jhaiian.clint.remotevideo.RemoteVideoHub.end()
         runCatching { geckoView.releaseSession() }
         if (!session.isOpen) session.open(ClintGecko.runtime)
         geckoView.setSession(session)

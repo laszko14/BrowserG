@@ -1,6 +1,6 @@
 # Kontrakt BrowserG → MpvG
 
-Wersja kontraktu: 1. Stronę nadawcy sprawdzono w kodzie BrowserG 0.9.51 (21.12.2026). Kolumna „MpvG” pochodzi z analizy MpvG 0.46 i nie była ponownie sprawdzana.
+Wersja kontraktu: 2. Stronę nadawcy sprawdzono w kodzie BrowserG 0.9.51 (21.12.2026). Kolumna „MpvG” pochodzi z analizy MpvG 0.46 i nie była ponownie sprawdzana.
 
 ## Wykryty strumień (Play, lista multimediów)
 
@@ -36,6 +36,24 @@ Pole pojawia się tylko wtedy, gdy wartość jest znana. JSON nie zawiera ciaste
 Kod: `sendPageUrlToMpv` w `browser/markers/MarkedVideosController.kt`.
 
 Ta sama kolejność odtwarzaczy, ale intent zawiera tylko adres strony i `FLAG_ACTIVITY_NEW_TASK`: bez MIME, `headers`, `title` i opisu strumienia. Zadziała tylko wtedy, gdy odtwarzacz sam potrafi znaleźć film na stronie.
+
+## Zdalny obraz (przycisk „MpvG (test)”)
+
+Od wersji 2 kontraktu: BrowserG 0.9.59, MpvG 0.53. Prototyp, niesprawdzony na telefonie. Film odtwarza strona w BrowserG, a MpvG dostaje jej obraz i sterowanie. MpvG nie dostaje adresu, ciasteczek ani danych filmu.
+
+Kod: BrowserG `remotevideo/` i `browser/delegates/MainRemoteVideoDelegate.kt`, MpvG `ui/player/engine/RemoteVideoActivity.kt`.
+
+1. BrowserG otwiera jawnie `app.marlboroadvance.mpvex.ui.player.engine.RemoteVideoActivity` (pakiety `io.github.laszko14.mpvg`, `.preview`, `.debug`) z extras: `browserg_remote_package` (String, pakiet BrowserG) i `browserg_remote_token` (String, 32 znaki szesnastkowe, jednorazowy).
+2. MpvG łączy się przez Media3 `MediaController` z `com.jhaiian.clint.remotevideo.RemoteVideoService` w podanym pakiecie i podaje `browserg_remote_token` w `connectionHints`. BrowserG odrzuca inny klucz, pakiet lub UID. Limit czasu po obu stronach: 10 s.
+3. Pauza, przewijanie i prędkość to zwykłe polecenia odtwarzacza Media3.
+4. Obraz idzie przez polecenia własne sesji:
+
+| Polecenie | Argumenty | Działanie |
+| --- | --- | --- |
+| `browserg.remote.SET_SURFACE` | `surface` (Surface), `width`, `height` (Int, 1–8192) | Strona rysuje na tej powierzchni; ponownie po zmianie rozmiaru |
+| `browserg.remote.CLEAR_SURFACE` | brak | Po odpowiedzi MpvG może zwolnić powierzchnię |
+
+Koniec: MpvG się rozłącza, a BrowserG zatrzymuje film, albo BrowserG wraca na ekran i zamyka sesję, a film gra dalej na stronie.
 
 ## Przy zmianie kontraktu
 
