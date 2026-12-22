@@ -14,11 +14,15 @@ import com.jhaiian.clint.BuildConfig
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.markers.sendPageUrlToMpv
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Stan ekranu „Szukaj wideo” i jego akcje. Silnik ([VideoSearchEngine]) podpina ekran po utworzeniu ukrytego kontenera kart. */
 internal class VideoSearchController(
@@ -127,6 +131,27 @@ internal class VideoSearchController(
     private var filler = DurationFiller(context)
     private var fillJob: Job? = null
 
+    /** Tagi znalezionych filmów: zapamiętane, właśnie sprawdzane (ile z ilu) i ile pozycji jest jeszcze bez nich. */
+    private val tagStore = TagStore(File(context.filesDir, TagStore.FILE))
+    private var tagFiller = TagFiller(tagStore)
+    private var tagJob: Job? = null
+    var tagProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var tagsLeft by mutableStateOf(0)
+        private set
+    /** Tagi pokazanych pozycji i te, które mają mieć wszystkie filmy na liście. */
+    var tagCounts by mutableStateOf<List<TagCount>>(emptyList())
+        private set
+    var tagFilter by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Pozycje bez żadnych tagów, gdy lista jest zawężona do tagu. */
+    var untaggedRows by mutableStateOf<List<ResultRow>>(emptyList())
+        private set
+    var untaggedOpen by mutableStateOf(false)
+    var tagDialog by mutableStateOf(false)
+    /** Etykiety w chwili otwarcia pola: dopóki są te same, wybór tagu z wyników zawęża gotową listę. */
+    private var editedFrom by mutableStateOf<List<SearchChip>?>(null)
+
     var menuTarget by mutableStateOf<SearchResult?>(null)
     var sortDialog by mutableStateOf(false)
     var clearHistoryDialog by mutableStateOf(false)
@@ -213,6 +238,7 @@ internal class VideoSearchController(
     fun clearSearch() {
         if (searching || engine?.running == true) engine?.cancel()
         fillJob?.cancel()
+        stopTags()
         searchId++
         val cleared = lastInput
         scope.launch(saver) { VideoSearchCache.remove(context, cleared) }
@@ -276,7 +302,42 @@ internal class VideoSearchController(
     /** Otwiera pole do pisania, np. żeby dołożyć coś do gotowego szukania. */
     fun startEditing() {
         if (chips.isNotEmpty() && kind == null) kind = PartKind.PERSON
+        editedFrom = chips
         editing = true
+    }
+
+    /** „+”: tekst szukany we wszystkim staje się słowami z tytułu, żeby można było coś do niego dołożyć. */
+    fun startAdding() {
+        if (kind == null) {
+            chips = SearchChips.of(query, PartKind.TITLE)
+            type("")
+            kind = PartKind.TAG
+        }
+        startEditing()
+    }
+
+    /** Tagi znalezionych filmów pasujące do wpisywanego tekstu. */
+    fun resultHints(): List<TagCount> {
+        if (!searched || !editing || kind != PartKind.TAG || chips != editedFrom) return emptyList()
+        val text = VideoSearchMatcher.normalize(query)
+        val used = tagFilter.mapTo(HashSet()) { TagIndex.key(it) }
+        return tagCounts.asSequence().filter { it.key !in used && text in VideoSearchMatcher.normalize(it.name) }.take(MAX_RESULT_HINTS).toList()
+    }
+
+    fun pickResultTag(name: String) {
+        cancelEditing()
+        toggleTag(name)
+    }
+
+    fun toggleTag(name: String) {
+        val key = TagIndex.key(name)
+        tagFilter = if (tagFilter.any { TagIndex.key(it) == key }) tagFilter.filter { TagIndex.key(it) != key } else tagFilter + name
+        recompute()
+    }
+
+    fun clearTags() {
+        tagFilter = emptyList()
+        recompute()
     }
 
     val canCancelEditing: Boolean get() = editing && searched && lastInput.isNotEmpty()
@@ -365,6 +426,10 @@ internal class VideoSearchController(
         }
         val engine = engine ?: return
         if (refill) fill(wantedForm)
+        if (q != lastInput) tagFilter = emptyList()
+        tagFiller = TagFiller(tagStore)
+        tagCounts = emptyList()
+        untaggedOpen = false
         editing = false
         unsureOpen = null
         otherOpen = false
@@ -381,6 +446,7 @@ internal class VideoSearchController(
         progress = chosen.associate { it.id to SourceProgress() }
         log.clear()
         fillJob?.cancel()
+        stopTags()
         filler = DurationFiller(context)
         activeRuns = 1
         searching = true
@@ -431,6 +497,7 @@ internal class VideoSearchController(
         activeRuns = 0
         searching = false
         recompute()
+        readTags(auto = true)
         // Stron, które wtedy nie odpowiedziały albo doszły później, w pamięci nie ma.
         chosen.filter { progress[it.id]?.status == SourceStatus.WAITING }.forEach { retry(it.id) }
     }
@@ -601,6 +668,83 @@ internal class VideoSearchController(
         save(lastInput, results)
         learnFromResults()
         fillDurations()
+        readTags(auto = true)
+    }
+
+    private fun stopTags() {
+        tagJob?.cancel()
+        tagJob = null
+        tagProgress = null
+    }
+
+    fun readMoreTags() = readTags(auto = false)
+
+    /**
+     * Po szukaniu dopisuje filmom tagi zapamiętane wcześniej, a potem odczytuje je ze stron filmów, od góry listy.
+     * [auto]: tylko przy włączonym ustawieniu i po chwili, w której lista się poskłada.
+     */
+    private fun readTags(auto: Boolean) {
+        stopTags()
+        val filler = tagFiller
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            if (auto) delay(FILL_DELAY_MS)
+            withContext(Dispatchers.IO) { tagStore.load() }
+            applyTags()
+            if (auto && !VideoSearchPrefs.readTags(prefs)) return@launch
+            val list = rows + unsureRows + untaggedRows
+            val skip = pausedSources() + filler.refused
+            val films = withContext(Dispatchers.Default) { TagIndex.missing(list, skip, TAGS_PER_SOURCE, TAGS_TOTAL) { tagStore.known(it) } }
+            if (films.isEmpty()) return@launch
+            tagProgress = 0 to films.size
+            var shown = System.currentTimeMillis()
+            var waiting = false
+            try {
+                coroutineScope {
+                    filler.read(films, onDone = {
+                        tagProgress = tagProgress?.let { it.first + 1 to it.second }
+                        // Lista zmienia się co kilka sekund, a nie po każdym filmie.
+                        if (!waiting && System.currentTimeMillis() - shown > TAGS_SHOW_MS) {
+                            waiting = true
+                            launch { applyTags(); shown = System.currentTimeMillis(); waiting = false }
+                        }
+                    }, onLog = ::onLog)
+                }
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { tagStore.save() }
+            }
+            tagProgress = null
+            applyTags()
+            save(lastInput, results)
+            learnFromResults()
+        }
+        tagJob = job
+        job.start()
+    }
+
+    private fun pausedSources(): Set<String> {
+        val now = System.currentTimeMillis()
+        return sources.filter { s -> VideoSearchPrefs.cooldown(prefs, s.id)?.let { Cooldowns.active(it, now) } == true }.mapTo(HashSet()) { it.id }
+    }
+
+    /** Dopisuje wynikom zapamiętane tagi; mogą też potwierdzić film, o którym strona wyników mówiła za mało. */
+    private suspend fun applyTags() {
+        val snapshot = results
+        val asked = request
+        val changed = withContext(Dispatchers.Default) {
+            snapshot.mapNotNull { r ->
+                val tags = tagStore.tagsOf(r)
+                if (tags == r.tags) return@mapNotNull null
+                val judged = if (r.proof == Proof.UNSURE) asked.judge(r.title, r.people, tags, emptySet(), false)?.takeIf { it.proof.confirmed } else null
+                keyOf(r) to (tags to judged)
+            }.toMap()
+        }
+        if (changed.isNotEmpty() && asked === request) {
+            results = results.map { r ->
+                val (tags, judged) = changed[keyOf(r)] ?: return@map r
+                if (judged == null) r.copy(tags = tags) else r.copy(tags = tags, proof = judged.proof, score = judged.score)
+            }
+        }
+        recompute()
     }
 
     /** Osoby i tagi podane przez strony przy znalezionych filmach: następnym razem będą rozpoznane i podpowiadane. */
@@ -669,14 +813,29 @@ internal class VideoSearchController(
                     val live = searching
                     val wanted = filter
                     val asked = request.words
-                    val (total, split) = withContext(Dispatchers.Default) {
+                    val tags = tagFilter
+                    val names = if (searchedByPerson) request.targets else emptyList()
+                    val closed = tagFiller.refused + pausedSources()
+                    val view = withContext(Dispatchers.Default) {
                         val grouped = ResultAggregator.rows(snapshot, cfg, det, known, apart)
-                        val kept = wanted.apply(grouped, asked, cfg.enabled)
+                        val all = wanted.apply(grouped, asked, cfg.enabled).map { TagIndex.Prepared(it) }
+                        val fitting = if (tags.isEmpty()) all else all.filter { p -> tags.all { p.fits(it) } }
+                        val kept = fitting.map { it.row }
+                        val without = if (tags.isEmpty()) emptyList() else all.filter { it.row.proof.confirmed && !it.hasTags && !tags.all { t -> it.fits(t) } }.map { it.row }
                         // Każda sekcja osobno: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. W zwykłym szukaniu jest tylko pierwsza.
                         fun part(test: (Proof) -> Boolean) = kept.filter { test(it.proof) }.let { if (live) it else ResultAggregator.sort(it, mode) }
-                        grouped.count { it.proof.confirmed } to listOf(part { it.confirmed }, part { it == Proof.UNSURE }, part { it == Proof.NO_WORDS }, part { it == Proof.OTHER })
+                        View(
+                            grouped.count { it.proof.confirmed }, listOf(part { it.confirmed }, part { it == Proof.UNSURE }, part { it == Proof.NO_WORDS }, part { it == Proof.OTHER }),
+                            if (live) without else ResultAggregator.sort(without, mode),
+                            // Podczas szukania liczby i tak zaraz by się zmieniły.
+                            if (live) emptyList() else TagIndex.count(fitting.filter { it.row.proof.confirmed }, names),
+                            if (live) 0 else TagIndex.missing(all.map { it.row }.filter { !it.proof.hidden }, closed, Int.MAX_VALUE, Int.MAX_VALUE) { tagStore.known(it) }.size
+                        )
                     }
-                    if (!recomputeAgain || live) { rows = split[0]; unsureRows = split[1]; noWordsRows = split[2]; otherRows = split[3]; totalRows = total }
+                    if (!recomputeAgain || live) {
+                        rows = view.parts[0]; unsureRows = view.parts[1]; noWordsRows = view.parts[2]; otherRows = view.parts[3]; totalRows = view.total
+                        untaggedRows = view.untagged; tagCounts = view.tags; tagsLeft = view.left
+                    }
                 } while (recomputeAgain)
             } finally {
                 computing = false
@@ -774,12 +933,14 @@ internal class VideoSearchController(
     fun clearHistory() {
         updateNames { KnownNames() }
         VideoSearchPrefs.clearHistory(prefs)
-        scope.launch(saver) { VideoSearchCache.clear(context) }
+        stopTags()
+        scope.launch(saver) { VideoSearchCache.clear(context); tagStore.clear() }
         history = emptyList()
     }
 
     fun clearLastResults() {
         fillJob?.cancel()
+        stopTags()
         scope.launch(saver) { VideoSearchPrefs.clearLast(context) }
         results = emptyList()
         detached = emptySet()
@@ -788,6 +949,7 @@ internal class VideoSearchController(
         searched = false
         cachedAt = null
         stale = emptySet()
+        tagFilter = emptyList()
         moreAvailable = false
         progress = emptyMap()
         log.clear()
@@ -798,7 +960,15 @@ internal class VideoSearchController(
         expanded = if (url in expanded) expanded - url else expanded + url
     }
 
+    /** Gotowy podział listy: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. */
+    private class View(val total: Int, val parts: List<List<ResultRow>>, val untagged: List<ResultRow>, val tags: List<TagCount>, val left: Int)
+
     private companion object {
+        const val MAX_RESULT_HINTS = 30
+        /** Ile stron filmów otworzyć za jednym razem: z jednej strony i łącznie. */
+        const val TAGS_PER_SOURCE = 20
+        const val TAGS_TOTAL = 100
+        const val TAGS_SHOW_MS = 3_000L
         const val MAX_LOG_LINES = 200
         const val MAX_TEXT = 200
         private const val MAX_HINTS = 6

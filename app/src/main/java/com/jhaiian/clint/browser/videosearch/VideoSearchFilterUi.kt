@@ -102,13 +102,14 @@ private fun Toggle(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 internal fun FilterSummary(c: VideoSearchController) {
     val colors = LocalClintColors.current
-    if (c.totalRows == c.rows.size && !c.filter.active) return
+    val active = c.filter.active || c.tagFilter.isNotEmpty()
+    if (c.totalRows == c.rows.size && !active) return
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.video_search_filter_summary, c.rows.size, c.totalRows, c.totalRows - c.rows.size),
             color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
-        if (c.filter.active) {
+        if (active) {
             Text(stringResource(R.string.video_search_filter_clear), color = colors.primary, fontSize = 12.sp,
-                modifier = Modifier.clickable { c.applyFilter(ViewFilter()) }.padding(horizontal = 8.dp, vertical = 6.dp))
+                modifier = Modifier.clickable { c.clearTags(); c.applyFilter(ViewFilter()) }.padding(horizontal = 8.dp, vertical = 6.dp))
         }
     }
 }

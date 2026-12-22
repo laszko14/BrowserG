@@ -332,4 +332,15 @@
     <string name="video_search_chip_add">Dodaj</string>
     <string name="video_search_chip_edit">Popraw tekst</string>
     <string name="video_search_chips_limit">Najwyżej tyle nazw jednego rodzaju: %1$d</string>
+    <string name="video_search_tags_title">Tagi znalezionych filmów</string>
+    <string name="video_search_tags_search">Znajdź tag</string>
+    <string name="video_search_tags_progress">Sprawdzam tagi filmów: %1$d z %2$d</string>
+    <string name="video_search_tags_check">Sprawdź tagi kolejnych filmów (%1$d)</string>
+    <string name="video_search_tags_none">Nie ma jeszcze tagów.</string>
+    <string name="video_search_tags_found">Tagi znalezionych filmów</string>
+    <string name="video_search_tags_other">Szukaj tagu na stronach</string>
+    <string name="video_search_untagged">Bez znanych tagów (%1$d)</string>
+    <string name="video_search_untagged_help">Strona nie podaje tagów albo filmu jeszcze nie sprawdzono.</string>
+    <string name="video_search_tags_setting">Sprawdzaj tagi filmów</string>
+    <string name="video_search_tags_setting_summary">Po szukaniu otwiera strony znalezionych filmów, najwyżej 20 z jednej strony i 100 łącznie, bez obrazków, i zapamiętuje ich tagi. Potem można nimi zawęzić listę. Zużywa dodatkowy transfer.</string>
 </resources>

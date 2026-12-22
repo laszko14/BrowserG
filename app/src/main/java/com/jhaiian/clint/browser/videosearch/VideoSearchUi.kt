@@ -94,7 +94,8 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
         if (editing) SearchEditor(c, submit) else SearchedBar(c)
         LaunchedEffect(c.query, c.chips) { delay(400); c.warmUp() }
         val hints = if (editing && !showHistory) remember(c.query, c.kind, c.chips, c.history) { c.hints() } else emptyList()
-        if (hints.isEmpty()) SourceChips(c)
+        val found = if (editing && !showHistory) remember(c.query, c.kind, c.chips, c.tagCounts, c.tagFilter) { c.resultHints() } else emptyList()
+        if (hints.isEmpty() && found.isEmpty()) SourceChips(c)
         if (!editing) {
             if (c.progress.isNotEmpty()) ProgressList(c)
             if (!showHistory) CachedNote(c)
@@ -102,7 +103,7 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
         when {
             showHistory -> HistoryList(c) { text -> showHistory = false; focus.clearFocus(); c.search(text) }
             c.sources.none { it.enabled } -> EmptySources(onSettings)
-            hints.isNotEmpty() -> HintList(hints) { c.pickHint(it) }
+            hints.isNotEmpty() || found.isNotEmpty() -> HintList(hints, found, { c.pickHint(it) }) { focus.clearFocus(); c.pickResultTag(it.name) }
             editing -> if (!c.searched) CenterText(stringResource(R.string.video_search_intro))
             c.results.isEmpty() && !c.searching -> CenterText(stringResource(R.string.video_search_no_results))
             else -> ResultList(c)
@@ -111,6 +112,7 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
     BackHandler(enabled = c.canCancelEditing && !showHistory) { focus.clearFocus(); c.cancelEditing() }
     VideoSearchDialogs(c)
     ResultFilterDialog(c)
+    ResultTagsDialog(c)
 }
 
 /** Skąd są pokazane wyniki, gdy pochodzą z pamięci, i przycisk szukania od nowa. */
@@ -331,8 +333,15 @@ private fun ResultList(c: VideoSearchController) {
                 }
             }
         }
+        item(key = "tags") { ResultTagsRow(c) }
         item(key = "filter") { FilterSummary(c) }
         resultRows(c, rows)
+        if (c.untaggedRows.isNotEmpty()) {
+            item(key = "untagged") {
+                ResultSectionHeader(stringResource(R.string.video_search_untagged, c.untaggedRows.size), stringResource(R.string.video_search_untagged_help), c.untaggedOpen) { c.untaggedOpen = !c.untaggedOpen }
+            }
+            if (c.untaggedOpen) resultRows(c, c.untaggedRows)
+        }
         if (rows.isEmpty() && !c.searching && c.unsureRows.size + c.noWordsRows.size + c.otherRows.size > 0) {
             item(key = "none-confirmed") {
                 Text(stringResource(R.string.video_search_none_confirmed), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))

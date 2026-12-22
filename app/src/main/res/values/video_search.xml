@@ -332,4 +332,15 @@
     <string name="video_search_chip_add">Add</string>
     <string name="video_search_chip_edit">Edit text</string>
     <string name="video_search_chips_limit">At most %1$d names of one kind</string>
+    <string name="video_search_tags_title">Tags of the videos found</string>
+    <string name="video_search_tags_search">Find a tag</string>
+    <string name="video_search_tags_progress">Checking video tags: %1$d of %2$d</string>
+    <string name="video_search_tags_check">Check tags of more videos (%1$d)</string>
+    <string name="video_search_tags_none">No tags yet.</string>
+    <string name="video_search_tags_found">Tags of the videos found</string>
+    <string name="video_search_tags_other">Search the sites for a tag</string>
+    <string name="video_search_untagged">No known tags (%1$d)</string>
+    <string name="video_search_untagged_help">These sites do not give tags, or the videos have not been checked yet.</string>
+    <string name="video_search_tags_setting">Check video tags</string>
+    <string name="video_search_tags_setting_summary">After a search, opens the pages of the videos found, up to 20 per site and 100 in total, without images, and remembers their tags. You can then narrow the list by tag. Uses extra data.</string>
 </resources>

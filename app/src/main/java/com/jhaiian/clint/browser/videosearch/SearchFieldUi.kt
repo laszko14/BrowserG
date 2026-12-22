@@ -133,7 +133,7 @@ internal fun SearchedBar(c: VideoSearchController) {
     val tints = partColors()
     SearchPill(colors.divider, rememberScrollState(), onTap = { c.startEditing() }, action = {
         if (c.searching) RoundAction(Icons.Filled.Stop, stringResource(R.string.video_search_stop)) { c.stop() }
-        else IconButton(onClick = { c.startEditing() }, modifier = Modifier.size(40.dp)) {
+        else IconButton(onClick = { c.startAdding() }, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Filled.Add, stringResource(R.string.video_search_chip_add), tint = colors.primary, modifier = Modifier.size(24.dp))
         }
     }) {
@@ -144,20 +144,30 @@ internal fun SearchedBar(c: VideoSearchController) {
 
 /** Podpowiedzi pod polem, w kolorze rodzaju. */
 @Composable
-internal fun HintList(hints: List<SearchChip>, onPick: (SearchChip) -> Unit) {
+internal fun HintList(hints: List<SearchChip>, found: List<TagCount>, onPick: (SearchChip) -> Unit, onPickFound: (TagCount) -> Unit) {
     val colors = LocalClintColors.current
-    val tint = partColors().getValue(hints[0].kind)
+    val tint = partColors().getValue(hints.firstOrNull()?.kind ?: PartKind.TAG)
     LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Text(stringResource(if (hints[0].kind == PartKind.PERSON) R.string.video_search_names_person else R.string.video_search_names_tag),
-                color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
+        fun title(label: Int) = item(key = "title-$label") {
+            Text(stringResource(label), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
         }
-        items(hints, key = { it.name }) { h ->
-            Row(Modifier.fillMaxWidth().height(46.dp).clickable { onPick(h) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
-                Text(h.name, color = tint, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
-            }
+        if (found.isNotEmpty()) {
+            title(R.string.video_search_tags_found)
+            items(found, key = { "found-" + it.name }) { t -> HintRow(t.name, tint, t.count) { onPickFound(t) } }
         }
+        if (hints.isNotEmpty()) {
+            title(if (hints[0].kind == PartKind.PERSON) R.string.video_search_names_person else if (found.isEmpty()) R.string.video_search_names_tag else R.string.video_search_tags_other)
+            items(hints, key = { it.name }) { h -> HintRow(h.name, tint, null) { onPick(h) } }
+        }
+    }
+}
+
+@Composable
+private fun HintRow(name: String, tint: Color, count: Int?, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(46.dp).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
+        Text(name, color = tint, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        if (count != null) Text(count.toString(), color = LocalClintColors.current.secondaryText, fontSize = 13.sp)
     }
 }
 

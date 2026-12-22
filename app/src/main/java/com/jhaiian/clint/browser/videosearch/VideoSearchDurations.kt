@@ -34,16 +34,24 @@ internal object DurationReader {
      * o innym filmie niż [title], np. po przekierowaniu na stronę główną albo do logowania.
      */
     fun read(html: String, title: String): Int {
-        val metas = META.findAll(html).map { attributes(it.value) }.toList()
-        val videos = LD_BLOCK.findAll(html).map { it.groupValues[1] }.filter { it.contains("VideoObject") }.toList()
-        val names = videos.flatMap { v -> LD_NAME.findAll(v).map { unescape(it.groupValues[1]) }.toList() } +
-            metas.filter { it["property"] == "og:title" || it["name"] == "twitter:title" }.mapNotNull { it["content"] } +
-            listOfNotNull(TITLE.find(html)?.groupValues?.get(1))
-        if (names.none { VideoSearchMatcher.score(title, it) >= MIN_TITLE_MATCH }) return 0
-        return single(videos.flatMap { v -> LD_DURATION.findAll(v).map { it.groupValues[1] }.toList() })
+        if (!isAbout(html, title)) return 0
+        return single(videoData(html).flatMap { v -> LD_DURATION.findAll(v).map { it.groupValues[1] }.toList() })
             ?: single(ITEM.findAll(html).map { m -> attributes(m.value).let { it["content"] ?: it["datetime"] ?: "" } }.toList())
-            ?: single(metas.filter { (it["property"] ?: it["name"]) in OG }.mapNotNull { it["content"] })
+            ?: single(metas(html).filter { (it["property"] ?: it["name"]) in OG }.mapNotNull { it["content"] })
             ?: 0
+    }
+
+    fun metas(html: String): List<Map<String, String>> = META.findAll(html).map { attributes(it.value) }.toList()
+
+    /** Bloki JSON-LD z opisem filmu. */
+    fun videoData(html: String): List<String> = LD_BLOCK.findAll(html).map { it.groupValues[1] }.filter { it.contains("VideoObject") }.toList()
+
+    /** Czy strona jest o filmie [title]: porównuje nazwę w danych filmu, `og:title` i tytuł strony. */
+    fun isAbout(html: String, title: String): Boolean {
+        val names = videoData(html).flatMap { v -> LD_NAME.findAll(v).map { unescape(it.groupValues[1]) }.toList() } +
+            metas(html).filter { it["property"] == "og:title" || it["name"] == "twitter:title" }.mapNotNull { it["content"] } +
+            listOfNotNull(TITLE.find(html)?.groupValues?.get(1))
+        return names.any { VideoSearchMatcher.score(title, it) >= MIN_TITLE_MATCH }
     }
 
     private fun single(values: List<String>): Int? = values.map { seconds(it) }.filter { it > 0 }.distinct().singleOrNull()
@@ -60,10 +68,10 @@ internal object DurationReader {
 
     private fun number(m: MatchResult, i: Int) = m.groupValues[i].toIntOrNull() ?: 0
 
-    private fun attributes(tag: String): Map<String, String> =
+    fun attributes(tag: String): Map<String, String> =
         ATTRIBUTE.findAll(tag).associate { m -> m.groupValues[1].lowercase() to m.groupValues.drop(2).firstOrNull { it.isNotEmpty() }.orEmpty() }
 
-    private fun unescape(text: String) = UNICODE.replace(text) { it.groupValues[1].toInt(16).toChar().toString() }.replace("\\/", "/").replace("\\\"", "\"")
+    fun unescape(text: String) = UNICODE.replace(text) { it.groupValues[1].toInt(16).toChar().toString() }.replace("\\/", "/").replace("\\\"", "\"")
 }
 
 /** Długości odczytane ze stron filmów. Klucz to skrót adresu, więc plik nie zdradza, czego szukano. */

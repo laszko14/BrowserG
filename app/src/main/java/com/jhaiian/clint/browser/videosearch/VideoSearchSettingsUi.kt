@@ -86,6 +86,7 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     val cacheContext = androidx.compose.ui.platform.LocalContext.current
     var parallel by remember { mutableStateOf(VideoSearchPrefs.parallel(prefs)) }
     var fillDurations by remember { mutableStateOf(VideoSearchPrefs.fillDurations(prefs)) }
+    var readTags by remember { mutableStateOf(VideoSearchPrefs.readTags(prefs)) }
     var useSections by remember { mutableStateOf(VideoSearchPrefs.useSections(prefs)) }
     var fastAccept by remember { mutableStateOf(VideoSearchPrefs.fastAccept(prefs)) }
     var fastFetch by remember { mutableStateOf(VideoSearchPrefs.fastFetch(prefs)) }
@@ -249,6 +250,11 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
             item {
                 SettingRow(stringResource(R.string.video_search_light_title), stringResource(R.string.video_search_light_summary)) {
                     Switch(checked = lightTabs, onCheckedChange = { lightTabs = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_LIGHT_TABS, it).apply() })
+                }
+            }
+            item {
+                SettingRow(stringResource(R.string.video_search_tags_setting), stringResource(R.string.video_search_tags_setting_summary)) {
+                    Switch(checked = readTags, onCheckedChange = { readTags = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_READ_TAGS, it).apply() })
                 }
             }
             item {

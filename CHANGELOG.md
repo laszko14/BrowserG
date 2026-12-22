@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.58 (versionCode 67)
+
+- Szukaj wideo: po szukaniu aplikacja sprawdza tagi znalezionych filmów i je zapamiętuje. Gdy lista wyników ich nie podaje, otwiera strony filmów, bez obrazków, najwyżej 20 z jednej strony i 100 łącznie. Więcej sprawdza na życzenie, a w ustawieniach można to wyłączyć.
+- Szukaj wideo: nad wynikami są tagi znalezionych filmów z liczbą pozycji. Dotknięcie zostawia na liście tylko pasujące filmy, bez ponownego szukania. Można wybrać kilka tagów; liczą się też podobne zapisy, dłuższe tagi z tym słowem i słowa w tytule.
+- Szukaj wideo: „+” i „Tag” podpowiada najpierw tagi znalezionych filmów. Przy szukaniu we wszystkim wpisany tekst zostaje, a tag można do niego dołożyć.
+- Szukaj wideo: filmy bez znanych tagów są przy zawężaniu w zwijanej sekcji.
+
 # 0.9.57 (versionCode 66)
 
 - Szukaj wideo: nowe wpisywanie filtrów. Nad polem wybierasz „Aktorka”, „Tytuł” albo „Tag”, a to, co piszesz, dostaje ten rodzaj i kolor. Aplikacja już nie zgaduje, co jest czym.

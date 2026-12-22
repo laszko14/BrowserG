@@ -151,6 +151,7 @@ internal object VideoSearchPrefs {
     const val PREF_USE_SECTIONS = "video_search_use_sections"
     const val PREF_FAST_ACCEPT = "video_search_fast_accept"
     const val PREF_FILL_DURATIONS = "video_search_fill_durations"
+    const val PREF_READ_TAGS = "video_search_read_tags"
     const val PREF_NEEDS_IMAGES = "video_search_needs_images"
     private const val LAST_FILE = "video_search_last.json"
     private const val NOT_SAME_FILE = "video_search_not_same.json"
@@ -256,6 +257,9 @@ internal object VideoSearchPrefs {
 
     /** Czy po szukaniu sprawdzać brakujące długości na stronach filmów (tylko przy scalaniu po nazwie i długości). */
     fun fillDurations(prefs: SharedPreferences) = prefs.getBoolean(PREF_FILL_DURATIONS, true)
+
+    /** Czy po szukaniu otwierać strony filmów, żeby odczytać ich tagi ([TagFiller]). */
+    fun readTags(prefs: SharedPreferences) = prefs.getBoolean(PREF_READ_TAGS, true)
 
     /** Czy pokazywać pierwszą stabilną listę bez czekania na koniec wczytywania ([PageAcceptance]). */
     fun fastAccept(prefs: SharedPreferences) = prefs.getBoolean(PREF_FAST_ACCEPT, true)
