@@ -1,0 +1,49 @@
+package com.jhaiian.clint.browser.videosearch
+
+/** Porównywanie nazw wytwórni. Bez zależności od Androida. */
+internal object StudioNames {
+    /** Dopiski, które strony raz podają, a raz nie. */
+    private val EXTRA = setOf("studio", "studios", "production", "productions", "com", "net", "org", "pl", "tv")
+    private val BRACKET = Regex("[\\[(]([^\\])]{2,60})[\\])]")
+    private val LEAD = Regex("^\\s*(.{2,60}?)\\s*(?:\\s[-–—]\\s|[:|–—])")
+
+    /** Zapis do porównań: bez odstępów, wielkości liter i dopisków; sam dopisek („Studio”) zostaje. */
+    fun key(name: String): String {
+        val words = VideoSearchMatcher.tokens(name)
+        val core = words.dropWhile { it == "studio" }.dropLastWhile { it in EXTRA }
+        return core.ifEmpty { words }.joinToString("")
+    }
+
+    fun same(a: String, b: String): Boolean = key(a).let { it.isNotEmpty() && it == key(b) }
+
+    /** Nazwa w nawiasie albo na początku tytułu przed myślnikiem lub dwukropkiem, np. „[Nazwa] Tytuł”. */
+    fun inTitle(name: String, title: String): Boolean =
+        BRACKET.findAll(title).any { same(name, it.groupValues[1]) } || LEAD.find(title)?.let { same(name, it.groupValues[1]) } == true
+
+    /** Nazwa gdzieś w tekście jako całe słowa. */
+    fun mentioned(name: String, text: String): Boolean = VideoSearchMatcher.tokens(name).let { n ->
+        n.isNotEmpty() && " ${n.joinToString(" ")} " in " ${VideoSearchMatcher.tokens(text).joinToString(" ")} "
+    }
+
+    /** Nazwy z danych strony bez powtórzeń i bez nazwy samej strony, którą wiele serwisów podaje jako producenta. */
+    fun clean(names: List<String>, siteName: String, host: String): List<String> {
+        val site = setOf(key(siteName), key(host), key(host.removePrefix("www.").substringBeforeLast('.'))).filter { it.isNotEmpty() }
+        return names.map { it.trim() }.filter { n -> n.length in 2..60 && n.any { it.isLetter() } && key(n).let { it.isNotEmpty() && it !in site } }.distinctBy { key(it) }
+    }
+}
+
+/** Wytwórnie znalezionych filmów i zawężanie nimi listy. Kilka wybranych: wystarczy dowolna. */
+internal object StudioIndex {
+    fun known(row: ResultRow): Boolean = row.members.any { it.studios.isNotEmpty() }
+
+    fun fits(row: ResultRow, wanted: List<String>): Boolean =
+        wanted.isEmpty() || row.members.any { m -> wanted.any { w -> m.studios.any { StudioNames.same(w, it) } || StudioNames.inTitle(w, m.title) } }
+
+    /** Wytwórnie od najczęstszej, bez szukanych ([skip]). */
+    fun count(rows: List<ResultRow>, skip: List<String>): List<TagCount> {
+        val hidden = skip.mapTo(HashSet()) { StudioNames.key(it) }
+        val names = LinkedHashMap<String, MutableList<String>>()
+        rows.forEach { r -> r.members.flatMap { it.studios }.distinctBy { StudioNames.key(it) }.forEach { s -> StudioNames.key(s).let { k -> if (k !in hidden) names.getOrPut(k) { ArrayList() } += s } } }
+        return names.values.map { l -> TagCount(l.groupingBy { it }.eachCount().maxBy { it.value }.key, l.size) }.sortedWith(compareByDescending<TagCount> { it.count }.thenBy { it.name.lowercase() })
+    }
+}

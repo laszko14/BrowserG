@@ -1,7 +1,7 @@
 (function (kind) {
     'use strict';
     // „Wskaż na stronie”: następne dotknięcie nie otwiera linku, tylko mówi aplikacji, co wskazano.
-    // Aplikacja ustawia window.__bgvsPickKind ('film', 'next', 'person', 'tag', '' = koniec) i odczytuje window.__bgvsPicked.
+    // Aplikacja ustawia window.__bgvsPickKind ('film', 'next', 'person', 'tag', 'studio', 'desc', '' = koniec) i odczytuje window.__bgvsPicked.
     var state = window.__bgvsPick;
 
     function clean(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
@@ -59,6 +59,16 @@
         return null;
     }
 
+    /** Opis na stronie filmu: najmniejszy blok z dłuższym tekstem, zapisany jako znacznik z klasami albo identyfikatorem. */
+    function desc(target) {
+        for (var el = target, d = 0; el && el !== document.body && d < 5; el = el.parentElement, d++) {
+            if (!/^(div|p|section|article|span|td|dd)$/i.test(el.tagName) || clean(el.textContent).length < 30) continue;
+            var sel = el.id && !/\d{2,}/.test(el.id) ? '#' + esc(el.id) : classes(el).length ? own(el) : '';
+            if (sel && document.querySelector(sel) === el) return { sel: sel, count: 1 };
+        }
+        return null;
+    }
+
     if (!state) {
         state = window.__bgvsPick = { kind: '', shown: [] };
         var pick = function (e) {
@@ -68,7 +78,7 @@
             if (e.type !== 'click') return;
             var t = e.target.nodeType === 1 ? e.target : e.target.parentElement;
             var link = t && t.closest('a[href]');
-            var made = !t ? null : state.kind === 'film' ? film(t) : state.kind === 'next' ? next(t) : link ? { sel: '', count: 1 } : null;
+            var made = !t ? null : state.kind === 'film' ? film(t) : state.kind === 'next' ? next(t) : state.kind === 'desc' ? desc(t) : link ? { sel: '', count: 1 } : null;
             state.shown.forEach(function (x) { x.style.outline = ''; });
             state.shown = [];
             if (made) {

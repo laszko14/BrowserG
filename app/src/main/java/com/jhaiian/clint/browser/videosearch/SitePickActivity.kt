@@ -51,12 +51,22 @@ private enum class PickKind(val key: String, val label: Int, val help: Int) {
     FILM("film", R.string.video_search_pick_film, R.string.video_search_pick_help_film),
     NEXT("next", R.string.video_search_pick_next, R.string.video_search_pick_help_next),
     PERSON("person", R.string.video_search_pick_person, R.string.video_search_pick_help_person),
-    TAG("tag", R.string.video_search_pick_tag, R.string.video_search_pick_help_tag)
+    TAG("tag", R.string.video_search_pick_tag, R.string.video_search_pick_help_tag),
+    STUDIO("studio", R.string.video_search_pick_studio, R.string.video_search_pick_help_studio),
+    DESCRIPTION("desc", R.string.video_search_pick_description, R.string.video_search_pick_help_description);
+
+    /** Dział, którego adres wynika ze wskazanego linku. */
+    val section: SectionKind? get() = when (this) {
+        PERSON -> SectionKind.PERSON
+        TAG -> SectionKind.TAG
+        STUDIO -> SectionKind.STUDIO
+        NONE, FILM, NEXT, DESCRIPTION -> null
+    }
 }
 
 /**
  * Otwarta strona wyszukiwarki, z tymi samymi ciasteczkami co ukryte karty: do odpowiedzi na pytanie o wiek lub zgodę oraz
- * do wskazania filmu, przycisku „Następna” i linku działu, gdy aplikacja sama ich nie rozpoznaje.
+ * do wskazania filmu, przycisku „Następna”, linku działu i opisu filmu, gdy aplikacja sama ich nie rozpoznaje.
  */
 internal class SitePickActivity : ClintActivity() {
     private lateinit var view: ClintWebView
@@ -124,14 +134,14 @@ internal class SitePickActivity : ClintActivity() {
 
     private fun show(now: JSONObject) {
         picked = now
-        template = if (kind == PickKind.PERSON || kind == PickKind.TAG) SiteNames.single(now.optString("href"), now.optString("text")) else null
+        template = if (kind.section != null) SiteNames.single(now.optString("href"), now.optString("text")) else null
     }
 
     private fun usable(): Boolean = picked?.optBoolean("ok") == true && when (kind) {
         PickKind.NONE -> false
         PickKind.FILM -> (picked?.optInt("count") ?: 0) >= MIN_CARDS
-        PickKind.NEXT -> true
-        PickKind.PERSON, PickKind.TAG -> template != null
+        PickKind.NEXT, PickKind.DESCRIPTION -> true
+        PickKind.PERSON, PickKind.TAG, PickKind.STUDIO -> template != null
     }
 
     @Composable
@@ -143,6 +153,7 @@ internal class SitePickActivity : ClintActivity() {
             !usable() -> stringResource(R.string.video_search_pick_unusable)
             kind == PickKind.FILM -> stringResource(R.string.video_search_pick_found_films, p.optInt("count"))
             kind == PickKind.NEXT -> stringResource(R.string.video_search_pick_found_next)
+            kind == PickKind.DESCRIPTION -> stringResource(R.string.video_search_pick_found_description)
             else -> stringResource(R.string.video_search_pick_found_section, template.orEmpty().substringAfter("://").substringAfter('/'))
         }
     }
@@ -156,9 +167,8 @@ internal class SitePickActivity : ClintActivity() {
                 // Dawny sposób przechodzenia dalej nie może wyprzedzić wskazanego przycisku.
                 VideoSearchPrefs.saveLearnedPaging(prefs, id, LearnedPaging(if (p.optString("href").startsWith("http")) PagingMode.NEXT else PagingMode.BUTTON))
             }
-            PickKind.PERSON, PickKind.TAG -> template?.let { t ->
-                VideoSearchPrefs.saveSection(prefs, id, if (kind == PickKind.PERSON) SectionKind.PERSON else SectionKind.TAG, LearnedSection(t))
-            }
+            PickKind.DESCRIPTION -> SiteProfileStore.saveHint(prefs, id, "desc", p.optString("sel"))
+            PickKind.PERSON, PickKind.TAG, PickKind.STUDIO -> template?.let { t -> kind.section?.let { VideoSearchPrefs.saveSection(prefs, id, it, LearnedSection(t)) } }
             PickKind.NONE -> return
         }
         // Układ strony mógł się zmienić razem ze wskazaniem, więc szybki odczyt trzeba sprawdzić od nowa.

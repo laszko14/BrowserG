@@ -3,12 +3,22 @@ package com.jhaiian.clint.browser.videosearch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Rodzaj działu strony: filmy jednej osoby albo jednego tagu. */
+/** Rodzaj działu strony: filmy jednej osoby, jednego tagu albo jednej wytwórni. */
 internal enum class SectionKind(val key: String) {
-    PERSON("p"), TAG("t");
+    PERSON("p"), TAG("t"), STUDIO("s");
+
+    val mode: SearchMode get() = when (this) {
+        PERSON -> SearchMode.PERSON
+        TAG -> SearchMode.TAG
+        STUDIO -> SearchMode.STUDIO
+    }
 
     companion object {
-        fun of(mode: SearchMode): SectionKind = if (mode == SearchMode.TAG) TAG else PERSON
+        fun of(mode: SearchMode): SectionKind = when (mode) {
+            SearchMode.TAG, SearchMode.TITLE -> TAG
+            SearchMode.STUDIO -> STUDIO
+            SearchMode.PERSON, SearchMode.ALL -> PERSON
+        }
     }
 }
 
@@ -18,11 +28,20 @@ internal enum class SectionKind(val key: String) {
  */
 internal object SectionPatterns {
     private val TOKENS = mapOf('-' to "{name}", '_' to "{name_}", '+' to "{name+}")
-    // Muszą odpowiadać PERSON_SECTION i TAG_SECTION w video_search_extract.js.
-    fun kindOf(word: String): SectionKind? = if (PERSON.matches(word)) SectionKind.PERSON else if (TAG.matches(word)) SectionKind.TAG else null
+    // Muszą odpowiadać listom w video_search_extract.js i video_search_site.js; pilnuje tego test.
+    fun kindOf(word: String): SectionKind? = SectionKind.entries.firstOrNull { regex(it).matches(word) }
 
-    private val PERSON = Regex("^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$", RegexOption.IGNORE_CASE)
-    private val TAG = Regex("^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$", RegexOption.IGNORE_CASE)
+    private fun regex(kind: SectionKind) = when (kind) {
+        SectionKind.PERSON -> PERSON
+        SectionKind.TAG -> TAG
+        SectionKind.STUDIO -> STUDIO
+    }
+
+    val PERSON = Regex("^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$", RegexOption.IGNORE_CASE)
+    val TAG = Regex("^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$", RegexOption.IGNORE_CASE)
+    val STUDIO = Regex("^(studios?|studia|wytw[oó]rni[ae]|productions?|producers?|labels?|networks?|paysites?|brands?)$", RegexOption.IGNORE_CASE)
+    /** Działy, które bywają wytwórniami, ale też profilami albo kategoriami ([SiteFields.channels]). */
+    val CHANNEL = Regex("^(channels?|kana[lł]y|sites?)$", RegexOption.IGNORE_CASE)
     private val SEARCH = Regex("^(search|szukaj|find|query|results?|wyniki)$", RegexOption.IGNORE_CASE)
     private val EXTENSION = Regex("\\.(html?|php)$", RegexOption.IGNORE_CASE)
 
@@ -56,21 +75,23 @@ internal object SectionPatterns {
 
     /** Kolejność prób: 0 dział właściwego rodzaju, 1 nieznany, 2 drugi rodzaj. */
     fun rank(url: String, kind: SectionKind): Int {
-        val before = segments(url).dropLast(1)
-        val person = before.any { PERSON.matches(it) }
-        val tag = before.any { TAG.matches(it) }
+        val before = segments(url).dropLast(1).map { decode(it) }
         return when {
-            if (kind == SectionKind.PERSON) person else tag -> 0
-            person || tag -> 2
+            before.any { regex(kind).matches(it) } -> 0
+            before.any { kindOf(it) != null } -> 2
             else -> 1
         }
     }
 
+    /** Link do jednego kanału, np. `/channels/nazwa/`. */
+    fun isChannel(url: String): Boolean = segments(url).dropLast(1).any { CHANNEL.matches(decode(it)) }
+
+    private fun decode(segment: String): String =
+        if ('%' in segment) runCatching { java.net.URLDecoder.decode(segment.replace("+", "%2B"), "UTF-8") }.getOrDefault(segment) else segment
+
     private fun segments(url: String): List<String> = url.substringAfter("://").substringBefore('#').substringBefore('?').split('/').drop(1).filter { it.isNotEmpty() }
 
-    private fun lastPart(url: String): String = segments(url).lastOrNull()?.let { s ->
-        if ('%' in s) runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s) else s
-    }.orEmpty()
+    private fun lastPart(url: String): String = segments(url).lastOrNull()?.let { decode(it) }.orEmpty()
 }
 
 /** Czego aplikacja nauczyła się o działach jednej strony. Bez nazwisk: nieudane próby są liczone po skrótach. */

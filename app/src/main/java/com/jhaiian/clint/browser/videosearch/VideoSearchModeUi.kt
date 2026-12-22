@@ -31,6 +31,7 @@ internal fun partColors(): Map<PartKind, Color> {
             PartKind.PERSON to if (dark) Color(0xFF81C995) else Color(0xFF137333),
             PartKind.TITLE to if (dark) Color(0xFFFF8A80) else Color(0xFFC5221F),
             PartKind.TAG to if (dark) Color(0xFF8AB4F8) else Color(0xFF1A56C4),
+            PartKind.STUDIO to if (dark) Color(0xFFC58AF9) else Color(0xFF8430CE),
             PartKind.EXCLUDED to colors.secondaryText
         )
     }
@@ -80,9 +81,14 @@ internal fun ResultSectionHeader(title: String, help: String, open: Boolean, onT
 
 /** Skąd wiadomo, że film pasuje; null, gdy nie ma czego dopisać. */
 @Composable
-internal fun proofLabel(proof: Proof, person: Boolean): String? = when (proof) {
+internal fun proofLabel(proof: Proof, mode: SearchMode): String? = when (proof) {
     Proof.TITLE -> stringResource(R.string.video_search_proof_title)
-    Proof.SECTION -> stringResource(if (person) R.string.video_search_proof_section_person else R.string.video_search_proof_section_tag)
+    Proof.SECTION -> stringResource(when (SectionKind.of(mode)) {
+        SectionKind.PERSON -> R.string.video_search_proof_section_person
+        SectionKind.TAG -> R.string.video_search_proof_section_tag
+        SectionKind.STUDIO -> R.string.video_search_proof_section_studio
+    })
     Proof.FIELD -> stringResource(R.string.video_search_proof_field)
-    else -> null
+    Proof.DESCRIPTION -> stringResource(R.string.video_search_proof_description)
+    Proof.NONE, Proof.NO_WORDS, Proof.UNSURE, Proof.OTHER -> null
 }

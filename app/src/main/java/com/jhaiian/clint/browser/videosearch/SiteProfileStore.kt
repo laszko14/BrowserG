@@ -18,9 +18,10 @@ internal data class SiteProfile(
 internal object SiteProfileStore {
     private const val PREF = "video_search_profiles"
     const val PREF_HINTS = "video_search_hints"
+    const val PREF_FIELDS = "video_search_fields"
     /** Magazyny „strona → dane”, które razem tworzą nauczone ustawienia. */
     private val LEARNED = listOf(
-        VideoSearchPrefs.PREF_LEARNED_PAGING, VideoSearchPrefs.PREF_SECTIONS, VideoSearchPrefs.PREF_ROUTES, VideoSearchPrefs.PREF_NEEDS_IMAGES, PREF_HINTS
+        VideoSearchPrefs.PREF_LEARNED_PAGING, VideoSearchPrefs.PREF_SECTIONS, VideoSearchPrefs.PREF_ROUTES, VideoSearchPrefs.PREF_NEEDS_IMAGES, PREF_HINTS, PREF_FIELDS
     )
 
     private fun root(prefs: SharedPreferences, key: String): JSONObject = runCatching { JSONObject(prefs.getString(key, null) ?: "{}") }.getOrDefault(JSONObject())
@@ -30,6 +31,10 @@ internal object SiteProfileStore {
         if (value == null) root.remove(id) else root.put(id, value)
         prefs.edit().putString(key, root.toString()).apply()
     }
+
+    fun text(prefs: SharedPreferences, key: String, id: String): String = root(prefs, key).optString(id)
+
+    fun saveText(prefs: SharedPreferences, key: String, id: String, value: String?) = put(prefs, key, id, value)
 
     /** Wszystko, czego aplikacja nauczyła się o stronie, jako jeden napis do [restore]. */
     fun learned(prefs: SharedPreferences, id: String): String =
@@ -71,7 +76,7 @@ internal object SiteProfileStore {
         if (strikes != profile.strikes) save(prefs, id, profile.copy(strikes = strikes))
     }
 
-    /** Wskazania użytkownika ([SitePickActivity]): `card` to opis kafelka, `next` przycisku dalszych wyników. */
+    /** Wskazania użytkownika ([SitePickActivity]): `card` to opis kafelka, `next` przycisku dalszych wyników, `desc` opisu na stronie filmu. */
     fun hint(prefs: SharedPreferences, id: String): JSONObject? = root(prefs, PREF_HINTS).optJSONObject(id)?.takeIf { it.length() > 0 }
 
     fun saveHint(prefs: SharedPreferences, id: String, name: String, selector: String) =

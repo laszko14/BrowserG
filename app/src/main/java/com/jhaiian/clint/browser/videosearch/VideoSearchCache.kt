@@ -36,7 +36,7 @@ internal object VideoSearchCache {
     }
 
     /** Czego z ustawień strony zależą jej wyniki; po zmianie pytamy ją od nowa. */
-    fun signature(s: SearchSource): String = digest(listOf(s.template, s.mode, s.pageStart, s.pageStep, s.personTemplate, s.tagTemplate).joinToString("\n"))
+    fun signature(s: SearchSource): String = digest((listOf(s.template, s.mode, s.pageStart, s.pageStep, s.personTemplate, s.tagTemplate) + listOf(s.studioTemplate).filter { it.isNotEmpty() }).joinToString("\n"))
 
     fun fileName(query: String, settings: String): String = prefix(query) + digest(settings)
 

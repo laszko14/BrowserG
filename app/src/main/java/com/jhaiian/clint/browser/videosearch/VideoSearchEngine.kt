@@ -1048,6 +1048,7 @@ internal class VideoSearchEngine(
         val candidates = ArrayList<Pair<String, SearchResult>>()
         val batchKeys = HashSet<String>()
         val raised = ArrayList<KnownVideo>()
+        val channels = SiteFieldsStore.get(prefs, c.source.id).channels
         val section = extra?.takeIf { it.trusted }?.target ?: ExtraList.NO_TARGET
         val ownList = ResultFilter.mostlyOwn((0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("u")?.takeIf { u -> u.isNotEmpty() } }, c.source.host)
         for (i in 0 until items.length()) {
@@ -1068,14 +1069,15 @@ internal class VideoSearchEngine(
             }
             fresh++
             val position = if (o.optInt("g") > 0) 0 else if (extra != null) SearchResult.UNRANKED else { c.position++; if (c.source.trustOrder) c.position else SearchResult.UNRANKED }
+            val people = VideoSearchPrefs.strings(o.optJSONArray("a"))
+            val studios = studiosOf(o, c.source, channels)
+            val tags = VideoSearchPrefs.strings(o.optJSONArray("k")).filter { t -> studios.none { StudioNames.same(it, t) } }
             if (c.request.sorted) {
                 val side = o.optInt("g") > 0
-                val people = VideoSearchPrefs.strings(o.optJSONArray("a"))
-                val tags = VideoSearchPrefs.strings(o.optJSONArray("k"))
                 val sections = if (section >= 0 && !side) setOf(section) else emptySet()
-                val judged = c.request.judge(title, people, tags, sections, side)
+                val judged = c.request.judge(title, people, tags, sections, side, studios)
                 if (judged == null) { c.seen += key; continue }
-                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof)
+                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, studios, sections)
                 c.known[key] = KnownVideo(result, side, false).also { it.sections += sections }
                 candidates += key to result
                 continue
@@ -1087,7 +1089,7 @@ internal class VideoSearchEngine(
                 c.seen += key
                 continue
             }
-            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position)
+            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, studios = studios)
         }
         c.lastJunk = junk
         if (c.request.sorted) return fresh to deliver(c, candidates, raised, limitTotal, listener, shown)
@@ -1117,10 +1119,15 @@ internal class VideoSearchEngine(
         var confirmed = 0
         for (k in raised) {
             val old = k.result
-            val judged = c.request.judge(old.title, old.people, old.tags, k.sections, k.side) ?: continue
-            if (judged.proof == old.proof || !judged.proof.confirmed || old.proof.confirmed) continue
+            val judged = c.request.judge(old.title, old.people, old.tags, k.sections, k.side, old.studios) ?: continue
+            if (judged.proof == old.proof || !judged.proof.confirmed || old.proof.confirmed) {
+                // Dział jest dowodem na potem: resztę warunków może potwierdzić strona filmu.
+                k.result = old.copy(sections = k.sections.toSet())
+                if (k.shown && !old.proof.confirmed) updated += k.result
+                continue
+            }
             if (!k.shown && c.found >= limitTotal) continue
-            k.result = old.copy(proof = judged.proof, score = judged.score)
+            k.result = old.copy(proof = judged.proof, score = judged.score, sections = k.sections.toSet())
             if (k.shown) { updated += k.result; if (old.proof.hidden) c.other-- else c.unsure-- } else batch += k.result
             k.shown = true
             c.found++
@@ -1149,6 +1156,10 @@ internal class VideoSearchEngine(
         return confirmed + candidates.count { !it.second.proof.hidden }
     }
 
+    /** Wytwórnie kafelka [o]; [channels]: także z działów „channels”. */
+    private fun studiosOf(o: JSONObject, source: SearchSource, channels: Boolean): List<String> =
+        StudioNames.clean(VideoSearchPrefs.strings(o.optJSONArray("w")).ifEmpty { if (channels) VideoSearchPrefs.strings(o.optJSONArray("c")) else emptyList() }, source.name, source.host)
+
     /** Działy szukanych nazw i zapytania o pozostałe osoby („Dowolna”), po pierwszej stronie zwykłych wyników [data]. */
     private suspend fun findExtras(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject): List<ExtraList> {
         val out = ArrayList<ExtraList>()
@@ -1158,7 +1169,7 @@ internal class VideoSearchEngine(
         if (c.request.mode == SearchMode.TITLE) return out
         c.request.narrowText?.let { out += ExtraList("words", ExtraList.NO_TARGET, it, c.source.urlFor(it, 1), once = true) }
         if (VideoSearchPrefs.useSections(prefs)) {
-            val manual = if (kind == SectionKind.PERSON) c.source.personTemplate else c.source.tagTemplate
+            val manual = c.source.sectionTemplate(kind)
             val learned = VideoSearchPrefs.section(prefs, c.source.id, kind)
             val template = manual.ifEmpty { learned.template }
             if (template.isNotEmpty()) {
@@ -1266,7 +1277,7 @@ internal class VideoSearchEngine(
         // Największa lista na stronie bywa listą polecanych. Potwierdza ją film znany ze zwykłych wyników albo z własnym dowodem.
         x.trusted = main.any { o ->
             c.known[PagePatterns.canonical(o.optString("u"))]?.side == false ||
-                c.request.judgeOne(x.target, o.optString("t"), VideoSearchPrefs.strings(o.optJSONArray("a")), VideoSearchPrefs.strings(o.optJSONArray("k"))).confirmed
+                c.request.judgeOne(x.target, o.optString("t"), VideoSearchPrefs.strings(o.optJSONArray("a")), VideoSearchPrefs.strings(o.optJSONArray("k")), studiosOf(o, c.source, true)).confirmed
         }
         if (!x.trusted) log(c, listener, "${x.label} list not confirmed")
         else if (x.learned && x.template.isNotEmpty())

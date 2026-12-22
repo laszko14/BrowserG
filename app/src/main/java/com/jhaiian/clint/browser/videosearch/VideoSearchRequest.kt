@@ -1,11 +1,13 @@
 package com.jhaiian.clint.browser.videosearch
 
 /** Czego dotyczy wpisany tekst. [ALL] to zwykłe szukanie w tytułach z tolerancją literówek. */
-internal enum class SearchMode { ALL, PERSON, TITLE, TAG }
+internal enum class SearchMode { ALL, PERSON, TITLE, TAG, STUDIO }
 
 /** Skąd wiadomo, że film pasuje do szukanej osoby lub tagu. [NONE] w trybach, które tego nie sprawdzają. */
 internal enum class Proof {
     NONE, TITLE, SECTION, FIELD,
+    /** Szukana nazwa albo słowa są tylko w opisie filmu. */
+    DESCRIPTION,
     /** Osoba i tagi się zgadzają, ale w tytule brakuje szukanych słów. */
     NO_WORDS,
     /** Strona nie podaje osoby albo tagu, więc nie da się potwierdzić ani wykluczyć. */
@@ -23,7 +25,7 @@ internal enum class Proof {
 }
 
 /**
- * Pola ekranu wyszukiwania. [toText] daje zapis do historii i ostatnich wyników, np. `aktorka:"Jan Nowak" koncert #lata80`;
+ * Pola ekranu wyszukiwania. [toText] daje zapis do historii i ostatnich wyników, np. `aktorka:"Jan Nowak" koncert #lata80 @"Dobra Wytwórnia"`;
  * [parse] odtwarza z niego pola. Zwykły tekst to tryb [SearchMode.ALL], więc stare wpisy działają bez zmian.
  */
 internal data class SearchForm(val mode: SearchMode = SearchMode.ALL, val main: String = "", val extra: String = "", val any: Boolean = false) {
@@ -33,6 +35,7 @@ internal data class SearchForm(val mode: SearchMode = SearchMode.ALL, val main: 
             SearchMode.ALL -> main.trim()
             SearchMode.TITLE -> "tytuł: ${main.trim()} ${extra.trim()}".trim()
             SearchMode.TAG -> "tagi:\"${names.joinToString(", ")}\" ${extra.trim()}".trim()
+            SearchMode.STUDIO -> "wytwórnia:\"${names.joinToString(", ")}\" ${extra.trim()}".trim()
             SearchMode.PERSON -> "aktorka:\"${names.joinToString(if (any && names.size > 1) " | " else ", ")}\" ${extra.trim()}".trim()
         }
     }
@@ -40,20 +43,32 @@ internal data class SearchForm(val mode: SearchMode = SearchMode.ALL, val main: 
     /** Nazwy zapisane w tym szukaniu, do rozpoznawania następnym razem. */
     val people: List<String> get() = if (mode == SearchMode.PERSON) parts(main) else emptyList()
     val tagNames: List<String> get() = if (mode == SearchMode.TAG) parts(main) else if (mode == SearchMode.ALL) emptyList() else hashes(extra).first
+    val studioNames: List<String> get() = if (mode == SearchMode.STUDIO) parts(main) else if (mode == SearchMode.ALL) emptyList() else studios(extra).first
 
     companion object {
         private val HASH = Regex("(?<!\\S)#(?:\"([^\"]+)\"|([^\\s#\"]+))")
+        private val AT = Regex("(?<!\\S)@(?:\"([^\"]+)\"|([^\\s@\"]+))")
 
         /** Tagi z `#` i tekst bez nich. */
-        fun hashes(text: String): Pair<List<String>, String> {
+        fun hashes(text: String): Pair<List<String>, String> = marked(HASH, text)
+
+        /** Wytwórnie z `@` i tekst bez nich. */
+        fun studios(text: String): Pair<List<String>, String> = marked(AT, text)
+
+        /** Same słowa, bez tagów i wytwórni. */
+        fun plain(text: String): String = studios(hashes(text).second).second
+
+        private fun marked(mark: Regex, text: String): Pair<List<String>, String> {
             val found = ArrayList<String>()
-            val rest = HASH.replace(text) { m -> found += m.groupValues[1].ifEmpty { m.groupValues[2] }; " " }
+            val rest = mark.replace(text) { m -> found += m.groupValues[1].ifEmpty { m.groupValues[2] }; " " }
             return found.filter { VideoSearchMatcher.normalize(it).isNotEmpty() } to rest.trim().replace(Regex("\\s+"), " ")
         }
 
         private val PERSON = Regex("^(?:aktorka|aktorki|aktor|actress|actor):\\s*(?:[\"„“”]([^\"„“”]*)[\"„“”]|(\\S+))\\s*(.*)$", RegexOption.IGNORE_CASE)
         private val TITLE = Regex("^(?:tytuł|tytul|title):\\s*(.+)$", RegexOption.IGNORE_CASE)
         private val TAG = Regex("^(?:tagi|tags|tag):\\s*(?:\"([^\"]*)\"\\s*(.*)|(.+))$", RegexOption.IGNORE_CASE)
+
+        private val STUDIO = Regex("^(?:wytwórnia|wytwornia):\\s*(?:\"([^\"]*)\"\\s*(.*)|(.+))$", RegexOption.IGNORE_CASE)
 
         fun parse(text: String): SearchForm {
             val t = text.trim()
@@ -62,8 +77,13 @@ internal data class SearchForm(val mode: SearchMode = SearchMode.ALL, val main: 
                 if (parts(names).isNotEmpty()) return SearchForm(SearchMode.PERSON, parts(names).joinToString(", "), m.groupValues[3].trim(), '|' in names)
             }
             TITLE.find(t)?.let { m ->
-                val (tags, words) = hashes(m.groupValues[1])
-                if (words.isNotEmpty()) return SearchForm(SearchMode.TITLE, words, tags.joinToString(" ") { if (' ' in it) "#\"$it\"" else "#$it" })
+                val (tags, rest) = hashes(m.groupValues[1])
+                val (studios, words) = studios(rest)
+                fun mark(sign: String, names: List<String>) = names.map { if (' ' in it) "$sign\"$it\"" else sign + it }
+                if (words.isNotEmpty()) return SearchForm(SearchMode.TITLE, words, (mark("#", tags) + mark("@", studios)).joinToString(" "))
+            }
+            STUDIO.find(t)?.let { m ->
+                parts(m.groupValues[1].ifEmpty { m.groupValues[3] }).takeIf { it.isNotEmpty() }?.let { return SearchForm(SearchMode.STUDIO, it.joinToString(", "), m.groupValues[2].trim()) }
             }
             TAG.find(t)?.let { m ->
                 parts(m.groupValues[1].ifEmpty { m.groupValues[3] }).takeIf { it.isNotEmpty() }?.let { return SearchForm(SearchMode.TAG, it.joinToString(", "), m.groupValues[2].trim()) }
@@ -71,8 +91,8 @@ internal data class SearchForm(val mode: SearchMode = SearchMode.ALL, val main: 
             return SearchForm(SearchMode.ALL, t)
         }
 
-        /** Nazwy rozdzielone przecinkiem, średnikiem lub kreską, bez cudzysłowów i #. */
-        fun parts(text: String): List<String> = text.split(',', ';', '|').map { it.replace(Regex("[\"„“”#]"), " ").trim().replace(Regex("\\s+"), " ") }
+        /** Nazwy rozdzielone przecinkiem, średnikiem lub kreską, bez cudzysłowów, # i @. */
+        fun parts(text: String): List<String> = text.split(',', ';', '|').map { it.replace(Regex("[\"„“”#@]"), " ").trim().replace(Regex("\\s+"), " ") }
             .filter { VideoSearchMatcher.normalize(it).isNotEmpty() }.distinctBy { VideoSearchMatcher.normalize(it) }.take(MAX_NAMES)
 
         const val MAX_NAMES = 4
@@ -85,31 +105,33 @@ internal data class Judged(val proof: Proof, val score: Float)
 /** Zapytanie gotowe do szukania: co wysłać stronom i jak ocenić filmy. Bez zależności od Androida. */
 internal class SearchRequest(val form: SearchForm) {
     val mode: SearchMode get() = form.mode
-    /** Szukane osoby, a bez nich tagi: film musi pasować do każdej z tych nazw. */
+    /** Szukane osoby, a bez nich wytwórnie albo tagi: film musi pasować do każdej z tych nazw (do wytwórni: do dowolnej). */
     val targets: List<String> = when (mode) {
-        SearchMode.PERSON, SearchMode.TAG -> SearchForm.parts(form.main)
+        SearchMode.PERSON, SearchMode.TAG, SearchMode.STUDIO -> SearchForm.parts(form.main)
         SearchMode.TITLE -> form.tagNames
         SearchMode.ALL -> emptyList()
     }
-    /** Tagi wymagane dodatkowo w trybie osoby (`#tag`). */
-    val tags: List<String> = if (mode == SearchMode.PERSON) form.tagNames else emptyList()
+    /** Tagi wymagane dodatkowo w trybie osoby i wytwórni (`#tag`). */
+    val tags: List<String> = if (mode == SearchMode.PERSON || mode == SearchMode.STUDIO) form.tagNames else emptyList()
+    /** Wytwórnie wymagane dodatkowo w pozostałych trybach (`@nazwa`); wystarczy jedna z nich, bo film zwykle ma jedną. */
+    val studios: List<String> = if (mode == SearchMode.STUDIO) emptyList() else form.studioNames
     /** Pozostałe słowa: frazy i wykluczenia filtrują gotową listę. */
     val words: SearchQuery = when (mode) {
-        SearchMode.PERSON, SearchMode.TAG -> SearchQuery.parse(SearchForm.hashes(form.extra).second, optional = true)
+        SearchMode.PERSON, SearchMode.TAG, SearchMode.STUDIO -> SearchQuery.parse(SearchForm.plain(form.extra), optional = true)
         SearchMode.TITLE -> SearchQuery.parse(form.main, optional = true)
         SearchMode.ALL -> SearchQuery.parse(form.main)
     }
 
-    /** Tekst dla wyszukiwarek stron: osoba, słowa z tytułu albo tag. Resztą zawężamy listę dopiero u nas. */
+    /** Tekst dla wyszukiwarek stron: osoba, słowa z tytułu, wytwórnia albo tag. Resztą zawężamy listę dopiero u nas. */
     val siteText: String get() = if (mode == SearchMode.TITLE) words.text else targets.firstOrNull() ?: words.text
-    val anyTarget: Boolean get() = form.any && targets.size > 1
+    val anyTarget: Boolean get() = (form.any || mode == SearchMode.STUDIO) && targets.size > 1
     val isEmpty: Boolean get() = siteText.isBlank()
     /** Czy wyniki dzielą się na potwierdzone, niepotwierdzone i ukryte. */
-    val sorted: Boolean get() = targets.isNotEmpty() || mode == SearchMode.TITLE
+    val sorted: Boolean get() = targets.isNotEmpty() || studios.isNotEmpty() || mode == SearchMode.TITLE
     /** Wszystko, co wpisano, do scalania (słowa zapytania są w większości tytułów). */
-    val everything: String get() = (targets + tags + words.text).filter { it.isNotBlank() }.joinToString(" ")
+    val everything: String get() = (targets + tags + studios + words.text).filter { it.isNotBlank() }.joinToString(" ")
     /** Teksty do ukrycia w logu. */
-    val secrets: List<String> get() = (targets + tags + words.text + words.phrases + words.excluded).filter { it.isNotBlank() }.distinct()
+    val secrets: List<String> get() = (targets + tags + studios + words.text + words.phrases + words.excluded).filter { it.isNotBlank() }.distinct()
 
     /** Drugie zapytanie obok samego nazwiska: ze słowami z tytułu, bo szukany film bywa dalej niż na pierwszych stronach listy. */
     val narrowText: String? get() = if (mode == SearchMode.PERSON && words.text.isNotBlank()) "$siteText ${words.text}" else null
@@ -121,14 +143,19 @@ internal class SearchRequest(val form: SearchForm) {
     }
 
     /**
-     * Ocena filmu w trybie osoby, tytułu i tagu. [sections]: numery szukanych nazw, w których działach film jest. Null, gdy film
+     * Ocena filmu w trybie osoby, tytułu, wytwórni i tagu. [sections]: numery szukanych nazw, w których działach film jest. Null, gdy film
      * niczym nie pasuje; [side] to film z listy bocznej, który liczy się tylko z własnym dowodem.
+     * [description] to oczyszczony opis ze strony filmu, dowód słabszy od pozostałych.
      */
-    fun judge(title: String, people: List<String>, labels: List<String>, sections: Set<Int>, side: Boolean): Judged? {
-        val each = targets.indices.map { i -> if (i in sections) Proof.SECTION else judgeOne(i, title, people, labels) }
+    fun judge(title: String, people: List<String>, labels: List<String>, sections: Set<Int>, side: Boolean, studios: List<String> = emptyList(), description: String = ""): Judged? {
+        val each = targets.indices.map { i -> if (i in sections) Proof.SECTION else judgeOne(i, title, people, labels, studios, description) }
         var proof = if (each.isEmpty()) Proof.NONE else if (anyTarget) each.minBy { rank(it) } else each.maxBy { rank(it) }
-        if (proof.confirmed && tags.any { tagProof(it, title, labels) == Proof.UNSURE }) proof = Proof.UNSURE
+        val more = tags.map { tagProof(it, title, labels, description) } +
+            listOfNotNull(this.studios.map { studioProof(it, title, studios, labels, description) }.minByOrNull { rank(it) })
+        val weakest = more.maxByOrNull { rank(it) }
+        if (weakest != null && rank(weakest) > maxOf(rank(proof), 0)) proof = weakest
         if (words.text.isNotBlank() && !VideoSearchMatcher.hasAll(words.text, title)) {
+            if (proof.confirmed && !side && described(title, description)) return Judged(Proof.DESCRIPTION, DESCRIPTION_SCORE)
             // Przy znanej osobie warto pokazać i te filmy; sam tytuł bez choć jednego wspólnego słowa to przypadkowy wynik.
             if (!proof.confirmed || side || (mode == SearchMode.TITLE && !VideoSearchMatcher.hasAny(words.text, title))) return null
             proof = Proof.NO_WORDS
@@ -138,6 +165,7 @@ internal class SearchRequest(val form: SearchForm) {
         val score = when (proof) {
             Proof.TITLE -> 1f
             Proof.SECTION, Proof.FIELD -> 0.97f
+            Proof.DESCRIPTION -> DESCRIPTION_SCORE
             Proof.OTHER -> 0.2f
             Proof.NO_WORDS -> 0.4f
             Proof.NONE -> VideoSearchMatcher.score(words.text, title)
@@ -147,34 +175,63 @@ internal class SearchRequest(val form: SearchForm) {
     }
 
     /** Dowód dla jednej z szukanych nazw, bez działów. */
-    fun judgeOne(i: Int, title: String, people: List<String>, labels: List<String>): Proof =
-        if (mode == SearchMode.PERSON) personProof(targets[i], title, people, labels) else tagProof(targets[i], title, labels)
-
-    private fun rank(p: Proof): Int = when (p) {
-        Proof.UNSURE -> 1
-        Proof.OTHER -> 2
-        else -> 0
+    fun judgeOne(i: Int, title: String, people: List<String>, labels: List<String>, studios: List<String> = emptyList(), description: String = ""): Proof = when (mode) {
+        SearchMode.PERSON -> personProof(targets[i], title, people, labels, description)
+        SearchMode.STUDIO -> studioProof(targets[i], title, studios, labels, description)
+        SearchMode.TAG, SearchMode.TITLE, SearchMode.ALL -> tagProof(targets[i], title, labels, description)
     }
 
-    private fun personProof(name: String, title: String, people: List<String>, labels: List<String>): Proof {
+    /** Im wyżej, tym słabszy dowód. */
+    private fun rank(p: Proof): Int = when (p) {
+        Proof.NONE, Proof.TITLE, Proof.SECTION, Proof.FIELD -> 0
+        Proof.DESCRIPTION -> 1
+        Proof.UNSURE -> 2
+        Proof.OTHER, Proof.NO_WORDS -> 3
+    }
+
+    /** Słowa z tytułu, których w nim brakuje, są w opisie. Bez tolerancji literówek, bo w długim tekście pasowałoby prawie wszystko. */
+    private fun described(title: String, description: String): Boolean {
+        if (description.isEmpty()) return false
+        val there = VideoSearchMatcher.tokens(description).toSet()
+        val asked = VideoSearchMatcher.tokens(words.text)
+        return asked.filter { it.length > 2 }.ifEmpty { asked }.all { it in there || VideoSearchMatcher.hasAll(it, title) }
+    }
+
+    /** Trafność w zwykłym szukaniu po poznaniu opisu: wyższa, gdy brakujące w tytule słowa są w opisie. */
+    fun raised(title: String, description: String, score: Float): Float =
+        if (score < DESCRIPTION_SCORE && words.text.isNotBlank() && described(title, description)) DESCRIPTION_SCORE else score
+
+    private fun studioProof(name: String, title: String, studios: List<String>, labels: List<String>, description: String): Proof = when {
+        // Część stron trzyma wytwórnie w kategoriach.
+        (studios + labels).any { StudioNames.same(name, it) } -> Proof.FIELD
+        StudioNames.inTitle(name, title) -> Proof.TITLE
+        studios.isNotEmpty() -> Proof.OTHER
+        StudioNames.mentioned(name, description) -> Proof.DESCRIPTION
+        else -> Proof.UNSURE
+    }
+
+    private fun personProof(name: String, title: String, people: List<String>, labels: List<String>, description: String): Proof {
         val field = people.maxOfOrNull { NameMatcher.person(name, it) } ?: NameFit.NO
         if (field == NameFit.YES) return Proof.FIELD
         val inTitle = NameMatcher.title(name, title)
         if (inTitle == NameFit.YES) return Proof.TITLE
         // Część stron trzyma osoby w tagach; liczy się tylko tag, który jest całą nazwą.
         if (labels.any { NameMatcher.person(name, it) == NameFit.YES }) return Proof.FIELD
+        if (VideoSearchMatcher.tokens(name).size > 1 && StudioNames.mentioned(name, description)) return Proof.DESCRIPTION
         if (field == NameFit.MAYBE || inTitle == NameFit.MAYBE) return Proof.UNSURE
         return if (people.isNotEmpty() || NameMatcher.someoneElse(name, title)) Proof.OTHER else Proof.UNSURE
     }
 
-    private fun tagProof(tag: String, title: String, labels: List<String>): Proof {
+    private fun tagProof(tag: String, title: String, labels: List<String>, description: String): Proof {
         val t = VideoSearchMatcher.normalize(tag)
         val joined = t.replace(" ", "")
         if (labels.any { VideoSearchMatcher.normalize(it).replace(" ", "") == joined }) return Proof.FIELD
-        return if (" $t " in " ${VideoSearchMatcher.normalize(title)} ") Proof.TITLE else Proof.UNSURE
+        return if (" $t " in " ${VideoSearchMatcher.normalize(title)} ") Proof.TITLE else if (StudioNames.mentioned(tag, description)) Proof.DESCRIPTION else Proof.UNSURE
     }
 
     companion object {
+        private const val DESCRIPTION_SCORE = 0.8f
+
         fun plain(text: String) = SearchRequest(SearchForm(SearchMode.ALL, text))
     }
 }

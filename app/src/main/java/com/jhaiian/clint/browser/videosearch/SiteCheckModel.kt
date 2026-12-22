@@ -105,7 +105,7 @@ internal class SiteCheckModel(
         secrets += checker.secrets
         engine.check(listener) {
             val outcome = checker.run()
-            if (checker.indexed.isNotEmpty()) SearchNames.update(context) { it.plus(checker.indexed[SectionKind.PERSON].orEmpty(), checker.indexed[SectionKind.TAG].orEmpty()) }
+            if (checker.indexed.isNotEmpty()) SearchNames.update(context) { it.plus(checker.indexed[SectionKind.PERSON].orEmpty(), checker.indexed[SectionKind.TAG].orEmpty(), checker.indexed[SectionKind.STUDIO].orEmpty()) }
             finish(target, outcome)
         }
     }

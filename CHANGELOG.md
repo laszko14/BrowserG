@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.69 (versionCode 78)
+
+- Szukaj wideo, wybór strony: dotknięcie strony pokazuje tylko ją, a ponowne dotknięcie wszystkie. „Wszystkie” jest zawsze widoczne z lewej. Przytrzymanie dokłada lub zdejmuje stronę, gdy ma być kilka. W menu filmu jest „Pokaż tylko tę stronę”.
+- Nowy rodzaj filtra „Wytwórnia” (fioletowy), obok aktorki, tytułu i tagu. Można go łączyć z pozostałymi, a przy kilku wytwórniach wystarczy dowolna. Nad wynikami są też wytwórnie znalezionych filmów, które zawężają listę bez nowego szukania.
+- Po szukaniu aplikacja czyta ze stron filmów tagi, aktorki, wytwórnię, opis i długość za jednym otwarciem. Dzięki temu potwierdza więcej filmów; nazwa znaleziona tylko w opisie ma dopisek „w opisie”. Wytwórnię i początek opisu widać w menu filmu.
+- „Sprawdź stronę” ma kroki „Opisy” i „Wytwórnie”, porównuje trzy filmy, żeby nie mylić menu strony z danymi filmu, i zapamiętuje, co strona podaje. W „Wskaż na stronie” można wskazać wytwórnię i opis.
+
 # 0.9.68 (versionCode 77)
 
 - Menu: w miejscu „Test znaczników” jest „Logi”. „Zacznij zapis” zapisuje do pliku zacięcia, ukryte błędy, awarie, wczytywanie stron, płynność, sieć, filmy, pamięć i temperaturę; pasek na ekranie ma guziki „Zacięło się” i „Zakończ”. Stary test znaczników jest w tym samym oknie.

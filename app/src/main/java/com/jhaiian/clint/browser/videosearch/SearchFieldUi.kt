@@ -73,7 +73,8 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 private fun kindLabel(kind: PartKind): Int = when (kind) {
     PartKind.PERSON -> R.string.video_search_kind_person
     PartKind.TAG -> R.string.video_search_kind_tag
-    else -> R.string.video_search_kind_title
+    PartKind.STUDIO -> R.string.video_search_kind_studio
+    PartKind.TITLE, PartKind.EXCLUDED -> R.string.video_search_kind_title
 }
 
 /** Pole podczas wpisywania: najpierw wybór rodzaju, potem etykiety i tekst w kolorze tego rodzaju. */
@@ -103,7 +104,8 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
                 PartKind.PERSON -> R.string.video_search_hint_person
                 PartKind.TITLE -> R.string.video_search_hint_title
                 PartKind.TAG -> R.string.video_search_hint_tag
-                else -> R.string.video_search_hint
+                PartKind.STUDIO -> R.string.video_search_hint_studio
+                PartKind.EXCLUDED, null -> R.string.video_search_hint
             }), color = colors.secondaryText, fontSize = 16.sp, maxLines = 1)
             BasicTextField(
                 value = c.typed, onValueChange = c::edit, singleLine = true,
@@ -144,19 +146,20 @@ internal fun SearchedBar(c: VideoSearchController) {
 
 /** Podpowiedzi pod polem, w kolorze rodzaju. */
 @Composable
-internal fun HintList(hints: List<SearchChip>, found: List<TagCount>, onPick: (SearchChip) -> Unit, onPickFound: (TagCount) -> Unit) {
+internal fun HintList(kind: PartKind?, hints: List<SearchChip>, found: List<TagCount>, onPick: (SearchChip) -> Unit, onPickFound: (TagCount) -> Unit) {
     val colors = LocalClintColors.current
-    val tint = partColors().getValue(hints.firstOrNull()?.kind ?: PartKind.TAG)
+    val tint = partColors().getValue(hints.firstOrNull()?.kind ?: kind ?: PartKind.TAG)
+    val studio = (hints.firstOrNull()?.kind ?: kind) == PartKind.STUDIO
     LazyColumn(Modifier.fillMaxSize()) {
         fun title(label: Int) = item(key = "title-$label") {
             Text(stringResource(label), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
         }
         if (found.isNotEmpty()) {
-            title(R.string.video_search_tags_found)
+            title(if (studio) R.string.video_search_studios_found else R.string.video_search_tags_found)
             items(found, key = { "found-" + it.name }) { t -> HintRow(t.name, tint, t.count) { onPickFound(t) } }
         }
         if (hints.isNotEmpty()) {
-            title(if (hints[0].kind == PartKind.PERSON) R.string.video_search_names_person else if (found.isEmpty()) R.string.video_search_names_tag else R.string.video_search_tags_other)
+            title(if (hints[0].kind == PartKind.PERSON) R.string.video_search_names_person else if (studio) (if (found.isEmpty()) R.string.video_search_names_studio else R.string.video_search_studios_other) else if (found.isEmpty()) R.string.video_search_names_tag else R.string.video_search_tags_other)
             items(hints, key = { it.name }) { h -> HintRow(h.name, tint, null) { onPick(h) } }
         }
     }
@@ -178,7 +181,7 @@ private fun RowScope.KindButton(text: String, tint: Color, selected: Boolean, on
         Modifier.weight(1f).height(44.dp).clip(shape).background(if (selected) tint.copy(alpha = 0.16f) else LocalClintColors.current.surface)
             .border(2.dp, if (selected) tint else Color.Transparent, shape).selectable(selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Text(text, color = tint, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    ) { Text(text, color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp)) }
 }
 
 @Composable

@@ -482,10 +482,12 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
     var alwaysTab by remember(d) { mutableStateOf(d.source.alwaysTab) }
     var person by remember(d) { mutableStateOf(d.source.personTemplate) }
     var tag by remember(d) { mutableStateOf(d.source.tagTemplate) }
+    var studio by remember(d) { mutableStateOf(d.source.studioTemplate) }
     var sections by remember(d) { mutableStateOf(if (d.isNew) emptyMap() else SectionKind.entries.associateWith { VideoSearchPrefs.section(prefs, d.source.id, it).template }.filterValues { it.isNotEmpty() }) }
+    var fields by remember(d) { mutableStateOf(!d.isNew && SiteFieldsStore.get(prefs, d.source.id) != SiteFields()) }
     var stepText by remember(d) { mutableStateOf(d.source.pageStep.toString()) }
     var learned by remember(d) { mutableStateOf(if (d.isNew) null else VideoSearchPrefs.learnedPaging(prefs, d.source.id)) }
-    val sectionsValid = listOf(person, tag).all { it.isEmpty() || SectionPatterns.isValid(it) }
+    val sectionsValid = listOf(person, tag, studio).all { it.isEmpty() || SectionPatterns.isValid(it) }
     val valid = VideoSearchPrefs.isValidTemplate(template)
     val step = stepText.toIntOrNull()?.coerceIn(1, 1000) ?: 1
     AlertDialog(
@@ -535,15 +537,15 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
                     Switch(checked = alwaysTab, onCheckedChange = { alwaysTab = it })
                 }
                 listOf(
-                    Triple(SectionKind.PERSON, R.string.video_search_section_person, person), Triple(SectionKind.TAG, R.string.video_search_section_tag, tag)
+                    Triple(SectionKind.PERSON, R.string.video_search_section_person, person), Triple(SectionKind.TAG, R.string.video_search_section_tag, tag), Triple(SectionKind.STUDIO, R.string.video_search_section_studio, studio)
                 ).forEach { (kind, label, value) ->
-                    OutlinedTextField(value = value, onValueChange = { v -> v.trim().take(500).let { if (kind == SectionKind.PERSON) person = it else tag = it } },
+                    OutlinedTextField(value = value, onValueChange = { v -> v.trim().take(500).let { when (kind) { SectionKind.PERSON -> person = it; SectionKind.TAG -> tag = it; SectionKind.STUDIO -> studio = it } } },
                         modifier = Modifier.fillMaxWidth(), maxLines = 3, label = { Text(stringResource(label)) },
                         placeholder = { Text(sections[kind] ?: "https://…/{name}/") }, isError = value.isNotEmpty() && !SectionPatterns.isValid(value))
                 }
                 Text(stringResource(R.string.video_search_section_help), color = if (sectionsValid) colors.secondaryText else colors.colorError, fontSize = 12.sp)
-                if (sections.isNotEmpty()) {
-                    TextButton(onClick = { SectionKind.entries.forEach { VideoSearchPrefs.saveSection(prefs, d.source.id, it, null) }; sections = emptyMap() }) {
+                if (sections.isNotEmpty() || fields) {
+                    TextButton(onClick = { SectionKind.entries.forEach { VideoSearchPrefs.saveSection(prefs, d.source.id, it, null) }; SiteFieldsStore.save(prefs, d.source.id, null); fields = false; sections = emptyMap() }) {
                         Text(stringResource(R.string.video_search_section_forget), color = colors.primary, fontSize = 12.sp)
                     }
                 }
@@ -561,7 +563,7 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
             TextButton(enabled = valid && sectionsValid, onClick = {
                 val fallback = runCatching { android.net.Uri.parse(template.replace("{q}", "x")).host }.getOrNull()?.removePrefix("www.").orEmpty()
                 onSave(d.source.copy(name = name.trim().ifEmpty { fallback.ifEmpty { template } }, template = template.trim(), mode = mode, pageStart = start, pageStep = step, trustOrder = trustOrder,
-                    personTemplate = person, tagTemplate = tag, alwaysTab = alwaysTab))
+                    personTemplate = person, tagTemplate = tag, studioTemplate = studio, alwaysTab = alwaysTab))
             }) { Text(stringResource(R.string.video_search_save), color = if (valid && sectionsValid) colors.primary else colors.secondaryText) }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }

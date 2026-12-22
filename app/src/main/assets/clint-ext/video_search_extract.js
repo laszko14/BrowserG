@@ -13,9 +13,11 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     var NEXT_TEXT = /^\s*(next|next page|następna|nastepna|następna strona|nastepna strona|dalej|starsze|older|weiter|nächste|suivant|siguiente|successivo|próxima|далее|следующая|»|›|>|>>|→|⟩|❯)\s*$/i;
     var MORE_TEXT = /^\s*(\+\s*)?(pokaż więcej|pokaz wiecej|załaduj więcej|zaladuj wiecej|wczytaj więcej|więcej wyników|wiecej wynikow|więcej filmów|więcej|load more|show more|more results|see more|view more|more videos|load more videos|mehr laden|mehr anzeigen|plus de résultats|voir plus|cargar más|ver más|carica altri|mostra altri|carregar mais|ещё|показать ещё|загрузить ещё)\s*(…|\.\.\.)?\s*$/i;
     var PAGER = /(pagination|paginat|pager|paging|page-numbers|pagenav|page-nav|pages|stronicow)/i;
-    // Nazwy działów w adresach i klasach: osoby oraz tagi. Muszą odpowiadać SectionPatterns.kt.
+    // Nazwy działów w adresach i klasach: osoby, tagi, wytwórnie i kanały (bywają wytwórniami). Muszą odpowiadać VideoSearchSections.kt.
     var PERSON_SECTION = /^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$/i;
     var TAG_SECTION = /^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
+    var STUDIO_SECTION = /^(studios?|studia|wytw[oó]rni[ae]|productions?|producers?|labels?|networks?|paysites?|brands?)$/i;
+    var CHANNEL_SECTION = /^(channels?|kana[lł]y|sites?)$/i;
     var CLOCK = /(?:^|[^\d:])((?:\d{1,2}:)?\d{1,2}:\d{2})(?!\d|:)/;
 
     function abs(u) {
@@ -230,16 +232,16 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     }
 
     /**
-     * Osoby ([a]) i tagi ([k]) kafelka: linki do działów i klasy wpisów WordPressa (`actors-jan-nowak`, `tag-koncert`).
+     * Osoby ([a]), tagi ([k]), wytwórnie ([w]) i kanały ([c]) kafelka: linki do działów i klasy wpisów WordPressa (`actors-jan-nowak`, `tag-koncert`).
      * [box] to największy fragment strony należący tylko do tego filmu.
      */
     function labelsOf(box) {
-        var out = { a: [], k: [] };
+        var out = { a: [], k: [], w: [], c: [] };
         var as = box.querySelectorAll('a[href]');
         for (var i = 0; i < as.length && i < 40; i++) {
             var parts = pathOf(abs(as[i].getAttribute('href')));
             for (var j = 0; j + 1 < parts.length; j++) {
-                var list = PERSON_SECTION.test(parts[j]) ? out.a : TAG_SECTION.test(parts[j]) ? out.k : null;
+                var list = PERSON_SECTION.test(parts[j]) ? out.a : TAG_SECTION.test(parts[j]) ? out.k : STUDIO_SECTION.test(parts[j]) ? out.w : CHANNEL_SECTION.test(parts[j]) ? out.c : null;
                 if (!list) continue;
                 var text = clean(as[i].textContent);
                 addName(list, text.length >= 2 && text.length <= 60 ? text : parts[parts.length - 1].replace(/[-_+]+/g, ' '));
@@ -258,6 +260,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
                 if (/^(rating|ratings|card|item|items|list|link|name|names|box|wrap|wrapper|thumb|grid|info|count|label|title|block|\d+)( |$)/i.test(name)) return;
                 if (PERSON_SECTION.test(kind)) addName(out.a, name);
                 else if (TAG_SECTION.test(kind)) addName(out.k, name);
+                else if (/^(studios?|wytwornia)$/i.test(kind)) addName(out.w, name);
             });
             break;
         }
@@ -357,14 +360,14 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         var found = new Map();
         var budget = 5000;
 
-        function put(url, title, image, sec, order, people, tags) {
+        function put(url, title, image, sec, order, people, tags, studios) {
             var u = abs(url);
             if (!u || !/^https?:/.test(u) || urlKey(u) === urlKey(location.href)) return;
             var key = urlKey(u);
             var old = found.get(key);
-            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order, a: people || [], k: tags || [] };
+            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order, a: people || [], k: tags || [], w: studios || [] };
             if (!old) found.set(key, item);
-            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; if (!old.a.length) old.a = item.a; if (!old.k.length) old.k = item.k; }
+            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; if (!old.a.length) old.a = item.a; if (!old.k.length) old.k = item.k; if (!old.w.length) old.w = item.w; }
         }
 
         function first(value) {
@@ -394,7 +397,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var image = abs(first(node.thumbnailUrl) || first(node.thumbnail) || first(node.image));
             // Pozycja listy bez typu filmu liczy się tylko z miniaturą, żeby lista działów nie udawała filmów.
             if (types.some(function (t) { return VIDEO.test(t); }) || (inList && image && node.name)) {
-                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size, names(node.actor || node.actors), names(node.keywords, true));
+                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size, names(node.actor || node.actors), names(node.keywords, true), names(node.productionCompany));
             }
             for (var key in node) {
                 if (node[key] && typeof node[key] === 'object') walk(node[key], key === 'itemListElement' || (inList && key === 'item'));
@@ -417,7 +420,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
                 return el.getAttribute('content') || el.getAttribute('href') || el.getAttribute('src') || el.getAttribute('datetime') || clean(el.textContent);
             };
             var link = scopes[s].querySelector('a[href]');
-            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size, names(prop('actor')), names(prop('keywords'), true));
+            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size, names(prop('actor')), names(prop('keywords'), true), names(prop('productionCompany')));
         }
         return found;
     }
@@ -453,26 +456,26 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         var out = [];
         var urls = new Set();
         var boxOf = boxesOf(entries);
-        function labelled(item, a, k) {
-            if (a.length) item.a = a;
-            if (k.length) item.k = k;
+        function labelled(item, l) {
+            ['a', 'k', 'w', 'c'].forEach(function (key) { if (l[key] && l[key].length) item[key] = l[key]; });
             return item;
         }
         entries.forEach(function (e) {
             if (urls.has(e.href) || out.length >= MAX_ITEMS) return;
-            var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0, a: [], k: [] };
+            var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0, a: [], k: [], w: [] };
             var title = fullTitle(titleOf(e.card, e.a, e.node, marked.length > 0), data.t);
             if (!title) return;
             urls.add(e.href);
             var labels = labelsOf(boxOf(e.card));
             data.a.forEach(function (n) { addName(labels.a, n); });
             data.k.forEach(function (n) { addName(labels.k, n); });
-            out.push(labelled({ u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) }, labels.a, labels.k));
+            data.w.forEach(function (n) { addName(labels.w, n); });
+            out.push(labelled({ u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) }, labels));
         });
         if (out.length === 0) {
             // Kafelków nie ma albo mają nieznaną budowę, a strona sama podaje listę filmów. Jeden lub dwa to za mało na listę.
             var listed = Array.from(known.values()).filter(function (v) { return v.t; }).sort(function (a, b) { return a.order - b.order; });
-            if (listed.length >= 3) return listed.slice(0, MAX_ITEMS).map(function (v) { return labelled({ u: v.u, t: v.t, i: v.i, d: v.d, g: 0 }, v.a, v.k); });
+            if (listed.length >= 3) return listed.slice(0, MAX_ITEMS).map(function (v) { return labelled({ u: v.u, t: v.t, i: v.i, d: v.d, g: 0 }, v); });
         }
         return out;
     }

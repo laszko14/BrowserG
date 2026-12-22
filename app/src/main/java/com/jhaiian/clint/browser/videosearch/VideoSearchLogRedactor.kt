@@ -95,7 +95,7 @@ internal class VideoSearchLogRedactor(queries: List<String>, sources: List<Pair<
         /** Typowe nazwy części ścieżki, które nic nie zdradzają i pomagają rozpoznać budowę strony. */
         private val SAFE = setOf(
             "video", "videos", "watch", "v", "embed", "film", "films", "movie", "movies", "clip", "clips", "play", "view", "post", "p",
-            "search", "tag", "tags", "category", "categories", "channel", "channels", "model", "models", "page", "en", "pl", "de", "w", "s"
+            "search", "tag", "tags", "category", "categories", "channel", "channels", "model", "models", "studio", "studios", "network", "networks", "page", "en", "pl", "de", "w", "s"
         )
 
         /** Domena z szablonu adresu (bez `www.`), bez Androida, żeby dało się to testować. */

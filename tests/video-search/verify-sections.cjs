@@ -14,17 +14,23 @@ const classes = names.map((t, i) => `<article class="post-${i + 10} post type-po
 const plain = names.map((t, i) => `<div class="model-card tag-box"><a href="/video/${i}/x-${i}/">${img(i)}<b class="title">${t}</b></a></div>`).join('');
 const ld = `<script type="application/ld+json">${JSON.stringify({ '@type': 'ItemList', itemListElement: names.map((t, i) => ({ '@type': 'VideoObject', name: t, url: `https://a.com/w/${i}`, thumbnailUrl: `https://a.com/t/${i}.jpg`, actor: [{ '@type': 'Person', name: 'Jan Nowak' }], keywords: 'pop, na żywo' })) })}</script>`;
 const cloud = '<div class="cloud"><a href="/models/jan-nowak/">Jan Nowak</a><a href="/search/jan-nowak/">szukaj</a><a href="/models/jan-nowakowski/">inny</a><a href="https://b.com/models/jan-nowak/">obcy</a></div>';
+// Wytwórnia przy filmie: link, klasa i dane; „channels” osobno, a „publisher” to sama strona.
+const studio = names.map((t, i) => `<li class="item"><div class="top"><a href="/video/${i + 1}/film-${i}/">${img(i)}<strong class="title">${t}</strong></a></div>
+  <div class="meta"><a href="/studios/dobra-wytwornia/">Dobra Wytwórnia</a> <a href="/channels/kanal-pierwszy/">Kanał Pierwszy</a> <a href="/studios/">Studia</a></div></li>`).join('');
+const studioLd = `<script type="application/ld+json">${JSON.stringify({ '@type': 'ItemList', itemListElement: names.map((t, i) => ({ '@type': 'VideoObject', name: t, url: `https://a.com/w/${i}`, thumbnailUrl: `https://a.com/t/${i}.jpg`, publisher: { '@type': 'Organization', name: 'A.com' }, productionCompany: { '@type': 'Organization', name: 'Dobra Wytwórnia' } })) })}</script>`;
 const cases = [
   ['linki', `<h1>Jan Nowak</h1><ul>${linked}</ul>${cloud}`, ['Jan Nowak', 'ola lis'], ['koncert'], 2],
   ['klasy WordPressa', `<main>${classes}</main>`, ['jan nowak'], ['na zywo', 'pop'], 0],
   ['zwykłe klasy', `<div>${plain}</div>`, undefined, undefined, 0],
   ['JSON-LD', ld, ['Jan Nowak'], ['pop', 'na żywo'], 0],
+  ['wytwórnie', `<ul>${studio}</ul>`, undefined, undefined, 0, ['Dobra Wytwórnia'], ['Kanał Pierwszy']],
+  ['wytwórnia w JSON-LD', studioLd, undefined, undefined, 0, ['Dobra Wytwórnia']],
 ];
 
 (async () => {
   const browser = await chromium.launch();
   const failures = [];
-  for (const [name, body, people, tags, links] of cases) {
+  for (const [name, body, people, tags, links, studios, channels] of cases) {
     const html = `<!DOCTYPE html><html><head><title>t</title></head><body>${body}</body></html>`;
     const page = await browser.newPage({ viewport: { width: 412, height: 900 } });
     const url = 'https://a.com/search/jan-nowak/';
@@ -36,12 +42,12 @@ const cases = [
     for (const [how, r] of [['karta', live], ['w tle', back]]) {
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       if (r.items.length !== 4) failures.push(`${name} (${how}): filmów ${r.items.length}`);
-      for (const it of r.items) if (!same(it.a, people) || !same(it.k, tags)) { failures.push(`${name} (${how}): ${JSON.stringify(it)}`); break; }
+      for (const it of r.items) if (!same(it.a, people) || !same(it.k, tags) || !same(it.w, studios) || !same(it.c, channels)) { failures.push(`${name} (${how}): ${JSON.stringify(it)}`); break; }
       if (r.sl.length !== links) failures.push(`${name} (${how}): linki ${JSON.stringify(r.sl)}`);
     }
     await page.close();
   }
   await browser.close();
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }
-  console.log('OK: osoby, tagi i działy');
+  console.log('OK: osoby, tagi, wytwórnie i działy');
 })();

@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Zapis [KnownNames] w osobnym pliku ustawień: nazwiska i tagi z historii, opisów filmów i spisów stron.
+ * Zapis [KnownNames] w osobnym pliku ustawień: nazwiska, tagi i wytwórnie z historii, opisów filmów i spisów stron.
  * Zostaje w telefonie i znika razem z historią wyszukiwania.
  */
 internal object SearchNames {
@@ -24,9 +24,9 @@ internal object SearchNames {
         val names = runCatching {
             val o = JSONObject(saved.getString(KEY, null) ?: "{}")
             fun map(key: String) = VideoSearchPrefs.strings(o.optJSONArray(key)).associateBy { VideoSearchMatcher.normalize(it) }
-            KnownNames(map("p"), map("t"))
+            KnownNames(map("p"), map("t"), map("s"))
         }.getOrDefault(KnownNames())
-        (if (!saved.contains(KEY)) VideoSearchPrefs.history(PreferenceManager.getDefaultSharedPreferences(context)).asReversed().map { SearchForm.parse(it.query) }.fold(names) { all, form -> all.plus(form.people, form.tagNames) } else names).also { cached = it }
+        (if (!saved.contains(KEY)) VideoSearchPrefs.history(PreferenceManager.getDefaultSharedPreferences(context)).asReversed().map { SearchForm.parse(it.query) }.fold(names) { all, form -> all.plus(form.people, form.tagNames, form.studioNames) } else names).also { cached = it }
     }
 
     /** Zmienia zapis na podstawie aktualnego stanu, bo dopisuje go i wyszukiwarka, i „Sprawdź stronę”. */
@@ -37,7 +37,7 @@ internal object SearchNames {
         if (names === old) return old
         cached = names
         prefs(context).edit()
-            .putString(KEY, JSONObject().put("p", JSONArray(names.people.values)).put("t", JSONArray(names.tags.values)).toString())
+            .putString(KEY, JSONObject().put("p", JSONArray(names.people.values)).put("t", JSONArray(names.tags.values)).put("s", JSONArray(names.studios.values)).toString())
             // Poprawki kolorów z wersji 0.9.56: od wyboru rodzaju przyciskiem nie są już potrzebne.
             .remove("fixes").apply()
         return names

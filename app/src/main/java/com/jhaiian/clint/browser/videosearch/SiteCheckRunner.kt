@@ -3,7 +3,9 @@ package com.jhaiian.clint.browser.videosearch
 import android.content.SharedPreferences
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -36,6 +38,13 @@ internal class SiteChecker(
     private var tabMs = 0L
     private var filmLinks = emptyList<Pair<String, String>>()
     private var pagesWork = false
+    /** Porównane strony filmów, spisy działów znalezione na jednej z nich i pola podane przy filmach na liście. */
+    private var facts: FilmFacts? = null
+    private var filmIndex: JSONObject? = null
+    private val listed = HashSet<FilmField>()
+    private var taxonomies: JSONObject? = null
+    /** Druga nazwa działu, gdy pierwsza zawiodła: raz na całe sprawdzenie, żeby nie obciążać strony. */
+    private var secondTry = true
 
     private fun set(step: CheckStep, status: CheckStatus, vararg notes: Note) {
         results = results.map { if (it.step == step) CheckResult(step, status, notes.toList()) else it }
@@ -67,7 +76,9 @@ internal class SiteChecker(
                         CheckStep.FILMS -> films()
                         CheckStep.PAGES -> pages()
                         CheckStep.VIDEO -> video()
+                        CheckStep.DESCRIPTION -> description()
                         CheckStep.PERSON -> section(step, SectionKind.PERSON)
+                        CheckStep.STUDIO -> section(step, SectionKind.STUDIO)
                         CheckStep.TAG -> section(step, SectionKind.TAG)
                         CheckStep.SPEED -> speed()
                     }
@@ -83,6 +94,8 @@ internal class SiteChecker(
                     set(step, CheckStatus.UNCHECKED, Note(CheckNote.NO_ANSWER))
                 }
             }
+            // Jeden film nie pokaże, co jest menu, więc nie dowodzi też, czego strona nie podaje.
+            facts?.takeIf { it.films > 1 }?.let { SiteFieldsStore.save(prefs, source.id, SiteFields(System.currentTimeMillis(), listed, it.fields, it.channelsAreStudios)) }
             closed = true
         } finally {
             tab.close()
@@ -244,27 +257,77 @@ internal class SiteChecker(
     }
 
     private suspend fun video() {
-        val film = reads.asSequence().flatMap { films(it) }.firstOrNull { !ResultFilter.isJunk(it.optString("u"), source.host, 0) }
-            ?: return set(CheckStep.VIDEO, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
-        val url = film.optString("u")
-        if (open(url) == null) return set(CheckStep.VIDEO, CheckStatus.UNCHECKED, Note(CheckNote.NO_ANSWER))
-        filmLinks = links()
-        val people = filmLinks.count { SectionPatterns.rank(it.first, SectionKind.PERSON) == 0 && SectionPatterns.usable(it.first) }
-        val tags = filmLinks.count { SectionPatterns.rank(it.first, SectionKind.TAG) == 0 && SectionPatterns.usable(it.first) }
-        val duration = try { GeckoFetch.page(url, 2_000_000).let { DurationReader.read(it.html, film.optString("t")) } } catch (e: CancellationException) { throw e } catch (e: Throwable) { 0 }
+        val films = reads.flatMap { r -> films(r).withIndex() }.sortedBy { it.index }.map { it.value }
+            .filter { !ResultFilter.isJunk(it.optString("u"), source.host, 0) }.distinctBy { PagePatterns.canonical(it.optString("u")) }.take(COMPARED)
+        if (films.isEmpty()) return set(CheckStep.VIDEO, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
+        // Karta pokazuje też linki dopisane skryptem; dane filmu czyta ten sam kod co zwykłe szukanie.
+        if (open(films[0].optString("u")) != null) {
+            filmLinks = links()
+            filmIndex = site("home").optJSONObject("index")
+        }
+        val pick = SiteProfileStore.hint(prefs, source.id)?.optString("desc").orEmpty()
+        val infos = films.mapNotNull { film ->
+            delay(PAUSE_MS)
+            val url = film.optString("u")
+            val page = try { GeckoFetch.get(url, "$origin/", 1_500_000, truncate = true) } catch (e: CancellationException) { throw e } catch (e: Throwable) { return@mapNotNull null }
+            if (page.code == 429) throw Halt(CheckStatus.UNCHECKED, Note(CheckNote.TOO_MANY))
+            if (page.code !in 200..299) null else withContext(Dispatchers.Default) { FilmReader.read(PageText.decode(page.bytes, page.type), film.optString("t"), name, source.host, pick) }
+        }
+        if (infos.isEmpty()) return set(CheckStep.VIDEO, CheckStatus.UNCHECKED, Note(CheckNote.NO_ANSWER))
+        val f = FilmFacts(infos).also { facts = it }
+        tab.note("films compared=${f.films} durations=${f.durations} desc=${f.descriptions} " + SectionKind.entries.joinToString(" ") { "$it=${f.count(it)}" } + " channels=${f.channelsAreStudios}")
+        val anything = f.fields.isNotEmpty()
         val notes = listOfNotNull(
-            Note(if (duration > 0) CheckNote.VIDEO_DURATION else CheckNote.VIDEO_NO_DURATION).takeIf { duration > 0 || people + tags > 0 },
-            Note(CheckNote.VIDEO_PEOPLE).takeIf { people > 0 }, Note(CheckNote.VIDEO_TAGS).takeIf { tags > 0 },
-            Note(CheckNote.VIDEO_NOTHING).takeIf { duration == 0 && people + tags == 0 }
+            Note(CheckNote.VIDEO_DURATIONS, f.durations, f.films).takeIf { f.durations > 0 }, Note(CheckNote.VIDEO_NO_DURATION).takeIf { f.durations == 0 && anything },
+            Note(CheckNote.VIDEO_NOTHING).takeIf { f.durations == 0 && !anything }, Note(CheckNote.VIDEO_COMPARED, f.films)
         )
-        set(CheckStep.VIDEO, if (duration > 0) CheckStatus.OK else if (people + tags > 0) CheckStatus.PART else CheckStatus.NONE, *notes.toTypedArray())
+        set(CheckStep.VIDEO, if (f.durations > 0) CheckStatus.OK else if (anything) CheckStatus.PART else CheckStatus.NONE, *notes.toTypedArray())
+    }
+
+    private fun description() {
+        val f = facts ?: return set(CheckStep.DESCRIPTION, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
+        if (f.descriptions == 0) set(CheckStep.DESCRIPTION, CheckStatus.NONE, Note(CheckNote.DESCRIPTION_NONE))
+        else set(CheckStep.DESCRIPTION, CheckStatus.OK, Note(CheckNote.DESCRIPTION_OK, f.descriptions, f.films))
+    }
+
+    /** Nazwy rodzaju [kind] przy jednym filmie z listy. */
+    private fun labels(item: JSONObject, kind: SectionKind): List<String> = when (kind) {
+        SectionKind.PERSON -> VideoSearchPrefs.strings(item.optJSONArray("a"))
+        SectionKind.TAG -> VideoSearchPrefs.strings(item.optJSONArray("k"))
+        SectionKind.STUDIO -> StudioNames.clean(
+            VideoSearchPrefs.strings(item.optJSONArray("w")).ifEmpty { if (facts?.channelsAreStudios == true) VideoSearchPrefs.strings(item.optJSONArray("c")) else emptyList() }, name, source.host)
+    }
+
+    /** Adresy spisów: ze strony głównej i ze strony filmu. Spis kanałów tylko z dowodem, że to wytwórnie. */
+    private fun indexUrls(kind: SectionKind): List<String> {
+        fun urls(o: JSONObject?, key: String) = o?.optJSONArray(key).let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) } }
+        val keys = listOfNotNull(kind.key, "c".takeIf { kind == SectionKind.STUDIO && facts?.channelsAreStudios == true })
+        return keys.flatMap { urls(home.optJSONObject("index"), it) + urls(filmIndex, it) }.distinctBy { PagePatterns.canonical(it) }
+    }
+
+    /** Gdzie strona podaje nazwy: przy filmach na liście i na stronach filmów. */
+    private fun whereNotes(kind: SectionKind): List<Note> {
+        val list = reads.flatMap { films(it) }
+        val onList = list.count { labels(it, kind).isNotEmpty() }
+        val f = facts
+        return listOfNotNull(
+            if (onList > 0) Note(CheckNote.ON_LIST, onList, list.size) else Note(CheckNote.NO_LABELS),
+            if (f == null) null else if (f.count(kind) > 0) Note(CheckNote.ON_FILM, f.count(kind), f.films) else Note(CheckNote.NOT_ON_FILM)
+        )
     }
 
     private suspend fun section(step: CheckStep, kind: SectionKind) {
         if (reads.isEmpty()) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
-        if (!VideoSearchPrefs.useSections(prefs)) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.SECTION_OFF))
-        val manual = if (kind == SectionKind.PERSON) source.personTemplate else source.tagTemplate
-        val index = home.optJSONObject("index")?.optJSONArray(kind.key).let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) } }
+        val onFilms = facts?.names(kind).orEmpty().flatten().distinct()
+        val labels = reads.flatMap { all(it) }.flatMap { labels(it, kind) }.distinct()
+        if (reads.any { r -> films(r).any { labels(it, kind).isNotEmpty() } }) listed += when (kind) {
+            SectionKind.PERSON -> FilmField.PEOPLE
+            SectionKind.TAG -> FilmField.TAGS
+            SectionKind.STUDIO -> FilmField.STUDIOS
+        }
+        if (!VideoSearchPrefs.useSections(prefs)) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.SECTION_OFF), *whereNotes(kind).toTypedArray())
+        val manual = source.sectionTemplate(kind)
+        val index = indexUrls(kind)
         var learned: LearnedNames? = null
         for (url in index.take(2)) {
             if (open(url) == null) continue
@@ -274,25 +337,34 @@ internal class SiteChecker(
         }
         if (learned == null || learned.numbered) wordPress(kind)?.let { learned = it }
         if (learned == null) learned = SiteNames.learn(filmLinks, kind, need = 2)
-        val labels = reads.flatMap { all(it) }.flatMap { VideoSearchPrefs.strings(it.optJSONArray(if (kind == SectionKind.PERSON) "a" else "k")) }.distinct()
-        val known = learned?.names.orEmpty().ifEmpty { labels }.ifEmpty { filmLinks.filter { SectionPatterns.rank(it.first, kind) == 0 && SectionPatterns.names(it.first, it.second) }.map { it.second } }
+        val known = learned?.names.orEmpty().ifEmpty { labels }.ifEmpty { onFilms }.ifEmpty { filmLinks.filter { SectionPatterns.rank(it.first, kind) == 0 && SectionPatterns.names(it.first, it.second) }.map { it.second } }
         // Spis pewnego działu to także nazwy do rozpoznawania w polu szukania.
         if (learned != null) indexed[kind] = known
         val name = SiteNames.sample(known, kind)
         tab.note("sections $kind index=${index.size} names=${known.size} pattern=${learned?.template?.isNotEmpty() == true} numbered=${learned?.numbered == true}")
-        if (name == null) return if (index.isEmpty()) set(step, CheckStatus.NONE, Note(CheckNote.SECTION_NO_INDEX)) else set(step, CheckStatus.FAIL, Note(CheckNote.SECTION_UNKNOWN))
+        if (name == null) return if (index.isEmpty()) set(step, CheckStatus.NONE, Note(CheckNote.SECTION_NO_INDEX)) else set(step, CheckStatus.FAIL, Note(CheckNote.SECTION_UNKNOWN), *whereNotes(kind).toTypedArray())
         secrets += name
         val previous = VideoSearchPrefs.section(prefs, source.id, kind)
         val pattern = learned?.template.orEmpty()
         if (manual.isEmpty() && pattern.isNotEmpty()) VideoSearchPrefs.saveSection(prefs, source.id, kind, LearnedSection(pattern))
         else if (manual.isEmpty()) VideoSearchPrefs.saveSection(prefs, source.id, kind, previous.copy(retryAt = 0L))
         delay(PAUSE_MS)
-        val run = tab.run(source, SearchRequest(SearchForm(if (kind == SectionKind.PERSON) SearchMode.PERSON else SearchMode.TAG, name)), 1)
+        var run = tab.run(source, SearchRequest(SearchForm(kind.mode, name)), 1)
         stopIfRefused(run)
+        // Pierwsza nazwa mogła być pechowa: bez filmów albo zapisana w adresie inaczej.
+        val other = if (run.trusted || !secondTry || (index.isEmpty() && pattern.isEmpty() && manual.isEmpty())) null else SiteNames.sample(known.filter { it != name }, kind)
+        if (other != null) {
+            secondTry = false
+            secrets += other
+            delay(PAUSE_MS)
+            val again = tab.run(source, SearchRequest(SearchForm(kind.mode, other)), 1)
+            stopIfRefused(again)
+            tab.note("sections $kind second name trusted=${again.trusted} opened=${again.opened}")
+            if (again.trusted || (again.opened && !run.opened)) run = again
+        }
         // Wzorzec, który nie otworzył działu, nie może zastąpić dawnego.
         if (manual.isEmpty() && !run.opened) VideoSearchPrefs.saveSection(prefs, source.id, kind, previous)
         val byName = run.results.count { it.proof == Proof.TITLE || it.proof == Proof.FIELD }
-        val labelled = labels.isNotEmpty() || run.results.any { (if (kind == SectionKind.PERSON) it.people else it.tags).isNotEmpty() }
         val template = manual.ifEmpty { VideoSearchPrefs.section(prefs, source.id, kind).template }
         val notes = ArrayList<Note>()
         val status = when {
@@ -304,7 +376,7 @@ internal class SiteChecker(
             }
         }
         notes += if (byName > 0) Note(CheckNote.BY_SEARCH, byName) else Note(CheckNote.NOT_BY_SEARCH)
-        notes += Note(if (labelled) CheckNote.LABELS else CheckNote.NO_LABELS)
+        notes += whereNotes(kind)
         if (kind == SectionKind.PERSON) {
             val joined = VideoSearchMatcher.tokens(name).takeIf { it.size > 1 }?.joinToString("")
             if (joined != null) {
@@ -326,7 +398,7 @@ internal class SiteChecker(
             val url = api + path + (if (query.isEmpty()) "" else (if ('?' in api) "&" else "?") + query)
             return try { GeckoFetch.get(url, "$origin/", 300_000).let { if (it.code in 200..299) String(it.bytes, Charsets.UTF_8) else "" } } catch (e: CancellationException) { throw e } catch (e: Throwable) { "" }
         }
-        val all = runCatching { JSONObject(get("wp/v2/taxonomies", "")) }.getOrNull() ?: return null
+        val all = taxonomies ?: (runCatching { JSONObject(get("wp/v2/taxonomies", "")) }.getOrNull() ?: JSONObject()).also { taxonomies = it }
         val base = all.keys().asSequence().mapNotNull { key ->
             val rest = all.optJSONObject(key)?.optString("rest_base").orEmpty()
             rest.takeIf { it.isNotEmpty() && listOf(key, it).any { w -> w.split('_', '-').any { p -> SectionPatterns.kindOf(p) == kind } } }
@@ -368,6 +440,7 @@ internal class SiteChecker(
     private companion object {
         const val PAUSE_MS = 700L
         const val MIN_FILMS = 5
+        const val COMPARED = 3
         const val MAX_TEMPLATES = 8
         /** Krótsza lista bez paginacji to po prostu mało wyników. */
         const val SHORT_LIST = 12

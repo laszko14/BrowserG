@@ -251,7 +251,7 @@ internal object ResultFilter {
     )
     private val NON_VIDEO = setOf(
         "categories", "category", "tags", "tag", "models", "model", "pornstars", "pornstar", "channels", "channel", "actors", "actor",
-        "studios", "studio", "search", "login", "signin", "signup", "register", "join", "members", "member", "user", "users", "profile",
+        "studios", "studio", "studia", "networks", "network", "paysites", "producers", "producer", "productions", "brands", "labels", "wytwornia", "wytwornie", "search", "login", "signin", "signup", "register", "join", "members", "member", "user", "users", "profile",
         "playlists", "playlist", "community", "live", "cams", "cam", "premium", "upload", "contact", "dmca", "terms", "privacy", "faq"
     )
     private val VIDEO_HINT = setOf("video", "videos", "watch", "v", "embed", "clip", "clips", "movie", "movies", "film", "play", "view")

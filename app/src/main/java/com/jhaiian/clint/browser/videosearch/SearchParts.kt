@@ -1,30 +1,31 @@
 package com.jhaiian.clint.browser.videosearch
 
-/** Rodzaj etykiety w polu szukania; każdy ma własny kolor. Pierwsze trzy wybiera się przyciskiem. */
+/** Rodzaj etykiety w polu szukania; każdy ma własny kolor. Poza wykluczeniem wybiera się je przyciskiem. */
 internal enum class PartKind {
-    PERSON, TITLE, TAG, EXCLUDED;
+    PERSON, TITLE, TAG, STUDIO, EXCLUDED;
 
     companion object {
-        val FILTERS: List<PartKind> = listOf(PERSON, TITLE, TAG)
+        val FILTERS: List<PartKind> = listOf(PERSON, TITLE, TAG, STUDIO)
         fun parse(text: String): PartKind? = entries.firstOrNull { it.name == text }
     }
 }
 
-/** Etykieta w polu szukania: aktorka, słowa z tytułu, tag albo wykluczenie. */
+/** Etykieta w polu szukania: aktorka, słowa z tytułu, tag, wytwórnia albo wykluczenie. */
 internal data class SearchChip(val kind: PartKind, val name: String) {
     val key: Pair<PartKind, String> get() = kind to VideoSearchMatcher.normalize(name)
 }
 
 /**
- * Nazwy do podpowiedzi, jako „zapis znormalizowany → do pokazania”: [people] i [tags]. Najnowsze są pierwsze.
+ * Nazwy do podpowiedzi, jako „zapis znormalizowany → do pokazania”: [people], [tags] i [studios]. Najnowsze są pierwsze.
  */
-internal class KnownNames(val people: Map<String, String> = emptyMap(), val tags: Map<String, String> = emptyMap()) {
-    fun plus(people: List<String>, tags: List<String>): KnownNames {
+internal class KnownNames(val people: Map<String, String> = emptyMap(), val tags: Map<String, String> = emptyMap(), val studios: Map<String, String> = emptyMap()) {
+    fun plus(people: List<String>, tags: List<String>, studios: List<String> = emptyList()): KnownNames {
         val p = merge(this.people, people, MAX_NAMES)
-        return KnownNames(p, merge(this.tags, tags.filter { VideoSearchMatcher.normalize(it) !in p }, MAX_NAMES))
+        val s = merge(this.studios, studios, MAX_NAMES)
+        return KnownNames(p, merge(this.tags, tags.filter { VideoSearchMatcher.normalize(it).let { n -> n !in p && n !in s } }, MAX_NAMES), s)
     }
 
-    fun minus(names: Collection<String>): KnownNames = names.map { VideoSearchMatcher.normalize(it) }.toSet().let { KnownNames(people - it, tags - it) }
+    fun minus(names: Collection<String>): KnownNames = names.map { VideoSearchMatcher.normalize(it) }.toSet().let { KnownNames(people - it, tags - it, studios - it) }
 
     /** Znane nazwy zaczynające się od [typed] (znormalizowane, bez samego wpisanego słowa). */
     fun startingWith(typed: String, allowed: Set<PartKind>, max: Int): List<Pair<PartKind, String>> {
@@ -34,7 +35,7 @@ internal class KnownNames(val people: Map<String, String> = emptyMap(), val tags
             // Także od nazwiska i przy zapisie łącznym, bo tak samo zachowuje się szukanie.
             all.asSequence().filter { (n, _) -> n != typed && (n.startsWith(typed) || " $typed" in n || (typed.length >= 4 && n.replace(" ", "").startsWith(joined) && n.replace(" ", "") != joined)) }
                 .sortedBy { (n, _) -> if (n.startsWith(typed)) 0 else 1 }.map { kind to it.value }
-        return (from(PartKind.PERSON, people).take(max) + from(PartKind.TAG, tags).take(max)).take(max).toList()
+        return (from(PartKind.PERSON, people).take(max) + from(PartKind.TAG, tags).take(max) + from(PartKind.STUDIO, studios).take(max)).take(max).toList()
     }
 
     companion object {
@@ -67,11 +68,12 @@ internal class KnownNames(val people: Map<String, String> = emptyMap(), val tags
 /** Zamienia wpisany tekst na etykiety, a etykiety na pola szukania i z powrotem. Czyste funkcje, bez Androida. */
 internal object SearchChips {
     private const val QUOTES = "\"„“”«»"
-    /** Kolejno: tekst w cudzysłowie, słowo z `#` lub `-`, przecinek, zwykłe słowo. */
-    private val TOKEN = Regex("(?<!\\S)([#\\-−])?[$QUOTES]([^$QUOTES]+)[$QUOTES]|(?<!\\S)(#|[-−](?=[\\p{L}\\p{N}]))([^\\s,;|]+)|([,;|])|[^\\s,;|]+")
+    private val SIGN = Regex("(?<!\\S)[#@]")
+    /** Kolejno: tekst w cudzysłowie, słowo z `#`, `@` lub `-`, przecinek, zwykłe słowo. */
+    private val TOKEN = Regex("(?<!\\S)([#@\\-−])?[$QUOTES]([^$QUOTES]+)[$QUOTES]|(?<!\\S)([#@]|[-−](?=[\\p{L}\\p{N}]))([^\\s,;|]+)|([,;|])|[^\\s,;|]+")
 
     /**
-     * Etykiety z tekstu wpisanego przy wybranym [kind]. Przecinek rozdziela nazwy; `#słowo` to zawsze tag, a `-słowo`
+     * Etykiety z tekstu wpisanego przy wybranym [kind]. Przecinek rozdziela nazwy; `#słowo` to zawsze tag, `@słowo` wytwórnia, a `-słowo`
      * wykluczenie. W słowach z tytułu cudzysłów zostaje, bo oznacza dokładną frazę.
      */
     fun of(text: String, kind: PartKind): List<SearchChip> {
@@ -86,9 +88,10 @@ internal object SearchChips {
             val phrase = m.groupValues[2].trim()
             when {
                 m.groupValues[5].isNotEmpty() -> flush()
-                sign.isNotEmpty() -> { flush(); out += SearchChip(if (sign == "#") PartKind.TAG else PartKind.EXCLUDED, bare(phrase.ifEmpty { m.groupValues[4] })) }
+                sign.isNotEmpty() -> { flush(); out += SearchChip(when (sign) { "#" -> PartKind.TAG; "@" -> PartKind.STUDIO; else -> PartKind.EXCLUDED }, bare(phrase.ifEmpty { m.groupValues[4] })) }
                 phrase.isNotEmpty() && kind != PartKind.TITLE -> { flush(); out += SearchChip(kind, bare(phrase)) }
-                phrase.isNotEmpty() -> words += "\"$phrase\""
+                // Znak w środku frazy zmieniłby jej słowo w tag albo wytwórnię.
+                phrase.isNotEmpty() -> words += "\"${phrase.replace(SIGN, "")}\""
                 else -> bare(m.value).takeIf { VideoSearchMatcher.normalize(it).isNotEmpty() }?.let { words += it }
             }
         }
@@ -99,9 +102,9 @@ internal object SearchChips {
     /** Czy po wpisaniu przecinka tekst jest już gotową nazwą; przecinek w otwartym cudzysłowie należy do frazy. */
     fun closed(text: String): Boolean = text.any { it in ",;|" } && text.count { it in QUOTES } % 2 == 0
 
-    /** Dokłada [added] do [chips] bez powtórzeń; aktorek i tagów szukanie obsługuje najwyżej [SearchForm.MAX_NAMES]. */
+    /** Dokłada [added] do [chips] bez powtórzeń; aktorek, tagów i wytwórni szukanie obsługuje najwyżej [SearchForm.MAX_NAMES]. */
     fun plus(chips: List<SearchChip>, added: List<SearchChip>): List<SearchChip> = added.fold(chips) { all, c ->
-        val full = (c.kind == PartKind.PERSON || c.kind == PartKind.TAG) && all.count { it.kind == c.kind } >= SearchForm.MAX_NAMES
+        val full = (c.kind == PartKind.PERSON || c.kind == PartKind.TAG || c.kind == PartKind.STUDIO) && all.count { it.kind == c.kind } >= SearchForm.MAX_NAMES
         if (full || all.any { it.key == c.key }) all else all + c
     }
 
@@ -109,34 +112,41 @@ internal object SearchChips {
     fun change(chips: List<SearchChip>, chip: SearchChip, kind: PartKind): List<SearchChip> =
         chips.map { if (it == chip) SearchChip(kind, if (kind == PartKind.TITLE) it.name else bare(it.name)) else it }.distinctBy { it.key }
 
-    /** Nazwa bez cudzysłowów, przecinków i `#`, które w zapisie szukania mają własne znaczenie. */
-    fun bare(name: String): String = name.replace(Regex("[,;|#$QUOTES]"), " ").trim().replace(Regex("\\s+"), " ")
+    /** Nazwa bez cudzysłowów, przecinków, `#` i `@`, które w zapisie szukania mają własne znaczenie. */
+    fun bare(name: String): String = name.replace(Regex("[,;|#@$QUOTES]"), " ").trim().replace(Regex("\\s+"), " ")
 
     fun form(chips: List<SearchChip>, anyPerson: Boolean): SearchForm {
         fun names(kind: PartKind) = chips.filter { it.kind == kind }.map { it.name }
         fun quote(name: String) = if (' ' in name) "\"$name\"" else name
         val people = SearchForm.parts(names(PartKind.PERSON).joinToString(", "))
         val tags = SearchForm.parts(names(PartKind.TAG).joinToString(", "))
+        val studios = SearchForm.parts(names(PartKind.STUDIO).joinToString(", "))
         val words = names(PartKind.TITLE)
         val hashes = tags.map { "#" + quote(it) }
+        val ats = studios.map { "@" + quote(it) }
         val without = names(PartKind.EXCLUDED).map { "-" + quote(it) }
         return when {
-            people.isNotEmpty() -> SearchForm(SearchMode.PERSON, people.joinToString(", "), (words + hashes + without).joinToString(" "), anyPerson && people.size > 1)
-            words.isNotEmpty() -> SearchForm(SearchMode.TITLE, (words + without).joinToString(" "), hashes.joinToString(" "))
+            people.isNotEmpty() -> SearchForm(SearchMode.PERSON, people.joinToString(", "), (words + hashes + ats + without).joinToString(" "), anyPerson && people.size > 1)
+            words.isNotEmpty() -> SearchForm(SearchMode.TITLE, (words + without).joinToString(" "), (hashes + ats).joinToString(" "))
+            studios.isNotEmpty() -> SearchForm(SearchMode.STUDIO, studios.joinToString(", "), (hashes + without).joinToString(" "))
             else -> SearchForm(SearchMode.TAG, tags.joinToString(", "), without.joinToString(" "))
         }
     }
 
     /** Etykiety zapisanego szukania; zwykły tekst (bez rodzaju) nie ma etykiet. */
     fun restore(form: SearchForm): List<SearchChip> {
-        val names = if (form.mode == SearchMode.PERSON || form.mode == SearchMode.TAG) SearchForm.parts(form.main) else emptyList()
+        val kind = when (form.mode) {
+            SearchMode.PERSON -> PartKind.PERSON
+            SearchMode.TAG -> PartKind.TAG
+            SearchMode.STUDIO -> PartKind.STUDIO
+            SearchMode.ALL, SearchMode.TITLE -> null
+        }
         val rest = when (form.mode) {
             SearchMode.ALL -> ""
             SearchMode.TITLE -> form.main + " " + form.extra
-            else -> form.extra
+            SearchMode.PERSON, SearchMode.TAG, SearchMode.STUDIO -> form.extra
         }
-        val kind = if (form.mode == SearchMode.PERSON) PartKind.PERSON else PartKind.TAG
-        return (names.map { SearchChip(kind, it) } + of(rest, PartKind.TITLE)).distinctBy { it.key }
+        return (kind?.let { k -> SearchForm.parts(form.main).map { SearchChip(k, it) } }.orEmpty() + of(rest, PartKind.TITLE)).distinctBy { it.key }
     }
 }
 
@@ -159,8 +169,13 @@ internal object TitleMarks {
                 if (window == p || (kind == PartKind.PERSON && p.size == 2 && window == p.reversed())) for (j in i until i + p.size) if (out[j] == null) out[j] = kind
             }
         }
-        val people = request.mode == SearchMode.PERSON
-        request.targets.forEach { name(it, if (people) PartKind.PERSON else PartKind.TAG) }
+        val main = when (request.mode) {
+            SearchMode.PERSON -> PartKind.PERSON
+            SearchMode.STUDIO -> PartKind.STUDIO
+            SearchMode.TAG, SearchMode.TITLE, SearchMode.ALL -> PartKind.TAG
+        }
+        request.targets.forEach { name(it, main) }
+        request.studios.forEach { name(it, PartKind.STUDIO) }
         request.tags.forEach { name(it, PartKind.TAG) }
         val wanted = VideoSearchMatcher.tokens(request.words.text).let { q -> q.filter { it.length > 2 }.ifEmpty { q } }
         norm.forEachIndexed { i, w -> if (out[i] == null && wanted.any { VideoSearchMatcher.matches(it, w) }) out[i] = PartKind.TITLE }

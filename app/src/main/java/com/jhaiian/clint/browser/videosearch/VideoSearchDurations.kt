@@ -118,9 +118,9 @@ internal class DurationStore(private val file: File) {
 
 /**
  * Uzupełnia brakujące długości po zakończeniu szukania, ale tylko tam, gdzie mogą rozstrzygnąć o połączeniu
- * ([ResultMerger.missingDurations]). Osobny obiekt na każde wyszukiwanie: pilnuje, żeby łącznie otworzyć niewiele stron.
+ * ([ResultMerger.missingDurations]). Osobny obiekt na każde wyszukiwanie: pilnuje, żeby łącznie otworzyć niewiele stron. Kod każdej otwartej strony dostaje też [onPage], żeby nie pobierać jej drugi raz.
  */
-internal class DurationFiller(context: Context) {
+internal class DurationFiller(context: Context, private val onPage: (SearchResult, String) -> Unit) {
     private val store = DurationStore(File(context.filesDir, DurationStore.FILE))
     private var loaded = false
     private val asked = HashSet<String>()
@@ -150,6 +150,13 @@ internal class DurationFiller(context: Context) {
         return found
     }
 
+    /** Długości poznane przy innej okazji (adres filmu → sekundy). */
+    suspend fun learn(found: Map<String, Int>) = withContext(NonCancellable + Dispatchers.IO) {
+        if (!loaded) { store.load(); loaded = true }
+        found.forEach { (url, sec) -> store.put(url, sec) }
+        store.save()
+    }
+
     private suspend fun readSource(list: List<SearchResult>, onLog: (String, String) -> Unit): Map<String, Int> {
         val found = HashMap<String, Int>()
         val notes = ArrayList<String>()
@@ -169,7 +176,11 @@ internal class DurationFiller(context: Context) {
                 if (page.code in REFUSALS) { refused += r.sourceId; break }
                 continue
             }
-            val sec = withContext(Dispatchers.Default) { DurationReader.read(String(page.bytes, Charsets.UTF_8), r.title) }
+            val sec = withContext(Dispatchers.Default) {
+                val html = PageText.decode(page.bytes, page.type)
+                onPage(r, html)
+                DurationReader.read(html, r.title)
+            }
             store.put(r.url, sec)
             if (sec > 0) found[r.url] = sec
             notes += if (sec > 0) "${sec}s" else "none"

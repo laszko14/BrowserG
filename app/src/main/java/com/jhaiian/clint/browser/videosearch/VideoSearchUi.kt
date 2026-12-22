@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,8 +97,9 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
         if (editing) SearchEditor(c, submit) else SearchedBar(c)
         LaunchedEffect(c.query, c.chips) { delay(400); c.warmUp() }
         val hints = if (editing && !showHistory) remember(c.query, c.kind, c.chips, c.history) { c.hints() } else emptyList()
-        val found = if (editing && !showHistory) remember(c.query, c.kind, c.chips, c.tagCounts, c.tagFilter) { c.resultHints() } else emptyList()
-        if (hints.isEmpty() && found.isEmpty()) SourceChips(c)
+        val found = if (editing && !showHistory) remember(c.query, c.kind, c.chips, c.tagCounts, c.tagFilter, c.studioCounts, c.studioFilter) { c.resultHints() } else emptyList()
+        // Wybrana strona zostaje widoczna także przy podpowiedziach.
+        if ((hints.isEmpty() && found.isEmpty()) || c.chosenIds != null) SourceChips(c)
         if (!editing) {
             if (c.progress.isNotEmpty()) ProgressList(c)
             if (!showHistory) CachedNote(c)
@@ -103,7 +107,7 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
         when {
             showHistory -> HistoryList(c) { text -> showHistory = false; focus.clearFocus(); c.search(text) }
             c.sources.none { it.enabled } -> EmptySources(onSettings)
-            hints.isNotEmpty() || found.isNotEmpty() -> HintList(hints, found, { c.pickHint(it) }) { focus.clearFocus(); c.pickResultTag(it.name) }
+            hints.isNotEmpty() || found.isNotEmpty() -> HintList(c.kind, hints, found, { c.pickHint(it) }) { focus.clearFocus(); c.pickResultTag(it.name) }
             editing -> if (!c.searched) CenterText(stringResource(R.string.video_search_intro))
             c.results.isEmpty() && !c.searching -> CenterText(stringResource(R.string.video_search_no_results))
             else -> ResultList(c)
@@ -146,14 +150,15 @@ private fun EmptySources(onSettings: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Chip(text: String, selected: Boolean, tint: Color? = null, onClick: () -> Unit) {
+internal fun Chip(text: String, selected: Boolean, tint: Color? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val colors = LocalClintColors.current
     val accent = tint ?: colors.primary
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.clip(shape).background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
-            .border(1.dp, if (selected) accent else colors.divider, shape).clickable(onClick = onClick)
+            .border(1.dp, if (selected) accent else colors.divider, shape).combinedClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(text, color = if (selected) accent else colors.onSurface, fontSize = 12.sp, maxLines = 1)
@@ -164,16 +169,23 @@ internal fun Chip(text: String, selected: Boolean, tint: Color? = null, onClick:
 private fun SourceChips(c: VideoSearchController) {
     val enabled = c.sources.filter { it.enabled }
     if (enabled.isEmpty()) return
-    val sel = c.selected
-    val all = sel == null || sel.isEmpty()
+    val sel = c.chosenIds
     val counts = remember(c.results) { c.countsBySource() }
     fun label(name: String, n: Int?) = if (c.searched && n != null) "$name · $n" else name
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
-    ) {
-        Chip(label(stringResource(R.string.video_search_all_sources), c.foundCount.takeIf { it > 0 }), all) { c.selectAllSources() }
-        enabled.forEach { s -> Chip(label(s.name, counts[s.id]), !all && s.id in sel!!) { c.toggleSource(s.id) } }
+    val list = rememberLazyListState()
+    val first = enabled.indexOfFirst { sel != null && it.id in sel }
+    // Tylko gdy wybranej strony nie widać: lista nie skacze pod palcem.
+    LaunchedEffect(sel) {
+        val info = list.layoutInfo
+        val seen = info.visibleItemsInfo.any { it.index == first && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }
+        if (first >= 0 && !seen) list.animateScrollToItem(first)
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 2.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // „Wszystkie” stoi poza przewijaną częścią, więc powrót jest zawsze pod ręką.
+        Chip(label(stringResource(R.string.video_search_all_sources), c.foundCount.takeIf { it > 0 }), sel == null) { c.selectAllSources() }
+        LazyRow(Modifier.weight(1f), state = list, contentPadding = PaddingValues(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            items(enabled, key = { it.id }) { s -> Chip(label(s.name, counts[s.id]), sel != null && s.id in sel, onLongClick = { c.holdSource(s.id) }) { c.tapSource(s.id) } }
+        }
     }
 }
 
@@ -383,7 +395,7 @@ private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<Result
     items(rows, key = { it.key }) { row ->
         // Przy filtrze długości film bez podanego czasu zostaje, ale jest to widoczne.
         val unknown = c.filter.byDuration && row.members.none { it.durationSec > 0 }
-        val proof = proofLabel(row.proof, c.searchedByPerson)
+        val proof = proofLabel(row.proof, c.request.mode)
         val title = markedTitle(row.primary.title, c.request)
         if (row.sources == 1) {
             ResultItem(row.primary, title, badge = 0, proof = proof, unknownDuration = unknown, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
@@ -489,6 +501,11 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
                     MenuItem(R.string.video_search_menu_open) { c.menuTarget = null; c.open(target) }
                     MenuItem(R.string.video_search_menu_mpv) { c.menuTarget = null; c.sendToMpv(target) }
                     MenuItem(R.string.video_search_menu_copy) { c.menuTarget = null; c.copy(target) }
+                    if (c.chosenIds != setOf(target.sourceId) && c.sources.count { it.enabled } > 1 && c.sources.any { it.enabled && it.id == target.sourceId })
+                        MenuItem(R.string.video_search_menu_only_site) { c.menuTarget = null; c.tapSource(target.sourceId) }
+                    if (target.studios.isNotEmpty()) Text(target.studios.joinToString(", "), color = partColors().getValue(PartKind.STUDIO), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    val description by produceState("", target) { value = c.description(target) }
+                    if (description.isNotEmpty()) Text(description, color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                 }
             },
             confirmButton = {},

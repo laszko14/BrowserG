@@ -20,11 +20,11 @@ const odd = Array.from({ length: 6 }, (_, i) => `<div class="kloc"><a href="/w?z
 const pages = {
   '/': `<head><meta name="generator" content="WordPress 6"><link rel="https://api.w.org/" href="${O}/wp-json/"><link rel="search" type="application/opensearchdescription+xml" href="/osd.xml">
     <script type="application/ld+json">{"@type":"WebSite","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"${O}/?s={search_term_string}"}}}</script></head>
-    <body><nav><a href="/models/">Modelki</a><a href="/categories/">Kategorie</a><a href="/tags/">Tagi</a><a href="https://obca.example/models/">Obce</a></nav>
+    <body><nav><a href="/models/">Modelki</a><a href="/categories/">Kategorie</a><a href="/tags/">Tagi</a><a href="/wytw%C3%B3rnie/">Wytwórnie</a><a href="/channels/">Kanały</a><a href="https://obca.example/models/">Obce</a></nav>
     <form action="/login"><input type="text" name="q"><input type="password"></form><form action="/szukaj/" role="search"><input type="search" name="w"></form></body>`,
   '/models/': `<body><nav><a href="/kontakt/">Kontakt</a></nav>${names.map((n) => `<a href="/models/${slug(n)}/"><img alt="${n}" src="x.jpg"></a>`).join('')}</body>`,
   '/js/': `<body><input placeholder="Szukaj"><script>document.querySelector('input').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();location.href='/find/'+encodeURIComponent(this.value);}});</script></body>`,
-  '/lista': `<body><div id="lista">${odd}</div><p><span class="dalej" onclick="window.klik=(window.klik||0)+1">Więcej</span></p><a href="/lista?strona=2" class="prz">»</a><a href="/models/ewa-lis/">Ewa Lis</a></body>`,
+  '/lista': `<body><div id="lista">${odd}</div><p><span class="dalej" onclick="window.klik=(window.klik||0)+1">Więcej</span></p><a href="/lista?strona=2" class="prz">»</a><a href="/models/ewa-lis/">Ewa Lis</a><a href="/studios/dobra-wytwornia/">Dobra Wytwórnia</a><div class="film-opis duzy"><p><b class="slowo">Długi</b> spacer brzegiem wody, a potem ognisko.</p></div></body>`,
 };
 
 (async () => {
@@ -40,7 +40,7 @@ const pages = {
   const home = await run('home');
   check('strona główna', home, {
     ok: true, url: `${O}/`, origin: O, platform: 'wp', api: `${O}/wp-json/`, osd: `${O}/osd.xml`, action: `${O}/?s={q}`, input: true,
-    index: { p: [`${O}/models/`], t: [`${O}/tags/`, `${O}/categories/`] },
+    index: { p: [`${O}/models/`], t: [`${O}/tags/`, `${O}/categories/`], s: [`${O}/wytw%C3%B3rnie/`], c: [`${O}/channels/`] },
   });
   check('wysłanie', (await run('submit:dwa slowa')).ok, true);
   await page.waitForURL('**/szukaj/**', { timeout: 5000 }).catch(() => {});
@@ -64,6 +64,10 @@ const pages = {
   const link = await tap('next', '.prz');
   const person = await tap('person', 'a[href*="models"]');
   check('wskazana osoba', [person.ok, person.href, person.text], [true, `${O}/models/ewa-lis/`, 'Ewa Lis']);
+  const studio = await tap('studio', 'a[href*="studios"]');
+  check('wskazana wytwórnia', [studio.ok, studio.href], [true, `${O}/studios/dobra-wytwornia/`]);
+  const desc = await tap('desc', '.slowo');
+  check('wskazany opis', [desc.ok, desc.sel], [true, 'div.film-opis.duzy']);
   check('adres się nie zmienił', page.url(), `${O}/lista`);
   check('koniec wskazywania', (await pick('')).picked, null);
 

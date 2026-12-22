@@ -26,8 +26,16 @@ internal data class SearchSource(
     val personTemplate: String = "",
     val tagTemplate: String = "",
     /** Zawsze czytaj w ukrytej karcie, nigdy z samego pobranego HTML. */
-    val alwaysTab: Boolean = false
+    val alwaysTab: Boolean = false,
+    val studioTemplate: String = ""
 ) {
+    /** Ręcznie wpisany adres działu [kind]. */
+    fun sectionTemplate(kind: SectionKind): String = when (kind) {
+        SectionKind.PERSON -> personTemplate
+        SectionKind.TAG -> tagTemplate
+        SectionKind.STUDIO -> studioTemplate
+    }
+
     val host: String
         get() = runCatching { android.net.Uri.parse(template.replace("{q}", "x").replace("{page}", "1")).host }.getOrNull()
             ?.removePrefix("www.").orEmpty()
@@ -57,8 +65,12 @@ internal data class SearchResult(
     /** Osoby i tagi podane przez stronę oraz dowód, że film pasuje do szukanej osoby lub tagu. */
     val people: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
-    val proof: Proof = Proof.NONE
+    val proof: Proof = Proof.NONE,
+    val studios: List<String> = emptyList(),
+    /** Numery szukanych nazw ([SearchRequest.targets]), w których działach film był. */
+    val sections: Set<Int> = emptySet()
 ) {
+
     /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */
     val normalizedTitle: String by lazy(LazyThreadSafetyMode.NONE) { VideoSearchMatcher.normalize(title) }
 
@@ -80,7 +92,7 @@ internal data class ResultRow(val primary: SearchResult, val alternates: List<Se
     val sites: Int get() = members.distinctBy { it.sourceId }.size
     val members: List<SearchResult> get() = listOf(primary) + alternates
     /** Dowód całej grupy: wystarczy jedna strona, która potwierdza osobę lub tag. */
-    val proof: Proof get() = members.minBy { if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 1 else if (it.proof == Proof.NO_WORDS) 2 else 3 }.proof
+    val proof: Proof get() = members.minBy { if (it.proof == Proof.DESCRIPTION) 1 else if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 2 else if (it.proof == Proof.NO_WORDS) 3 else 4 }.proof
 }
 
 internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE }
@@ -217,7 +229,7 @@ internal object VideoSearchPrefs {
                         SearchSource(
                             o.optString("id").ifEmpty { newId() }, o.optString("name").ifBlank { template }, template, o.optBoolean("enabled", true),
                             PagingMode.parse(o.optString("mode")), o.optInt("start", 1).coerceIn(0, 1), o.optInt("step", 1).coerceIn(1, 1000),
-                            o.optBoolean("order", true), o.optString("person"), o.optString("tag"), o.optBoolean("tab")
+                            o.optBoolean("order", true), o.optString("person"), o.optString("tag"), o.optBoolean("tab"), o.optString("studio")
                         )
                     )
                 }
@@ -231,7 +243,7 @@ internal object VideoSearchPrefs {
             array.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("template", it.template).put("enabled", it.enabled)
                     .put("mode", it.mode.name).put("start", it.pageStart).put("step", it.pageStep).put("order", it.trustOrder)
-                    .put("person", it.personTemplate).put("tag", it.tagTemplate).put("tab", it.alwaysTab)
+                    .put("person", it.personTemplate).put("tag", it.tagTemplate).put("tab", it.alwaysTab).put("studio", it.studioTemplate)
             )
         }
         prefs.edit().putString(PREF_SOURCES, array.toString()).apply()
@@ -308,6 +320,7 @@ internal object VideoSearchPrefs {
         saveNeedsImages(prefs, id, null)
         SectionKind.entries.forEach { saveSection(prefs, id, it, null) }
         saveRoute(prefs, id, null)
+        SiteFieldsStore.save(prefs, id, null)
         SiteProfileStore.forget(prefs, id)
     }
 
@@ -386,6 +399,8 @@ internal object VideoSearchPrefs {
                 .put("s", it.sourceId).put("n", it.sourceName).put("c", it.score.toDouble()).put("p", it.position).apply {
                     if (it.people.isNotEmpty()) put("a", JSONArray(it.people))
                     if (it.tags.isNotEmpty()) put("g", JSONArray(it.tags))
+                    if (it.studios.isNotEmpty()) put("w", JSONArray(it.studios))
+                    if (it.sections.isNotEmpty()) put("x", JSONArray(it.sections.toList()))
                     if (it.proof != Proof.NONE) put("e", it.proof.name)
                 })
         }
@@ -394,7 +409,7 @@ internal object VideoSearchPrefs {
     fun resultsFromJson(array: JSONArray): List<SearchResult> = (0 until array.length()).map { i ->
         val o = array.getJSONObject(i)
         SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p"),
-            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")))
+            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("w")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet())
     }
 
     /** Napisy z tablicy JSON; pusta lista, gdy jej nie ma. */
