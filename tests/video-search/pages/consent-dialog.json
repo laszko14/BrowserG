@@ -1,0 +1,10 @@
+{
+ "schema": 1,
+ "url": "https://example.com/search?q=kot",
+ "html": "<!DOCTYPE html>\n<html lang=\"pl\"><head><title>Szukaj</title></head><body><main></main><div role=\"dialog\" aria-modal=\"true\" class=\"cmp\"><p>Dbamy o prywatność. Używamy plików cookie i prosimy o zgodę.</p><button>Ustawienia</button></div></body></html>",
+ "expected": {
+  "items": 0,
+  "gate": "consent",
+  "none": false
+ }
+}

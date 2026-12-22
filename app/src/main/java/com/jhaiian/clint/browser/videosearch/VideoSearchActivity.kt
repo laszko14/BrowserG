@@ -25,6 +25,7 @@ import androidx.preference.PreferenceManager
 import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.ui.safeTopBarPadding
 import com.jhaiian.clint.browser.webview.ClintGecko
+import com.jhaiian.clint.customtab.CustomTabActivity
 import com.jhaiian.clint.profiles.ActiveProfile
 import com.jhaiian.clint.ui.rememberMaxContentWidth
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
@@ -57,7 +58,7 @@ internal class VideoSearchActivity : ClintActivity() {
                     val c = remember {
                         VideoSearchController(
                             context = applicationContext, scope = scope, prefs = prefs, profile = profile,
-                            onOpen = { url -> openInBrowser(url) }
+                            onOpen = { url -> openInBrowser(url) }, onOpenPage = { url -> openPage(url) }
                         ).also { controller = it; it.engine = engine; it.load() }
                     }
                     Box(Modifier.fillMaxSize().background(LocalClintColors.current.background), contentAlignment = Alignment.TopCenter) {
@@ -86,6 +87,7 @@ internal class VideoSearchActivity : ClintActivity() {
         super.onResume()
         // Po powrocie z ustawień odśwież listę stron i zaznaczenie.
         controller?.load()
+        controller?.pageClosed()
     }
 
     override fun onDestroy() {
@@ -93,6 +95,10 @@ internal class VideoSearchActivity : ClintActivity() {
         engine = null
         super.onDestroy()
     }
+
+    /** Strona wyszukiwania w zwykłym oknie nad tym ekranem: te same ciasteczka co ukryte karty, więc zgoda lub wiek zostają. */
+    private fun openPage(url: String) =
+        startActivity(Intent(this, CustomTabActivity::class.java).setData(Uri.parse(url)))
 
     private fun openInBrowser(url: String) {
         engine?.cancel()

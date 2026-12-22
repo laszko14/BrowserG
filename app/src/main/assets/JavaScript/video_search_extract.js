@@ -36,6 +36,26 @@
         return el.tagName + '|' + cls;
     }
 
+    /**
+     * Sygnatury kart jednej listy ([entries] z tym samym rodzicem). WordPress daje każdej karcie własne klasy
+     * (`post-123`, `tag-…`), więc gdy większość kart miałaby osobną sygnaturę, liczą się tylko klasy wspólne dla
+     * co najmniej połowy kart. Bez tego każda karta byłaby osobną grupą, czyli „boczną listą”.
+     */
+    function signaturesOf(entries) {
+        var sigs = entries.map(function (e) { return signatureOf(e.card); });
+        var distinct = new Set(sigs).size;
+        if (entries.length < 3 || distinct * 2 <= entries.length) return sigs;
+        var tokens = entries.map(function (e) {
+            return Array.from(new Set((e.card.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean)));
+        });
+        var counts = new Map();
+        tokens.forEach(function (list) { list.forEach(function (t) { counts.set(t, (counts.get(t) || 0) + 1); }); });
+        return entries.map(function (e, i) {
+            var common = tokens[i].filter(function (t) { return counts.get(t) * 2 >= entries.length; });
+            return e.card.tagName + '|' + common.sort().join('.');
+        });
+    }
+
     function bgUrl(el) {
         var s = el.getAttribute && el.getAttribute('style');
         if (!s) return '';
@@ -94,11 +114,18 @@
         return sec > 0 && sec < 86400 ? sec : 0;
     }
 
+    /** Czas w zapisie ISO 8601 („PT12M30S”); 0, gdy to coś innego. */
+    function isoSeconds(text) {
+        var iso = clean(text).match(/^P?(?:0D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.\d+)?S)?$/i);
+        var sec = iso ? (+iso[1] || 0) * 3600 + (+iso[2] || 0) * 60 + (+iso[3] || 0) : 0;
+        return sec < 86400 ? sec : 0;
+    }
+
     function durationOf(card) {
-        var meta = card.querySelector('[itemprop="duration"], meta[itemprop="duration"]');
+        var meta = card.querySelector('[itemprop="duration"]');
         if (meta) {
-            var iso = (meta.getAttribute('content') || meta.textContent || '').match(/^P?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
-            if (iso && (iso[1] || iso[2] || iso[3])) return (+iso[1] || 0) * 3600 + (+iso[2] || 0) * 60 + (+iso[3] || 0);
+            var iso = isoSeconds(meta.getAttribute('content') || meta.getAttribute('datetime') || meta.textContent);
+            if (iso) return iso;
         }
         var tagged = card.querySelectorAll('[class*="duration" i], [class*="length" i], [class*="time" i], [class*="runtime" i], time, [aria-label*="duration" i]');
         for (var i = 0; i < tagged.length; i++) {
@@ -200,19 +227,94 @@
         return entries;
     }
 
+    /** Adres bez różnic, które nie zmieniają filmu: protokół, „www.”, fragment i końcowy ukośnik. */
+    function urlKey(u) { return u.replace(/^https?:\/\/(www\.)?/i, '').replace(/#.*$/, '').replace(/\/$/, ''); }
+
+    /**
+     * Filmy opisane w danych strukturalnych strony (JSON-LD i microdata schema.org), według adresu. Uzupełniają kafelki
+     * o tytuł, miniaturę i długość, a gdy kafelków nie udało się rozpoznać, zastępują listę.
+     */
+    function structured() {
+        var VIDEO = /^(https?:\/\/schema\.org\/)?(VideoObject|Movie|Episode|TVEpisode|Clip)$/i;
+        var found = new Map();
+        var budget = 5000;
+
+        function put(url, title, image, sec, order) {
+            var u = abs(url);
+            if (!u || !/^https?:/.test(u) || urlKey(u) === urlKey(location.href)) return;
+            var key = urlKey(u);
+            var old = found.get(key);
+            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order };
+            if (!old) found.set(key, item);
+            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; }
+        }
+
+        function first(value) {
+            if (Array.isArray(value)) value = value[0];
+            if (value && typeof value === 'object') value = value.url || value.contentUrl || value['@id'];
+            return typeof value === 'string' ? value : '';
+        }
+
+        function string(value) { return typeof value === 'string' ? value : ''; }
+
+        function walk(node, inList) {
+            if (!node || typeof node !== 'object' || budget-- <= 0) return;
+            if (Array.isArray(node)) { node.forEach(function (n) { walk(n, inList); }); return; }
+            var types = [].concat(node['@type'] || []).map(String);
+            if (types.indexOf('BreadcrumbList') >= 0) return;
+            var image = abs(first(node.thumbnailUrl) || first(node.thumbnail) || first(node.image));
+            // Pozycja listy bez typu filmu liczy się tylko z miniaturą, żeby lista działów nie udawała filmów.
+            if (types.some(function (t) { return VIDEO.test(t); }) || (inList && image && node.name)) {
+                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size);
+            }
+            for (var key in node) {
+                if (node[key] && typeof node[key] === 'object') walk(node[key], key === 'itemListElement' || (inList && key === 'item'));
+            }
+        }
+
+        var scripts = document.querySelectorAll('script[type*="ld+json" i]');
+        for (var i = 0; i < scripts.length && i < 50; i++) {
+            var raw = scripts[i].textContent || '';
+            if (raw.length > 2000000) continue;
+            // Częsty błąd stron: prawdziwe znaki nowej linii i tabulatory w środku napisów.
+            try { walk(JSON.parse(raw.replace(/[\u0000-\u001f]+/g, ' ')), false); } catch (e) {}
+        }
+
+        var scopes = document.querySelectorAll('[itemscope][itemtype*="VideoObject" i], [itemscope][itemtype$="schema.org/Movie" i]');
+        for (var s = 0; s < scopes.length && s < MAX_ITEMS; s++) {
+            var prop = function (name) {
+                var el = scopes[s].querySelector('[itemprop~="' + name + '"]');
+                if (!el) return '';
+                return el.getAttribute('content') || el.getAttribute('href') || el.getAttribute('src') || el.getAttribute('datetime') || clean(el.textContent);
+            };
+            var link = scopes[s].querySelector('a[href]');
+            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size);
+        }
+        return found;
+    }
+
+    /** Tytuł ucięty na kafelku („Spacer nad jez…”) zastępuje pełny z danych strony, jeśli zaczyna się tak samo. */
+    function fullTitle(title, known) {
+        if (!known) return title;
+        var cut = title.replace(/\s*(…|\.\.\.)$/, '');
+        return !title || (cut !== title && known.length > cut.length && known.toLowerCase().indexOf(cut.toLowerCase()) === 0) ? known : title;
+    }
+
     function extract() {
         var entries = collect();
+        var known = structured();
         // Grupy po (rodzic + sygnatura karty): największa grupa to właściwa lista wyników, pozostałe to polecane i boczne.
-        var groups = new Map();
+        var parents = new Map();
         entries.forEach(function (e) {
             var key = e.card.parentElement;
-            var map = groups.get(key);
-            if (!map) { map = {}; groups.set(key, map); }
-            var sig = signatureOf(e.card);
-            (map[sig] = map[sig] || []).push(e);
+            if (!parents.has(key)) parents.set(key, []);
+            parents.get(key).push(e);
         });
         var list = [];
-        groups.forEach(function (map, parent) {
+        parents.forEach(function (members, parent) {
+            var sigs = signaturesOf(members);
+            var map = {};
+            members.forEach(function (e, i) { (map[sigs[i]] = map[sigs[i]] || []).push(e); });
             for (var sig in map) list.push({ parent: parent, sig: sig, items: map[sig] });
         });
         list.sort(function (x, y) { return y.items.length - x.items.length; });
@@ -222,11 +324,17 @@
         var urls = new Set();
         entries.forEach(function (e) {
             if (urls.has(e.href) || out.length >= MAX_ITEMS) return;
-            var title = titleOf(e.card, e.a, e.node);
+            var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0 };
+            var title = fullTitle(titleOf(e.card, e.a, e.node), data.t);
             if (!title) return;
             urls.add(e.href);
-            out.push({ u: e.href, t: title, i: e.img, d: durationOf(e.card), g: Math.min(rank.get(e) || 0, 9) });
+            out.push({ u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) });
         });
+        if (out.length === 0) {
+            // Kafelków nie ma albo mają nieznaną budowę, a strona sama podaje listę filmów. Jeden lub dwa to za mało na listę.
+            var listed = Array.from(known.values()).filter(function (v) { return v.t; }).sort(function (a, b) { return a.order - b.order; });
+            if (listed.length >= 3) return listed.slice(0, MAX_ITEMS).map(function (v) { return { u: v.u, t: v.t, i: v.i, d: v.d, g: 0 }; });
+        }
         return out;
     }
 
@@ -397,12 +505,24 @@
         return n;
     }
 
+    // WordPress: adres kolejnej strony jest tam stały, a 404 oznacza koniec wyników.
+    function isWordPress() {
+        var gen = document.querySelector('meta[name="generator"]');
+        if (gen && /wordpress/i.test(gen.getAttribute('content') || '')) return true;
+        return !!document.querySelector('link[href*="/wp-content/" i], script[src*="/wp-content/" i], link[href*="/wp-includes/" i], script[src*="/wp-includes/" i]');
+    }
+
+    // Kod HTTP dokumentu (Navigation Timing); 0, gdy przeglądarka go nie podaje. Strony pobrane w tle dostają kod osobno.
+    function httpCode() {
+        try { return performance.getEntriesByType('navigation')[0].responseStatus || 0; } catch (e) { return 0; }
+    }
+
     var pg = pager();
     var items = extract();
     var scroller = document.scrollingElement || document.documentElement;
     return {
-        rs: document.readyState, url: location.href, title: document.title || '', items: items, next: findNext(pg),
+        rs: document.readyState, code: httpCode(), url: location.href, title: document.title || '', items: items, next: findNext(pg),
         pl: pg.links, cur: pg.cur, more: findMore(), doc: window.__bgvsDoc, quiet: Date.now() - (window.__bgvsMut || 0),
-        lz: lazyCount(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
+        wp: isWordPress(), lz: lazyCount(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
     };
 })()

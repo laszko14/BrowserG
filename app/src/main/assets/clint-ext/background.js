@@ -25,6 +25,10 @@
   var MIN_CAPTURE_BYTES = 24;
   var MAX_PENDING_CAPTURES = 512;
   var pendingCaptures = new Map();
+  // Last top-level response per tab (status, bot challenge, Retry-After) and the hidden video search tabs that skip images.
+  var pageInfo = new Map();
+  var lightTabs = {};
+  var heavyTypes = { image: 1, imageset: 1, media: 1, font: 1 };
   var lightTypes = { main_frame: 1, sub_frame: 1, image: 1, imageset: 1, media: 1 };
   var staticTypes = { image: 1, imageset: 1, font: 1 };
   var secondLevel = { co: 1, com: 1, org: 1, net: 1, gov: 1, edu: 1, ac: 1, or: 1, ne: 1, go: 1, gob: 1, mil: 1 };
@@ -147,6 +151,7 @@
 
   function decide(d) {
     if (!bundled && d.type === "main_frame") return firstBundle.then(function () { return {}; });
+    if (lightTabs[d.tabId] && heavyTypes[d.type]) return { cancel: true };
     var ds = cfg.ds;
     if (!ds || !ds.on || d.tabId < 0 || d.type === "main_frame" || !isHttp(d.url)) return {};
     var pageHost = hostOf(pageUrlOf(d));
@@ -432,6 +437,9 @@
         cfg = m.cfg;
         save("clintCfg", JSON.stringify(m.cfg));
       }
+    } else if (m.k === "light") {
+      if (m.on) lightTabs[m.tab] = 1;
+      else delete lightTabs[m.tab];
     } else if (m.k === "cookies") {
       cookiesFor(m);
     } else if (m.k === "ck") {
@@ -471,9 +479,22 @@
 
   browser.runtime.onMessage.addListener(function (msg, sender) {
     if (msg && msg.k === "who" && sender && sender.tab) {
-      send({ k: "tab", n: msg.n, tabId: sender.tab.id, storeId: sender.tab.cookieStoreId || "" });
+      send({ k: "tab", n: msg.n, tabId: sender.tab.id, storeId: sender.tab.cookieStoreId || "", page: pageInfo.get(sender.tab.id) || null });
     }
   });
+
+  browser.webRequest.onResponseStarted.addListener(function (d) {
+    if (d.tabId < 0) return;
+    var info = { st: d.statusCode, cf: 0, ra: "" };
+    (d.responseHeaders || []).forEach(function (h) {
+      var n = h.name.toLowerCase();
+      if (n === "cf-mitigated" && /challenge/i.test(h.value || "")) info.cf = 1;
+      else if (n === "retry-after") info.ra = String(h.value || "").slice(0, 40);
+    });
+    pageInfo.delete(d.tabId);
+    pageInfo.set(d.tabId, info);
+    if (pageInfo.size > 200) pageInfo.delete(pageInfo.keys().next().value);
+  }, { urls: ["<all_urls>"], types: ["main_frame"] }, ["responseHeaders"]);
 
   browser.webRequest.onBeforeRequest.addListener(decide, { urls: ["<all_urls>"] }, ["blocking"]);
 

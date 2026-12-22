@@ -2,6 +2,8 @@ package com.jhaiian.clint.browser.videosearch
 
 import android.content.SharedPreferences
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,9 @@ import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.webview.ClintWebView
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Daje ekranowi ustawień dostęp do aktualnie otwartej karty przeglądarki (dla „Dodaj bieżącą stronę”). Ustawia MainActivity. */
@@ -77,6 +83,8 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     var limit by remember { mutableStateOf(VideoSearchPrefs.limitSetting(prefs)) }
     var pages by remember { mutableStateOf(VideoSearchPrefs.pagesSetting(prefs)) }
     var parallel by remember { mutableStateOf(VideoSearchPrefs.parallel(prefs)) }
+    var fillDurations by remember { mutableStateOf(VideoSearchPrefs.fillDurations(prefs)) }
+    var lightTabs by remember { mutableStateOf(VideoSearchPrefs.lightTabs(prefs)) }
     var sensitivity by remember { mutableStateOf(VideoSearchPrefs.sensitivity(prefs)) }
     var merge by remember { mutableStateOf(VideoSearchPrefs.mergeConfig(prefs)) }
     var defaultSort by remember { mutableStateOf(VideoSearchPrefs.defaultSort(prefs)) }
@@ -188,6 +196,16 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                 }
             }
             item {
+                SettingRow(stringResource(R.string.video_search_light_title), stringResource(R.string.video_search_light_summary)) {
+                    Switch(checked = lightTabs, onCheckedChange = { lightTabs = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_LIGHT_TABS, it).apply() })
+                }
+            }
+            item {
+                SettingRow(stringResource(R.string.video_search_fill_title), stringResource(R.string.video_search_fill_summary)) {
+                    Switch(checked = fillDurations, onCheckedChange = { fillDurations = it; prefs.edit().putBoolean(VideoSearchPrefs.PREF_FILL_DURATIONS, it).apply() })
+                }
+            }
+            item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(stringResource(R.string.video_search_sensitivity_title), color = colors.onSurface, fontSize = 15.sp)
                     Text(stringResource(R.string.video_search_sensitivity_summary), color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
@@ -256,6 +274,12 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                 }
             }
             item {
+                ActionRow(stringResource(R.string.video_search_clear_separated)) {
+                    VideoSearchPrefs.saveNotSame(context, NotSame.EMPTY)
+                    Toast.makeText(context, R.string.video_search_separated_cleared, Toast.LENGTH_SHORT).show()
+                }
+            }
+            item {
                 ActionRow(stringResource(R.string.video_search_clear_results)) {
                     VideoSearchPrefs.clearLast(context)
                     Toast.makeText(context, R.string.video_search_results_cleared, Toast.LENGTH_SHORT).show()
@@ -270,7 +294,8 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
             val list = if (d.isNew) sources + saved.copy(id = VideoSearchPrefs.newId())
             else sources.map { if (it.id == saved.id) saved else it }
             // Inny adres wyszukiwania albo ręczny tryb: wykryty wcześniej sposób paginacji przestaje obowiązywać.
-            if (!d.isNew && (saved.template != d.source.template || saved.mode != PagingMode.AUTO)) VideoSearchPrefs.saveLearnedPaging(prefs, saved.id, null)
+            if (!d.isNew && saved.template != d.source.template) VideoSearchPrefs.forgetSource(prefs, saved.id)
+            else if (!d.isNew && saved.mode != PagingMode.AUTO) VideoSearchPrefs.saveLearnedPaging(prefs, saved.id, null)
             persist(list)
         })
     }
@@ -289,7 +314,7 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
             confirmButton = {
                 TextButton(onClick = {
                     persist(sources.filter { it.id != target.id })
-                    VideoSearchPrefs.saveLearnedPaging(prefs, target.id, null)
+                    VideoSearchPrefs.forgetSource(prefs, target.id)
                     VideoSearchPrefs.selectedIds(prefs)?.let { VideoSearchPrefs.saveSelected(prefs, it - target.id) }
                     deleteTarget = null
                 }) { Text(stringResource(R.string.video_search_source_delete), color = colors.colorError) }
@@ -367,6 +392,7 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
     var template by remember(d) { mutableStateOf(d.source.template) }
     var mode by remember(d) { mutableStateOf(d.source.mode) }
     var start by remember(d) { mutableStateOf(d.source.pageStart) }
+    var trustOrder by remember(d) { mutableStateOf(d.source.trustOrder) }
     var stepText by remember(d) { mutableStateOf(d.source.pageStep.toString()) }
     var learned by remember(d) { mutableStateOf(if (d.isNew) null else VideoSearchPrefs.learnedPaging(prefs, d.source.id)) }
     val valid = VideoSearchPrefs.isValidTemplate(template)
@@ -403,6 +429,13 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     Text(stringResource(R.string.video_search_page_step_help), color = colors.secondaryText, fontSize = 12.sp)
                 }
+                Row(Modifier.fillMaxWidth().clickable { trustOrder = !trustOrder }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(stringResource(R.string.video_search_trust_order), color = colors.popupText, fontSize = 14.sp)
+                        Text(stringResource(R.string.video_search_trust_order_help), color = colors.secondaryText, fontSize = 12.sp)
+                    }
+                    Switch(checked = trustOrder, onCheckedChange = { trustOrder = it })
+                }
                 learned?.let { l ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.video_search_learned, modeLabel(l.mode)), color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -416,7 +449,7 @@ private fun SourceDialog(d: SourceDraft, prefs: SharedPreferences, onCancel: () 
         confirmButton = {
             TextButton(enabled = valid, onClick = {
                 val fallback = runCatching { android.net.Uri.parse(template.replace("{q}", "x")).host }.getOrNull()?.removePrefix("www.").orEmpty()
-                onSave(d.source.copy(name = name.trim().ifEmpty { fallback.ifEmpty { template } }, template = template.trim(), mode = mode, pageStart = start, pageStep = step))
+                onSave(d.source.copy(name = name.trim().ifEmpty { fallback.ifEmpty { template } }, template = template.trim(), mode = mode, pageStart = start, pageStep = step, trustOrder = trustOrder))
             }) { Text(stringResource(R.string.video_search_save), color = if (valid) colors.primary else colors.secondaryText) }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel), color = colors.primary) } }
@@ -450,6 +483,33 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
     val log = remember { mutableStateListOf<String>() }
     var state by remember { mutableStateOf<SourceProgress?>(null) }
     val pages = VideoSearchPrefs.pages(prefs).coerceIn(3, 10)
+    val scope = rememberCoroutineScope()
+    var sampling by remember { mutableStateOf(false) }
+    var sample by remember { mutableStateOf<PageSample?>(null) }
+    var sampleNote by remember { mutableStateOf<String?>(null) }
+    val sampleSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val made = sample
+        sample = null
+        if (uri != null && made != null) scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)!!.use { it.write(made.json.toByteArray()) } }.isSuccess
+            }
+            sampleNote = context.getString(
+                if (!saved) R.string.video_search_sample_failed else if (made.faithful) R.string.video_search_sample_saved else R.string.video_search_sample_saved_differs, made.items
+            )
+        }
+    }
+
+    fun saveSample() {
+        sampling = true
+        sampleNote = null
+        engine.sample(source, runQuery) { made ->
+            sampling = false
+            sample = made
+            if (made == null) sampleNote = context.getString(R.string.video_search_sample_failed)
+            else runCatching { sampleSaver.launch("video-search-page.json") }.onFailure { sampleNote = context.getString(R.string.video_search_sample_failed) }
+        }
+    }
 
     fun start() {
         if (query.isBlank()) return
@@ -499,12 +559,16 @@ private fun SourceTestDialog(source: SearchSource, prefs: SharedPreferences, eng
                             Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
                         }.padding(vertical = 4.dp))
                     }
+                    Text(stringResource(if (sampling) R.string.video_search_sample_running else R.string.video_search_sample_save),
+                        color = if (sampling) colors.secondaryText else colors.primary, fontSize = 13.sp,
+                        modifier = Modifier.clickable(enabled = !sampling) { saveSample() }.padding(vertical = 4.dp))
+                    Text(sampleNote ?: stringResource(R.string.video_search_sample_help), color = colors.secondaryText, fontSize = 12.sp)
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = !running && query.isNotBlank(), onClick = { start() }) {
-                Text(stringResource(R.string.video_search_test_start), color = if (!running) colors.primary else colors.secondaryText)
+            TextButton(enabled = !running && !sampling && query.isNotBlank(), onClick = { start() }) {
+                Text(stringResource(R.string.video_search_test_start), color = if (!running && !sampling) colors.primary else colors.secondaryText)
             }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.video_search_test_close), color = colors.primary) } }

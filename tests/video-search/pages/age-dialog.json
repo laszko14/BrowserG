@@ -1,0 +1,10 @@
+{
+ "schema": 1,
+ "url": "https://example.com/search?q=kot",
+ "html": "<!DOCTYPE html>\n<html lang=\"pl\"><head><title>Szukaj</title></head><body><main><h1>Filmy</h1></main><div role=\"dialog\" aria-modal=\"true\"><p>Czy masz ukończone 18 lat?</p><button>Tak, wchodzę</button><button>Nie</button></div></body></html>",
+ "expected": {
+  "items": 0,
+  "gate": "age",
+  "none": false
+ }
+}

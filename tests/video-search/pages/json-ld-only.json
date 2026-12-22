@@ -1,0 +1,16 @@
+{
+ "schema": 1,
+ "url": "https://example.com/search?q=kot",
+ "html": "<!DOCTYPE html>\n<html lang=\"pl\"><head><title>Szukaj</title><script type=\"application/ld+json\">[{\"@type\":[\"VideoObject\"],\"name\":\"nocny rower latarnia górski 1\",\"url\":\"/f/1\",\"thumbnailUrl\":\"/t/1.jpg\",\"duration\":\"PT2M\"},{\"@type\":[\"VideoObject\"],\"name\":\"zupy latarnia nad targ 2\",\"url\":\"/f/2\",\"thumbnailUrl\":\"/t/2.jpg\",\"duration\":\"PT3M\"},{\"@type\":[\"VideoObject\"],\"name\":\"spacer górski targ rybny 3\",\"url\":\"/f/3\",\"thumbnailUrl\":\"/t/3.jpg\",\"duration\":\"PT4M\"},{\"@type\":[\"VideoObject\"],\"name\":\"nocny las górski nad 4\",\"url\":\"/f/4\",\"thumbnailUrl\":\"/t/4.jpg\",\"duration\":\"PT5M\"},{\"@type\":[\"VideoObject\"],\"name\":\"zupy nad gotowanie jeziorem 5\",\"url\":\"/f/5\",\"thumbnailUrl\":\"/t/5.jpg\",\"duration\":\"PT6M\"},{\"@type\":\"WebPage\",\"url\":\"https://example.com/search?q=kot\",\"name\":\"Szukaj\"}]</script><script type=\"application/ld+json\">{ zepsute </script></head><body><main><div><a href=\"/f/1\">nocny rower latarnia górski 1</a></div>\n<div><a href=\"/f/2\">zupy latarnia nad targ 2</a></div>\n<div><a href=\"/f/3\">spacer górski targ rybny 3</a></div>\n<div><a href=\"/f/4\">nocny las górski nad 4</a></div>\n<div><a href=\"/f/5\">zupy nad gotowanie jeziorem 5</a></div></main></body></html>",
+ "expected": {
+  "items": 5,
+  "thumbs": 5,
+  "durations": 5,
+  "side": 0,
+  "next": ""
+ },
+ "first": {
+  "t": "nocny rower latarnia górski 1",
+  "d": 120
+ }
+}

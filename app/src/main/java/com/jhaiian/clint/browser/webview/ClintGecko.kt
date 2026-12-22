@@ -72,7 +72,7 @@ object ClintGecko {
 
     private val views = Collections.synchronizedMap(WeakHashMap<GeckoSession, WeakReference<ClintWebView>>())
     private val pendingNonces = ConcurrentHashMap<String, WeakReference<ClintWebView>>()
-    private val pendingTabs = ConcurrentHashMap<String, Pair<Int, String>>()
+    private val pendingTabs = ConcurrentHashMap<String, Triple<Int, String, PageResponse?>>()
     private val tabByExt = ConcurrentHashMap<Int, WeakReference<ClintWebView>>()
     private val queuedObservations = LinkedHashMap<Int, MutableList<JSONObject>>()
     private val storeByProfile = ConcurrentHashMap<String, String>()
@@ -283,7 +283,7 @@ object ClintGecko {
                     null
                 }
                 "tab" -> {
-                    onTabInfo(msg.optString("n"), msg.optInt("tabId", -1), msg.optString("storeId"))
+                    onTabInfo(msg.optString("n"), msg.optInt("tabId", -1), msg.optString("storeId"), PageResponse.parse(msg.optJSONObject("page")))
                     null
                 }
                 else -> null
@@ -336,6 +336,7 @@ object ClintGecko {
 
     fun unregisterView(view: ClintWebView) {
         views.remove(view.session)
+        if (view.skipHeavyContent) setSkipHeavyContent(view, false)
         tabByExt.entries.removeAll { it.value.get() === view || it.value.get() == null }
         pendingNonces.entries.removeAll { it.value.get() === view || it.value.get() == null }
     }
@@ -375,25 +376,27 @@ object ClintGecko {
     fun noteNonce(nonce: String, view: ClintWebView) {
         val tab = pendingTabs.remove(nonce)
         if (tab != null) {
-            bindTab(tab.first, tab.second, view)
+            bindTab(tab.first, tab.second, tab.third, view)
         } else {
             pendingNonces[nonce] = WeakReference(view)
             pendingNonces.capAt(MAX_PENDING_BINDINGS)
         }
     }
 
-    private fun onTabInfo(nonce: String, tabId: Int, storeId: String) {
+    private fun onTabInfo(nonce: String, tabId: Int, storeId: String, page: PageResponse?) {
         val view = pendingNonces.remove(nonce)?.get()
         if (view != null) {
-            bindTab(tabId, storeId, view)
+            bindTab(tabId, storeId, page, view)
         } else {
-            pendingTabs[nonce] = tabId to storeId
+            pendingTabs[nonce] = Triple(tabId, storeId, page)
             pendingTabs.capAt(MAX_PENDING_BINDINGS)
         }
     }
 
-    private fun bindTab(tabId: Int, storeId: String, view: ClintWebView) {
+    private fun bindTab(tabId: Int, storeId: String, page: PageResponse?, view: ClintWebView) {
+        view.pageResponse = page
         if (tabId >= 0) {
+            if (view.skipHeavyContent && tabByExt[tabId]?.get() !== view) postLight(tabId, true)
             val queued = synchronized(queuedObservations) {
                 tabByExt[tabId] = WeakReference(view)
                 queuedObservations.remove(tabId)
@@ -404,6 +407,14 @@ object ClintGecko {
             view.cookieStoreId = storeId
             storeByProfile[view.profileId ?: ""] = storeId
         }
+    }
+
+    private fun postLight(tabId: Int, on: Boolean) = postToBackground(JSONObject().put("k", "light").put("tab", tabId).put("on", on))
+
+    /** Włącza lub wyłącza pomijanie obrazków, fontów i mediów w jednej karcie ([ClintWebView.skipHeavyContent]). */
+    fun setSkipHeavyContent(view: ClintWebView, on: Boolean) {
+        view.skipHeavyContent = on
+        tabByExt.entries.filter { it.value.get() === view }.forEach { postLight(it.key, on) }
     }
 
     private fun viewForPage(pageUrl: String): ClintWebView? {

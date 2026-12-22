@@ -8,10 +8,12 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.jhaiian.clint.BuildConfig
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.markers.sendPageUrlToMpv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,7 +24,8 @@ internal class VideoSearchController(
     private val scope: CoroutineScope,
     val prefs: SharedPreferences,
     private val profile: String,
-    private val onOpen: (String) -> Unit
+    private val onOpen: (String) -> Unit,
+    private val onOpenPage: (String) -> Unit
 ) {
     var engine: VideoSearchEngine? = null
 
@@ -45,20 +48,40 @@ internal class VideoSearchController(
         private set
     var rows by mutableStateOf<List<ResultRow>>(emptyList())
         private set
+    /** Filtry gotowej listy (do zamknięcia ekranu) i liczba pozycji przed filtrowaniem. */
+    var filter by mutableStateOf(ViewFilter())
+        private set
+    var totalRows by mutableStateOf(0)
+        private set
+    var filterDialog by mutableStateOf(false)
 
-    /** Wyniki, które użytkownik rozdzielił ze scalonej grupy (do końca tego wyszukiwania). */
+    /** Decyzje „to nie ten sam film”, zapamiętane na stałe. */
+    private var notSame: NotSame = NotSame.EMPTY
+    /** Wyniki, które użytkownik rozdzielił ze scalonej grupy: do końca tego wyszukiwania nie przyjmują też innych filmów. */
     private var detached: Set<String> = emptySet()
-    /** Odciski miniatur (adres miniatury → dHash) do scalania; liczone w tle, tylko przy włączonym scalaniu. */
-    private var hashes: Map<String, Long> = emptyMap()
+    /** Odciski miniatur (adres miniatury → odcisk) do scalania; liczone w tle, tylko przy włączonym scalaniu. */
+    private var hashes: Map<String, ThumbHash> = emptyMap()
     private val hashAttempted = HashSet<String>()
     private var hashRecomputeQueued = false
     private var computing = false
     private var recomputeAgain = false
     private var activeRuns = 0
-    private var lastQuery = ""
+    /** Ostatnie zapytanie: tak jak je wpisano, rozłożone na części i sam tekst wysyłany do stron. */
+    private var lastInput = ""
+    private var parsedQuery = SearchQuery.parse("")
+    private val lastQuery: String get() = parsedQuery.text
+    /** Ustawienia scalania razem ze słowami bieżącego zapytania. */
+    private val activeMerge: MergeConfig get() = mergeConfig.copy(queryWords = ResultMerger.queryWords(lastQuery))
     /** Log diagnostyczny ostatniego wyszukiwania (do skopiowania), osobno dla każdej strony. */
     private val log = LinkedHashMap<String, MutableList<String>>()
     private val listener = SearchListener(onProgress = ::onProgress, onBatch = ::onBatch, onFinished = ::runFinished, onLog = ::onLog)
+
+    /** Zapisy do plików idą po kolei, żeby starszy nie nadpisał nowszego. */
+    private val saver = Dispatchers.IO.limitedParallelism(1)
+
+    /** Uzupełnianie brakujących długości po zakończeniu szukania; nowe szukanie je przerywa. */
+    private var filler = DurationFiller(context)
+    private var fillJob: Job? = null
 
     var menuTarget by mutableStateOf<SearchResult?>(null)
     var sortDialog by mutableStateOf(false)
@@ -68,12 +91,19 @@ internal class VideoSearchController(
         sources = VideoSearchPrefs.sources(prefs)
         selected = VideoSearchPrefs.selectedIds(prefs)?.filterTo(mutableSetOf()) { id -> sources.any { it.id == id } }
         history = VideoSearchPrefs.history(prefs)
+        scope.launch {
+            // Także po powrocie z ustawień, gdzie decyzje można wyczyścić.
+            val saved = withContext(Dispatchers.IO) { VideoSearchPrefs.loadNotSame(context) }
+            val changed = saved.size != notSame.size
+            notSame = saved
+            if (changed) recompute()
+        }
         if (!searched && results.isEmpty()) {
             scope.launch {
                 val last = withContext(Dispatchers.IO) { VideoSearchPrefs.loadLast(context) }
                 if (last != null && results.isEmpty() && !searching) {
                     if (query.isEmpty()) query = last.first
-                    lastQuery = last.first
+                    rememberQuery(last.first)
                     results = last.second
                     searched = true
                     recompute()
@@ -133,12 +163,18 @@ internal class VideoSearchController(
     /** „Wyczyść wyszukiwanie”: zatrzymuje szukanie i wraca do pustego ekranu, bez zapisanych ostatnich wyników. */
     fun clearSearch() {
         if (searching || engine?.running == true) engine?.cancel()
+        fillJob?.cancel()
         activeRuns = 0
         searching = false
         query = ""
-        lastQuery = ""
+        rememberQuery("")
         expanded = emptySet()
         clearLastResults()
+    }
+
+    private fun rememberQuery(input: String) {
+        lastInput = input
+        parsedQuery = SearchQuery.parse(input)
     }
 
     fun search(text: String = query) {
@@ -158,15 +194,18 @@ internal class VideoSearchController(
         hashes = emptyMap()
         hashAttempted.clear()
         expanded = emptySet()
-        lastQuery = q
+        rememberQuery(q)
+        VideoSearchThumbs.reset()
         progress = chosen.associate { it.id to SourceProgress() }
         log.clear()
+        fillJob?.cancel()
+        filler = DurationFiller(context)
         activeRuns = 1
         searching = true
         searched = true
         moreAvailable = false
         recompute()
-        engine.search(q, chosen, listener)
+        engine.search(lastQuery, chosen, listener)
     }
 
     /** Dociąga kolejną stronę wyników ze stron, które jeszcze je mają. */
@@ -195,6 +234,25 @@ internal class VideoSearchController(
         engine.retry(lastQuery, source, listener)
     }
 
+    /** Strona otwarta przyciskiem „Otwórz stronę”: po powrocie na ten ekran szukamy na niej jeszcze raz. */
+    private var openedSourceId: String? = null
+
+    /** Otwiera stronę wyników, która nie zadziałała, żeby użytkownik sam odpowiedział na pytanie o wiek, zgodę lub wyzwanie. */
+    fun openSourcePage(id: String) {
+        val source = sources.firstOrNull { it.id == id } ?: return
+        if (lastQuery.isEmpty()) return
+        openedSourceId = id
+        VideoSearchPrefs.saveCooldown(prefs, id, null)
+        onOpenPage(source.urlFor(lastQuery, 1))
+    }
+
+    /** Powrót na ekran po [openSourcePage]. */
+    fun pageClosed() {
+        val id = openedSourceId ?: return
+        openedSourceId = null
+        retry(id)
+    }
+
     private fun onProgress(id: String, state: SourceProgress) { progress = progress + (id to state) }
 
     private fun onLog(id: String, line: String) {
@@ -206,19 +264,28 @@ internal class VideoSearchController(
     fun copyLog() {
         val redactor = VideoSearchLogRedactor(lastQuery, sources.map { it.name to it.template })
         val snapshot = visible(results)
-        val cfg = mergeConfig
+        val cfg = activeMerge
         val det = detached
         val known = hashes
+        val apart = notSame
+        val built = rows
         scope.launch {
-            val near = withContext(Dispatchers.Default) { ResultMerger.nearMisses(snapshot, cfg, det, known) }
-            copyLogText(redactor, cfg, snapshot.size, known.size, near)
+            val (near, groups) = withContext(Dispatchers.Default) {
+                ResultMerger.nearMisses(snapshot, cfg, det, known, apart) to (if (cfg.enabled) ResultMerger.describeGroups(built) else emptyList())
+            }
+            copyLogText(redactor, cfg, snapshot, known, near, groups)
         }
     }
 
-    private fun copyLogText(redactor: VideoSearchLogRedactor, cfg: MergeConfig, total: Int, hashed: Int, near: List<String>) {
+    private fun copyLogText(redactor: VideoSearchLogRedactor, cfg: MergeConfig, snapshot: List<SearchResult>, known: Map<String, ThumbHash>, near: List<String>, groups: List<String>) {
+        val pages = VideoSearchPrefs.pagesSetting(prefs)
+        val limit = VideoSearchPrefs.limitSetting(prefs)
         val raw = buildString {
-            append("BrowserG video search log (adresy, nazwy stron i zapytanie ukryte)\nquery: {q} (").append(lastQuery.length).append(" znaków)\n")
-            append("pages=").append(VideoSearchPrefs.pages(prefs)).append(" limit=").append(VideoSearchPrefs.limit(prefs))
+            append("BrowserG video search log (adresy, nazwy stron i zapytanie ukryte)\n")
+            append("app=").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(")\nquery: {q} (").append(lastQuery.length).append(" znaków)\n")
+            append("pages=").append(if (pages == VideoSearchPrefs.UNLIMITED) "unlimited" else pages.toString())
+                .append(" limit=").append(if (limit == VideoSearchPrefs.UNLIMITED) "unlimited" else limit.toString())
+                .append(" parallel=").append(VideoSearchPrefs.parallel(prefs))
                 .append(" sensitivity=").append(VideoSearchPrefs.sensitivity(prefs)).append('\n')
             log.forEach { (id, lines) ->
                 val s = sources.firstOrNull { it.id == id }
@@ -228,9 +295,12 @@ internal class VideoSearchController(
                 lines.forEach { append("  ").append(it).append('\n') }
             }
             append("\n[merge] enabled=").append(cfg.enabled).append(" criterion=").append(cfg.criterion).append(" title=").append(cfg.titleLevel)
-                .append(" duration=").append(cfg.durationLevel).append(" results=").append(total).append(" rows=").append(rows.size)
-                .append(" thumbHashes=").append(hashed).append('\n')
+                .append(" duration=").append(cfg.durationLevel).append(" results=").append(snapshot.size).append(" rows=").append(rows.size).append(" hidden=").append(totalRows - rows.size)
+                .append(" thumbHashes=").append(known.size).append(" notSame=").append(notSame.size).append('\n')
             if (cfg.enabled) {
+                missingHashes(snapshot, known).forEach { append("  ").append(it).append('\n') }
+                append("  groups with different titles: ").append(groups.size).append('\n')
+                groups.forEach { append("  ").append(it).append('\n') }
                 append("  near misses (wynik<próg dług. miniatura strony | tytuł | tytuł): ").append(near.size).append('\n')
                 near.forEach { append("  ").append(it).append('\n') }
             }
@@ -240,6 +310,15 @@ internal class VideoSearchController(
             .setPrimaryClip(ClipData.newPlainText("BrowserG log", text))
         Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
     }
+
+    /** Dla każdej strony: ile miniatur nie ma odcisku i dlaczego (np. „http 403”). */
+    private fun missingHashes(snapshot: List<SearchResult>, known: Map<String, ThumbHash>): List<String> =
+        snapshot.filter { it.thumbUrl !in known }.groupBy { it.sourceName }.map { (name, list) ->
+            val reasons = list.groupingBy {
+                if (it.thumbUrl.isEmpty()) "no thumbnail" else VideoSearchThumbs.hashError(it.thumbUrl) ?: "not computed"
+            }.eachCount().entries.sortedByDescending { it.value }
+            "no thumb hash $name: " + reasons.take(4).joinToString(", ") { "${it.key} x${it.value}" }
+        } + snapshot.filter { VideoSearchThumbs.usedGecko(it.thumbUrl) }.groupBy { it.sourceName }.map { (name, list) -> "thumbs via gecko $name: ${list.size}" }
 
     val hasLog: Boolean get() = log.isNotEmpty()
 
@@ -258,8 +337,34 @@ internal class VideoSearchController(
         moreAvailable = engine?.hasMore() == true
         recompute()
         val snapshot = results
-        val q = lastQuery
-        scope.launch(Dispatchers.IO) { VideoSearchPrefs.saveLast(context, q, snapshot) }
+        val q = lastInput
+        scope.launch(saver) { VideoSearchPrefs.saveLast(context, q, snapshot) }
+        fillDurations()
+    }
+
+    /** Po szukaniu sprawdza na stronach filmów długości, które mogą rozstrzygnąć o połączeniu; wynik wchodzi na listę jednym odświeżeniem. */
+    private fun fillDurations() {
+        fillJob?.cancel()
+        if (!VideoSearchPrefs.fillDurations(prefs)) return
+        val worker = filler
+        fillJob = scope.launch {
+            // Chwila na odciski miniatur: część par rozstrzygną one same.
+            delay(FILL_DELAY_MS)
+            val snapshot = results
+            val cfg = activeMerge
+            val det = detached
+            val known = hashes
+            val apart = notSame
+            val wanted = withContext(Dispatchers.Default) { ResultMerger.missingDurations(snapshot, cfg, det, known, apart) }
+            if (wanted.isEmpty()) return@launch
+            val found = worker.fill(wanted, ::onLog)
+            if (found.isEmpty()) return@launch
+            results = results.map { r -> found[r.url]?.takeIf { r.durationSec <= 0 }?.let { r.copy(durationSec = it) } ?: r }
+            recompute()
+            val done = results
+            val q = lastInput
+            launch(saver) { VideoSearchPrefs.saveLast(context, q, done) }
+        }
     }
 
     fun stop() {
@@ -286,16 +391,20 @@ internal class VideoSearchController(
                 do {
                     recomputeAgain = false
                     val snapshot = visible(results)
-                    val cfg = mergeConfig
+                    val cfg = activeMerge
                     val det = detached
                     val known = hashes
+                    val apart = notSame
                     val mode = sort
                     val live = searching
-                    val built = withContext(Dispatchers.Default) {
-                        val grouped = ResultAggregator.rows(snapshot, cfg, det, known)
-                        if (live) grouped else ResultAggregator.sort(grouped, mode)
+                    val wanted = filter
+                    val asked = parsedQuery
+                    val (total, built) = withContext(Dispatchers.Default) {
+                        val grouped = ResultAggregator.rows(snapshot, cfg, det, known, apart)
+                        val kept = wanted.apply(grouped, asked, cfg.enabled)
+                        grouped.size to (if (live) kept else ResultAggregator.sort(kept, mode))
                     }
-                    if (!recomputeAgain || live) rows = built
+                    if (!recomputeAgain || live) { rows = built; totalRows = total }
                 } while (recomputeAgain)
             } finally {
                 computing = false
@@ -331,6 +440,11 @@ internal class VideoSearchController(
         recompute()
     }
 
+    fun applyFilter(value: ViewFilter) {
+        filter = value
+        recompute()
+    }
+
     fun setMergeEnabled(on: Boolean) {
         VideoSearchPrefs.setMergeEnabled(prefs, on)
         mergeConfig = VideoSearchPrefs.mergeConfig(prefs)
@@ -345,8 +459,21 @@ internal class VideoSearchController(
         recompute()
     }
 
-    /** Rozdziela grupę na pojedyncze wyniki; zostają osobno, dopóki nie ruszy nowe wyszukiwanie. */
+    private fun remember(value: NotSame) {
+        notSame = value
+        scope.launch(saver) { VideoSearchPrefs.saveNotSame(context, value) }
+    }
+
+    /** Wyjmuje z grupy jeden film ([member]); pozostałe zostają razem, a ta decyzja obowiązuje też w następnych wyszukiwaniach. */
+    fun separate(row: ResultRow, member: SearchResult) {
+        remember(notSame.separate(member.url, row.members.filter { it !== member }.map { it.url }))
+        if (row.sources <= 2) expanded = expanded - row.key
+        recompute()
+    }
+
+    /** Rozdziela grupę na pojedyncze wyniki i zapamiętuje, że to różne filmy. */
     fun split(row: ResultRow) {
+        remember(notSame.separateAll(row.members.map { it.url }))
         detached = detached + row.members.map { it.url }
         expanded = expanded - row.key
         recompute()
@@ -373,7 +500,8 @@ internal class VideoSearchController(
     }
 
     fun clearLastResults() {
-        scope.launch(Dispatchers.IO) { VideoSearchPrefs.clearLast(context) }
+        fillJob?.cancel()
+        scope.launch(saver) { VideoSearchPrefs.clearLast(context) }
         results = emptyList()
         detached = emptySet()
         hashes = emptyMap()
@@ -391,6 +519,7 @@ internal class VideoSearchController(
 
     private companion object {
         const val MAX_LOG_LINES = 200
+        const val FILL_DELAY_MS = 2_000L
         const val HASH_RECOMPUTE_DELAY_MS = 600L
         /** Najwyżej tyle miniatur na wyszukiwanie pobieramy do porównań; przy wynikach bez limitu chroni transfer. */
         const val MAX_HASHES = 1000

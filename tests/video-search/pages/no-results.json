@@ -1,0 +1,10 @@
+{
+ "schema": 1,
+ "url": "https://example.com/search?q=kot",
+ "html": "<!DOCTYPE html>\n<html lang=\"pl\"><head><title>Szukaj</title></head><body><main><h1>kot</h1><p>Brak wyników dla tego zapytania.</p></main><footer>Serwis 18+</footer></body></html>",
+ "expected": {
+  "items": 0,
+  "gate": "",
+  "none": true
+ }
+}

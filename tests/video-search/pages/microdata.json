@@ -1,0 +1,16 @@
+{
+ "schema": 1,
+ "url": "https://example.com/search?q=kot",
+ "html": "<!DOCTYPE html>\n<html lang=\"pl\"><head><title>Szukaj</title></head><body><main><div class=\"list\"><div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M11S\"><a itemprop=\"url\" href=\"/film/1\"><img itemprop=\"thumbnailUrl\" src=\"/t/1.jpg\"></a><span itemprop=\"name\">nocny rower latarnia górski 1</span></div>\n<div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M12S\"><a itemprop=\"url\" href=\"/film/2\"><img itemprop=\"thumbnailUrl\" src=\"/t/2.jpg\"></a><span itemprop=\"name\">zupy latarnia nad targ 2</span></div>\n<div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M13S\"><a itemprop=\"url\" href=\"/film/3\"><img itemprop=\"thumbnailUrl\" src=\"/t/3.jpg\"></a><span itemprop=\"name\">spacer górski targ rybny 3</span></div>\n<div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M14S\"><a itemprop=\"url\" href=\"/film/4\"><img itemprop=\"thumbnailUrl\" src=\"/t/4.jpg\"></a><span itemprop=\"name\">nocny las górski nad 4</span></div>\n<div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M15S\"><a itemprop=\"url\" href=\"/film/5\"><img itemprop=\"thumbnailUrl\" src=\"/t/5.jpg\"></a><span itemprop=\"name\">zupy nad gotowanie jeziorem 5</span></div>\n<div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M16S\"><a itemprop=\"url\" href=\"/film/6\"><img itemprop=\"thumbnailUrl\" src=\"/t/6.jpg\"></a><span itemprop=\"name\">spacer gotowanie pociąg stara 6</span></div>\n<div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M17S\"><a itemprop=\"url\" href=\"/film/7\"><img itemprop=\"thumbnailUrl\" src=\"/t/7.jpg\"></a><span itemprop=\"name\">nocny jeziorem stara latarnia 7</span></div>\n<div class=\"item\" itemscope itemtype=\"http://schema.org/VideoObject\"><meta itemprop=\"duration\" content=\"T0H12M18S\"><a itemprop=\"url\" href=\"/film/8\"><img itemprop=\"thumbnailUrl\" src=\"/t/8.jpg\"></a><span itemprop=\"name\">zupy targ jeziorem pociąg 8</span></div></div></main></body></html>",
+ "expected": {
+  "items": 8,
+  "thumbs": 8,
+  "durations": 8,
+  "side": 0,
+  "next": ""
+ },
+ "first": {
+  "t": "nocny rower latarnia górski 1",
+  "d": 731
+ }
+}

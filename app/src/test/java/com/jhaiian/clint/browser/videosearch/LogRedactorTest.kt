@@ -50,4 +50,12 @@ class LogRedactorTest {
     @Test fun hostOf() {
         assertEquals("filmownia.pl", VideoSearchLogRedactor.hostOf("https://www.filmownia.pl/szukaj?q={q}"))
     }
+    @Test fun hidesCutAndRespacedQuery() {
+        val one = VideoSearchLogRedactor("Alphabetagam", emptyList())
+        assertEquals("a:HD 22K 19:15 {q}\"", one.redact("a:HD 22K 19:15 Alphabetaga\""))
+        assertEquals("{q} film", one.redact("Alpha Beta-Gam film"))
+        assertEquals("Alpha film", one.redact("Alpha film"))
+        assertEquals("a:{q}", r.redact("a:Kot w but"))
+        assertEquals("p1 items=5 kot", VideoSearchLogRedactor("kotek", emptyList()).redact("p1 items=5 kot"))
+    }
 }

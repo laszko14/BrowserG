@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.videosearch
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +31,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
@@ -57,6 +60,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.theme.LocalClintColors
+import java.util.Date
 import java.util.Locale
 
 /** Ekran „Szukaj wideo”: pole tekstowe, wybór stron, postęp per strona, historia i lista wyników z miniaturami. */
@@ -136,6 +141,7 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
         }
     }
     VideoSearchDialogs(c)
+    ResultFilterDialog(c)
 }
 
 @Composable
@@ -191,7 +197,7 @@ private fun ProgressList(c: VideoSearchController) {
     val chosen = c.chosenSources().filter { it.id in c.progress }
     var open by remember { mutableStateOf(false) }
     // Po zakończeniu postęp zwija się do jednej linii; strony z błędem zostają widoczne z „Ponów”.
-    val failed = { s: SearchSource -> c.progress[s.id]?.status.let { it == SourceStatus.FAILED || it == SourceStatus.TIMEOUT } }
+    val failed = { s: SearchSource -> c.progress[s.id]?.needsAttention == true }
     val shown = if (c.searching || open) chosen else chosen.filter(failed)
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!c.searching) {
@@ -206,7 +212,7 @@ private fun ProgressList(c: VideoSearchController) {
                 Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
                     when (p.status) {
                         SourceStatus.LOADING -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.primary)
-                        SourceStatus.DONE -> Box(Modifier.size(8.dp).clip(CircleShape).background(colors.primary))
+                        SourceStatus.DONE -> if (p.needsAttention) Box(Modifier.size(8.dp).clip(CircleShape).background(colors.colorError)) else Box(Modifier.size(8.dp).clip(CircleShape).background(colors.primary))
                         SourceStatus.WAITING -> Box(Modifier.size(8.dp).clip(CircleShape).background(colors.divider))
                         else -> Box(Modifier.size(8.dp).clip(CircleShape).background(colors.colorError))
                     }
@@ -219,16 +225,20 @@ private fun ProgressList(c: VideoSearchController) {
                         SourceStatus.LOADING -> if (p.pages >= VideoSearchPrefs.UNLIMITED_PAGES) stringResource(R.string.video_search_status_loading_unlimited, p.page, p.found)
                             else if (p.page > 1) stringResource(R.string.video_search_status_loading_added, p.page, p.pages, p.added, p.found)
                             else stringResource(R.string.video_search_status_loading, p.page, p.pages, p.found)
-                        SourceStatus.DONE -> reasonLabel(p.reason)?.let { stringResource(R.string.video_search_status_done_reason, p.found, it) }
+                        SourceStatus.DONE -> if (p.needsAttention && p.found == 0) reasonLabel(p.reason, p.resumeAt).orEmpty() else reasonLabel(p.reason, p.resumeAt)?.let { stringResource(R.string.video_search_status_done_reason, p.found, it) }
                             ?: stringResource(R.string.video_search_status_done, p.found)
                         SourceStatus.FAILED -> stringResource(R.string.video_search_status_failed)
                         SourceStatus.TIMEOUT -> stringResource(R.string.video_search_status_timeout)
                     },
                     color = colors.secondaryText, fontSize = 12.sp, maxLines = 1
                 )
-                if (p.status == SourceStatus.FAILED || p.status == SourceStatus.TIMEOUT) {
-                    Text(stringResource(R.string.video_search_retry), color = colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clickable { c.retry(s.id) }.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp))
+            }
+            if (p.needsAttention) {
+                Row(Modifier.padding(start = 24.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    listOf(R.string.video_search_retry to { c.retry(s.id) }, R.string.video_search_open_page to { c.openSourcePage(s.id) }).forEach { (label, action) ->
+                        Text(stringResource(label), color = colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable(onClick = action).padding(vertical = 5.dp))
+                    }
                 }
             }
             if (p.status == SourceStatus.DONE && (p.reason == StopReason.NO_PAGINATION || p.reason == StopReason.NO_NEW) && !s.hasPagePlaceholder) {
@@ -250,7 +260,7 @@ private fun ProgressList(c: VideoSearchController) {
 
 /** Krótki powód zatrzymania strony (przy postępie i w teście); null, gdy nie ma czego pokazać. */
 @Composable
-internal fun reasonLabel(reason: StopReason): String? = when (reason) {
+internal fun reasonLabel(reason: StopReason, resumeAt: Long = 0L): String? = when (reason) {
     StopReason.NONE -> null
     StopReason.PAGES -> stringResource(R.string.video_search_reason_pages)
     StopReason.LIMIT -> stringResource(R.string.video_search_reason_limit)
@@ -259,6 +269,14 @@ internal fun reasonLabel(reason: StopReason): String? = when (reason) {
     StopReason.END -> stringResource(R.string.video_search_reason_end)
     StopReason.TIMEOUT -> stringResource(R.string.video_search_reason_timeout)
     StopReason.ERROR -> stringResource(R.string.video_search_reason_error)
+    StopReason.NO_RESULTS -> stringResource(R.string.video_search_reason_no_results)
+    StopReason.BLOCKED -> stringResource(R.string.video_search_reason_blocked)
+    StopReason.CONSENT -> stringResource(R.string.video_search_reason_consent)
+    StopReason.AGE -> stringResource(R.string.video_search_reason_age)
+    StopReason.SITE_ERROR -> stringResource(R.string.video_search_reason_site_error)
+    StopReason.UNKNOWN_LAYOUT -> stringResource(R.string.video_search_reason_unknown_layout)
+    StopReason.PAUSED -> if (resumeAt <= 0L) stringResource(R.string.video_search_reason_paused)
+        else stringResource(R.string.video_search_reason_paused_until, DateFormat.getTimeFormat(LocalContext.current).format(Date(resumeAt)))
 }
 
 @Composable
@@ -311,6 +329,8 @@ private fun ResultList(c: VideoSearchController) {
                     if (groups > 0) stringResource(R.string.video_search_results_count_groups, rows.size, groups) else stringResource(R.string.video_search_results_count, rows.size),
                     color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                Icon(Icons.Filled.FilterList, stringResource(R.string.video_search_filter_title), tint = if (c.filter.active) colors.primary else colors.iconTint,
+                    modifier = Modifier.clip(CircleShape).clickable { c.filterDialog = true }.padding(6.dp).size(18.dp))
                 // Sortowanie i scalanie w jednym, małym przycisku: zmienia się rzadko, więc nie zajmuje osobnego paska.
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).clickable { c.sortDialog = true }.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -324,12 +344,15 @@ private fun ResultList(c: VideoSearchController) {
                 }
             }
         }
+        item(key = "filter") { FilterSummary(c) }
         items(rows, key = { it.key }) { row ->
+            // Przy filtrze długości film bez podanego czasu zostaje, ale jest to widoczne.
+            val unknown = c.filter.byDuration && row.members.none { it.durationSec > 0 }
             if (row.sources == 1) {
-                ResultItem(row.primary, badge = 0, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
+                ResultItem(row.primary, badge = 0, unknownDuration = unknown, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
             } else {
                 val open = row.key in c.expanded
-                ResultItem(row.primary, badge = row.sources, sites = row.sites, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
+                ResultItem(row.primary, badge = row.sources, sites = row.sites, unknownDuration = unknown, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
                 if (open) GroupSources(c, row)
             }
         }
@@ -358,6 +381,11 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(m.title, color = colors.onSurface, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                if (row.sources > 2) {
+                    IconButton(onClick = { c.separate(row, m) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.LinkOff, stringResource(R.string.video_search_separate_one), tint = colors.secondaryText, modifier = Modifier.size(16.dp))
+                    }
+                }
                 Text(stringResource(R.string.video_search_open_short), color = colors.primary, fontSize = 13.sp,
                     modifier = Modifier.clickable { c.open(m) }.padding(horizontal = 8.dp, vertical = 8.dp))
                 Text(stringResource(R.string.video_search_send_mpv_short), color = colors.primary, fontSize = 13.sp,
@@ -371,7 +399,7 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1) {
+private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false) {
     val colors = LocalClintColors.current
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -397,7 +425,7 @@ private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongC
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(r.title, color = colors.onSurface, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName,
+                (if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName) + if (unknownDuration) " · " + stringResource(R.string.video_search_filter_unknown) else "",
                 color = colors.secondaryText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
             )
         }

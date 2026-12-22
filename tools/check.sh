@@ -17,6 +17,13 @@ if [ "${#missing[@]}" -gt 0 ]; then
   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${missing[@]}" > "$LOG" 2>&1 || { tail -c 2000 "$LOG"; exit 1; }
 fi
 
+# Odczyt stron wyszukiwarki wideo w Chromium; bez Node i Playwrighta (np. na innym komputerze) krok jest pomijany.
+if command -v node > /dev/null && node -e "require('playwright')" 2> /dev/null; then
+  node tests/video-search/verify-pages.cjs
+else
+  echo "Pominięto tests/video-search: brak Node albo Playwrighta"
+fi
+
 if sh ./gradlew :app:testGithubDebugUnitTest -PonlyAbi=arm64-v8a --console=plain > "$LOG" 2>&1; then
   echo "OK: kompilacja i testy przeszły. Log: $LOG"
 else

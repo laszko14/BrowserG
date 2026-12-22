@@ -4,6 +4,26 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.53 (versionCode 62)
+
+- Szukaj wideo: filmy ze stron na WordPressie nie są już traktowane jak boczne polecane, więc trafność i sortowanie są poprawne. Linki do obcych domen są odsiewane także z głównej listy.
+- Szukaj wideo: szybszy koniec, gdy strona nie ma dalszych wyników (bez klikania nieaktywnego „Następna”, krótsze czekanie po przewinięciu, rozpoznanie ostatniej strony WordPressa). Limit czasu działa też przy stronach „bez limitu”.
+- Szukaj wideo: różne tytuły o tej samej długości łączą się tylko wtedy, gdy wspólne jest też słowo spoza zapytania.
+- Log wyszukiwarki: ukrywa także ucięte zapytanie, podaje wersję aplikacji, prawdziwe czasy, połączone grupy i powody braku odcisków miniatur.
+
+Ulepszenia wyszukiwarki:
+
+- Miniatury, których strona nie chce wydać zwykłemu pobieraniu, wczytują się przez silnik przeglądarki.
+- Porównywanie miniatur pomija czarne pasy i używa dwóch odcisków, więc lepiej łączy te same filmy, a zaślepki nic nie łączą.
+- Zamiast samego „0 wyników” widać powód: brak wyników, blokada, pytanie o zgodę lub wiek, błąd strony albo nieznany układ. Przyciski „Ponów” i „Otwórz stronę”; po powrocie wyszukiwanie na tej stronie rusza jeszcze raz.
+- Po blokadzie lub przeciążeniu strona dostaje przerwę (także według `Retry-After`); „Ponów” ją omija.
+- Ukryte karty nie wczytują obrazków, fontów i filmów. Gdy strona gubi przez to miniatury, aplikacja sama to wykrywa. Przełącznik w ustawieniach.
+- „Rozdziel grupę” działa na stałe, a pojedynczy film można wyjąć z grupy. Zapamiętane decyzje usuwa „Zapomnij rozdzielone grupy”.
+- Filtry gotowej listy: długość od–do, tylko z podaną długością, bez słów, znalezione na co najmniej dwóch stronach. W polu wyszukiwania działa "dokładna fraza" i -słowo.
+- Tytuły, miniatury i długości są uzupełniane z danych strukturalnych stron (JSON-LD, microdata). Przy scalaniu po nazwie i długości brakujące długości są sprawdzane na stronach najwyżej 15 filmów. Przełącznik w ustawieniach.
+- Sortowanie według trafności uwzględnia miejsce filmu na stronach; można to wyłączyć przy wybranej stronie.
+- „Zapisz stronę testową” w teście strony tworzy anonimowy plik do sprawdzania odczytu. Testy odczytu: `tests/video-search/`, uruchamiane przez `tools/check.sh`.
+
 # 0.9.52 (versionCode 61)
 
 - Zmiana bez wpływu na działanie aplikacji: dodane CLAUDE.md, opis kontraktu z MpvG i skrypt `tools/check.sh`, odświeżone README, HANDOFF i CHANGELOG.

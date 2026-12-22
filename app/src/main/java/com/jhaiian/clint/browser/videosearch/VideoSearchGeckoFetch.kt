@@ -1,0 +1,94 @@
+package com.jhaiian.clint.browser.videosearch
+
+import com.jhaiian.clint.browser.webview.ClintGecko
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebRequest
+import org.mozilla.geckoview.WebResponse
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Odpowiedź serwera: kod, typ treści (bez parametrów) i treść; [bytes] puste, gdy kod nie oznacza powodzenia. */
+internal class FetchedBytes(val code: Int, val type: String, val bytes: ByteArray)
+
+/**
+ * Pobieranie przez sieć silnika Gecko, z ciasteczkami ukrytych kart wyszukiwarki (te same dane co domyślny profil).
+ * Używane tam, gdzie zwykły klient HTTP dostaje odmowę, oraz do stron filmów przy uzupełnianiu długości.
+ */
+internal object GeckoFetch {
+    private const val TIMEOUT_MS = 12_000L
+
+    private val executor by lazy { GeckoWebExecutor(ClintGecko.runtime) }
+
+    /** Rzuca [IOException] albo błąd Gecko, gdy nie ma odpowiedzi, minął czas lub treść jest większa niż [maxBytes] (z [truncate] zwraca jej początek). */
+    suspend fun get(url: String, referer: String, maxBytes: Int, truncate: Boolean = false): FetchedBytes {
+        val response = withTimeoutOrNull(TIMEOUT_MS) { request(url, referer) } ?: throw IOException("timeout")
+        return withContext(Dispatchers.IO) {
+            response.setReadTimeoutMillis(TIMEOUT_MS)
+            val ok = response.statusCode in 200..299
+            val bytes = response.body.use { body -> if (ok && body != null) read(body, maxBytes, truncate) else ByteArray(0) }
+            val type = response.headers.entries.firstOrNull { it.key.equals("content-type", ignoreCase = true) }?.value.orEmpty()
+            FetchedBytes(response.statusCode, type.substringBefore(';').trim().lowercase(), bytes)
+        }
+    }
+
+    private suspend fun request(url: String, referer: String): WebResponse = withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { cont ->
+            val request = WebRequest.Builder(url).apply { if (referer.isNotEmpty()) referrer(referer) }.build()
+            executor.fetch(request, GeckoWebExecutor.FETCH_FLAGS_NONE).accept(
+                { response ->
+                    if (response == null) { if (cont.isActive) cont.resumeWithException(IOException("empty")) }
+                    else if (cont.isActive) cont.resume(response)
+                    else runCatching { response.body?.close() }
+                },
+                { error -> if (cont.isActive) cont.resumeWithException(error ?: IOException("failed")) }
+            )
+        }
+    }
+
+    private fun read(body: InputStream, maxBytes: Int, truncate: Boolean): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val n = body.read(buffer)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > maxBytes) { if (truncate) return out.toByteArray() else throw IOException("too large") }
+            out.write(buffer, 0, n)
+        }
+    }
+}
+
+/**
+ * Kiedy miniaturę pobrać jeszcze raz przez Gecko i kiedy od razu zaczynać od niego: po [PREFER_AFTER] udanych
+ * ponowieniach z jednego serwera zwykła próba tylko traci czas. Bez zależności od Androida.
+ */
+internal class ThumbRoute {
+    private val rescued = ConcurrentHashMap<String, Int>()
+
+    fun prefersGecko(host: String): Boolean = (rescued[host] ?: 0) >= PREFER_AFTER
+    fun rescued(host: String) { rescued.merge(host, 1, Int::plus) }
+    fun reset() = rescued.clear()
+
+    companion object {
+        const val PREFER_AFTER = 3
+
+        /** Odmowa albo coś innego niż obraz; brak pliku (404, 410) i błędy serwera się nie poprawią. */
+        fun worthRetry(code: Int, type: String, bytes: ByteArray): Boolean =
+            if (code in 200..299) isNotImage(type, bytes) else code == 401 || code == 403 || code == 429
+
+        /** Strona HTML lub JSON zamiast obrazka (wyzwanie, logowanie); sam nagłówek bywa błędny, więc liczy się też treść. */
+        fun isNotImage(type: String, bytes: ByteArray): Boolean {
+            if (bytes.isEmpty()) return true
+            if (type.startsWith("image/")) return false
+            val first = bytes.firstOrNull { it > ' '.code.toByte() || it < 0 }?.toInt()?.toChar()
+            return first == '<' || first == '{' || type == "text/html" || type == "application/json"
+        }
+    }
+}

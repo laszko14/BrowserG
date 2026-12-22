@@ -176,6 +176,10 @@ class ClintWebView(
     var dragScrollListener: ((Int) -> Unit)? = null
     var touchObserver: ((MotionEvent) -> Unit)? = null
     var cookieStoreId: String? = null
+    /** Odpowiedź serwera na ostatni dokument główny; przychodzi z rozszerzenia chwilę po starcie strony. */
+    @Volatile var pageResponse: PageResponse? = null
+    /** Ukryta karta bez obrazków, fontów i mediów; zmieniaj przez [ClintGecko.setSkipHeavyContent]. */
+    @Volatile var skipHeavyContent = false
     var selectPromptHandler: ((String, List<com.jhaiian.clint.browser.dialogs.SelectPickerOption>, Boolean, (List<String>) -> Unit, () -> Unit) -> Unit)? = null
     var autofillAllowed: Boolean = true
         set(value) {

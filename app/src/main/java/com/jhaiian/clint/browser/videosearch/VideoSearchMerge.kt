@@ -29,7 +29,9 @@ internal data class MergeConfig(
     val criterion: MergeCriterion = MergeCriterion.BOTH,
     val titleLevel: Int = 1,
     val durationLevel: Int = 1,
-    val preferredSourceId: String = ""
+    val preferredSourceId: String = "",
+    /** Słowa zapytania ([ResultMerger.queryWords]): są w prawie każdym tytule, więc same nie łączą różnych tytułów. */
+    val queryWords: Set<String> = emptySet()
 ) {
     val titleThreshold: Float get() = when (titleLevel) { 0 -> 0.9f; 2 -> 0.65f; 3 -> 0.5f; else -> 0.8f }
 
@@ -51,7 +53,7 @@ internal data class MergeConfig(
  * - liczby: różne numery części/odcinka albo różne lata blokują scalenie; numer tylko po jednej stronie nie;
  *   długie numery (od 4 cyfr, np. „JOI 4238”) to zwykle identyfikator dopisany przez stronę: przy tej samej długości filmu
  *   nic nie znaczą, bez jej potwierdzenia różne nadal blokują;
- * - długość i miniatura obniżają próg: prawie identyczna długość albo bardzo podobna miniatura (odcisk dHash).
+ * - długość i miniatura obniżają próg: prawie identyczna długość albo bardzo podobna miniatura (odcisk [ThumbHash]).
  * Nowy wynik dołącza do grupy, gdy pasuje do któregokolwiek członka i co najmniej słabo do pierwszego (kotwicy), więc
  * grupy nie rozciągają się łańcuchem. Funkcje są czyste i można je wołać poza głównym wątkiem.
  */
@@ -105,8 +107,12 @@ internal object ResultMerger {
         val years: Set<String>,
         /** Długie numery, zwykle identyfikator strony. */
         val ids: Set<String>,
-        val hash: Long?
+        val hash: ThumbHash?
     ) {
+        /** Klucz filmu i filmy, od których użytkownik go oddzielił ([NotSame]). */
+        var key: String = ""
+        var separated: Set<String> = emptySet()
+
         var weights: FloatArray = factors
             set(value) { field = value; total = value.sum() }
         /** Suma wag wszystkich słów. */
@@ -149,7 +155,7 @@ internal object ResultMerger {
         return false to t
     }
 
-    internal fun prepare(result: SearchResult, siteNoise: Set<String> = siteNoise(result.sourceName), hash: Long? = null): Prepared {
+    internal fun prepare(result: SearchResult, siteNoise: Set<String> = siteNoise(result.sourceName), hash: ThumbHash? = null): Prepared {
         val raw = result.title
         val inBrackets = bracket.findAll(raw).joinToString(" ") { it.value }
         val main = bracket.replace(raw, " ")
@@ -264,9 +270,6 @@ internal object ResultMerger {
         return VideoSearchMatcher.levenshtein(a, b) <= (if (longest <= 7) 1 else 2)
     }
 
-    /** Odległość Hamminga odcisków miniatur (0 = identyczne, 64 = zupełnie różne). */
-    fun hashDistance(a: Long, b: Long): Int = java.lang.Long.bitCount(a xor b)
-
     /**
      * Odcisk dHash miniatury z jasności 9×8 pikseli (wiersz po wierszu): bit = piksel jaśniejszy od prawego sąsiada.
      * Odporny na skalowanie, kompresję i drobne zmiany jasności, więc ta sama klatka z dwóch stron daje bliskie odciski.
@@ -281,12 +284,24 @@ internal object ResultMerger {
         return h
     }
 
-    /** Liczba wspólnych słów, także sklejonych po jednej stronie; słowa z nawiasów się nie liczą. */
-    private fun commonWords(a: Prepared, b: Prepared): Int {
-        var n = 0
-        for (i in a.stems.indices) if (a.factors[i] >= 1f && (a.stems[i] in b.stems || a.stems[i] in b.joined)) n++
-        for (w in a.joined) if (w in b.stems) n++
-        return n
+    /** Słowa zapytania w postaci porównywanej z tytułami, także sąsiednie sklejone („step mom” → „stepmom”). */
+    fun queryWords(query: String): Set<String> {
+        val words = VideoSearchMatcher.tokens(query).map { canonical(it) }
+        return (words + words.zipWithNext { x, y -> canonical(x + y) }).toSet()
+    }
+
+    /**
+     * Czy różne tytuły przy długości różnej o [diff] s mają dość wspólnego: dwa wspólne słowa, w tym co najmniej jedno
+     * spoza zapytania. Gdy spoza zapytania jest tylko jedno, długość musi być identyczna co do sekundy.
+     * Słowa sklejone po jednej stronie też się liczą, a słowa z nawiasów nie.
+     */
+    private fun sharesTopic(a: Prepared, b: Prepared, diff: Int, queryWords: Set<String>): Boolean {
+        var all = 0
+        var own = 0
+        fun hit(w: String) { all++; if (w !in queryWords) own++ }
+        for (i in a.stems.indices) if (a.factors[i] >= 1f && (a.stems[i] in b.stems || a.stems[i] in b.joined)) hit(a.stems[i])
+        for (w in a.joined) if (w in b.stems) hit(w)
+        return all >= 2 && (own >= 2 || (own == 1 && diff == 0))
     }
 
     /** Ocena pary; null, gdy coś wyklucza scalenie (inne numery, lata albo zbyt różna długość). */
@@ -306,13 +321,13 @@ internal object ResultMerger {
         // Prawie identyczna długość (±2 s lub 0,5%) to mocny sygnał: wystarczy słabiej podobny tytuł.
         if (useDuration && abs(da - db) <= max(2, max(da, db) / 200)) threshold -= 0.15f
         if (a.hash != null && b.hash != null) {
-            val d = hashDistance(a.hash, b.hash)
-            threshold -= when { d <= 6 -> 0.3f; d <= 10 -> 0.15f; else -> 0f }
+            val d = a.hash.distance(b.hash)
+            threshold -= when { d <= ThumbHash.SAME -> 0.3f; d <= ThumbHash.SIMILAR -> 0.15f; else -> 0f }
         }
         val score = titleScore(a, b, allowShortContainment = useDuration)
-        // Ten sam film pod innym tytułem: od stopnia „luźne” wystarczy co do sekundy ta sama długość (od 5 minut) i dwa
-        // wspólne słowa, np. nazwisko i temat. Pomyłka jest możliwa, dlatego ostrzejsze stopnie tego nie robią.
-        if (useDuration && cfg.titleLevel >= 2 && abs(da - db) <= 1 && da >= 300 && commonWords(a, b) >= 2) return Verdict(max(score, MIN_THRESHOLD), MIN_THRESHOLD)
+        // Ten sam film pod innym tytułem: od stopnia „luźne” wystarczy ta sama długość (od 5 minut) i wspólny temat
+        // ([sharesTopic]), np. nazwisko i jeszcze jedno słowo. Pomyłka jest możliwa, dlatego ostrzejsze stopnie tego nie robią.
+        if (useDuration && cfg.titleLevel >= 2 && abs(da - db) <= 1 && da >= 300 && sharesTopic(a, b, abs(da - db), cfg.queryWords)) return Verdict(max(score, MIN_THRESHOLD), MIN_THRESHOLD)
         return Verdict(score, max(threshold, MIN_THRESHOLD))
     }
 
@@ -340,6 +355,7 @@ internal object ResultMerger {
         var bestMargin = Float.NEGATIVE_INFINITY
         for (g in groups) {
             if (g.closed) continue
+            if (p.separated.isNotEmpty() && g.prepared.any { it.key in p.separated }) continue
             // Ta sama strona bywa w grupie tylko wtedy, gdy pokazuje to samo nagranie dwa razy.
             if (p.result.sourceId in g.sourceIds && g.prepared.any { it.result.sourceId == p.result.sourceId && !repeatedOnSite(it, p, cfg) }) continue
             val anchor = evaluate(g.anchor, p, cfg) ?: continue
@@ -358,11 +374,26 @@ internal object ResultMerger {
         return best
     }
 
-    private fun build(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String>, hashes: Map<String, Long>): List<Group> {
+    /**
+     * Odciski bez zaślepek: ten sam obrazek przy co najmniej 3 filmach jednej strony („brak miniatury”, logo) nic nie mówi
+     * o filmie, a łączyłby wszystkie takie pozycje.
+     */
+    private fun distinctive(results: List<SearchResult>, hashes: Map<String, ThumbHash>): Map<String, ThumbHash> {
+        if (hashes.isEmpty()) return hashes
+        val uses = HashMap<Pair<String, ThumbHash>, Int>()
+        for (r in results) hashes[r.thumbUrl]?.let { uses.merge(r.sourceId to it, 1, Int::plus) }
+        val repeated = uses.filterValues { it >= 3 }.keys.mapTo(HashSet()) { it.second }
+        return if (repeated.isEmpty()) hashes else hashes.filterValues { it !in repeated }
+    }
+
+    private fun build(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String>, hashes: Map<String, ThumbHash>, notSame: NotSame): List<Group> {
         val noiseBySource = HashMap<String, Set<String>>()
+        val usable = distinctive(results, hashes)
         val prepared = results.map { r ->
             if (!cfg.enabled || r.url in detached) null
-            else prepare(r, noiseBySource.getOrPut(r.sourceId) { siteNoise(r.sourceName) }, hashes[r.thumbUrl])
+            else prepare(r, noiseBySource.getOrPut(r.sourceId) { siteNoise(r.sourceName) }, usable[r.thumbUrl]).also {
+                if (notSame.size > 0) { it.key = NotSame.key(r.url); it.separated = notSame.partnersOf(r.url) }
+            }
         }
         applyWeights(prepared.filterNotNull())
         val groups = ArrayList<Group>()
@@ -381,40 +412,86 @@ internal object ResultMerger {
     /**
      * Dzieli [results] na wiersze. [detached] to adresy wyników wyłączonych ze scalania („rozdziel grupę”): zostają osobno
      * i nie przyjmują innych. Wynik z tej samej strony co członek grupy wchodzi do niej tylko jako powtórka ([repeatedOnSite]). [hashes]: odciski miniatur
-     * (adres miniatury → dHash), jeśli już policzone.
+     * (adres miniatury → [ThumbHash]), jeśli już policzone. [notSame]: zapamiętane decyzje „to nie ten sam film”.
      */
-    fun group(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap()): List<ResultRow> =
-        build(results, cfg, detached, hashes).map { g ->
+    fun group(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, ThumbHash> = emptyMap(), notSame: NotSame = NotSame.EMPTY): List<ResultRow> =
+        build(results, cfg, detached, hashes, notSame).map { g ->
             val rep = representative(g.members, cfg.preferredSourceId)
             ResultRow(rep, g.members.filter { it !== rep }.sortedByDescending { it.score }, key = g.members.first().url)
         }
 
     /**
      * Pary z różnych stron, które nie trafiły do jednej grupy, choć były blisko progu (do logu, żeby dostroić progi).
-     * Linie bez adresów: wynik/próg, długości, odległość miniatur, strony i oba tytuły.
+     * Linie bez adresów: wynik/próg, długości, odległość miniatur, strony i oba tytuły. Jeden tytuł zajmuje najwyżej
+     * [perTitle] linii, żeby krótki, ogólny tytuł nie wyparł pozostałych par.
      */
-    fun nearMisses(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap(), limit: Int = 40): List<String> {
+    fun nearMisses(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, ThumbHash> = emptyMap(), notSame: NotSame = NotSame.EMPTY, limit: Int = 40, perTitle: Int = 3): List<String> {
         if (!cfg.enabled) return emptyList()
-        val groups = build(results, cfg, detached, hashes)
+        val groups = build(results, cfg, detached, hashes, notSame)
         val groupOf = HashMap<SearchResult, Int>()
         val all = ArrayList<Prepared>()
         groups.forEachIndexed { gi, g -> g.prepared.forEach { groupOf[it.result] = gi; all += it } }
-        val found = ArrayList<Pair<Float, String>>()
+        val found = ArrayList<Triple<Float, Pair<String, String>, String>>()
         for (i in all.indices) for (j in i + 1 until all.size) {
             val a = all[i]
             val b = all[j]
             if (a.result.sourceId == b.result.sourceId || groupOf[a.result] == groupOf[b.result]) continue
+            if (b.key in a.separated) continue
             val v = evaluate(a, b, cfg) ?: continue
             if (v.score < v.threshold - 0.2f) continue
-            val thumb = if (a.hash != null && b.hash != null) hashDistance(a.hash, b.hash).toString() else "-"
+            val thumb = if (a.hash != null && b.hash != null) a.hash.distance(b.hash).toString() else "-"
             // „group”: para pasuje, ale grupa jej nie przyjęła (inny członek, kotwica albo ta sama strona już w grupie).
             val why = if (v.accepted) "group" else "title"
-            found += abs(v.margin) to String.format(java.util.Locale.ROOT, "%.2f<%.2f dur=%d/%d thumb=%s %s/%s (%s) | %s | %s",
+            found += Triple(abs(v.margin), titleKey(a) to titleKey(b), String.format(java.util.Locale.ROOT, "%.2f<%.2f dur=%d/%d thumb=%s %s/%s (%s) | %s | %s",
                 v.score, v.threshold, a.result.durationSec, b.result.durationSec, thumb, a.result.sourceName, b.result.sourceName, why,
-                a.result.title.take(70), b.result.title.take(70))
+                a.result.title.take(70), b.result.title.take(70)))
         }
-        return found.sortedBy { it.first }.take(limit).map { it.second }
+        val used = HashMap<String, Int>()
+        return found.sortedBy { it.first }.filter { (_, titles, _) ->
+            val (x, y) = titles
+            if ((used[x] ?: 0) >= perTitle || (used[y] ?: 0) >= perTitle) return@filter false
+            used[x] = (used[x] ?: 0) + 1
+            if (y != x) used[y] = (used[y] ?: 0) + 1
+            true
+        }.take(limit).map { it.third }
     }
+
+    /**
+     * Filmy bez długości, których długość może rozstrzygnąć o połączeniu: para z innej strony ma wynik najwyżej [margin]
+     * od progu (po obu jego stronach). Od najbliższych progu; pary, w których brakuje tylko jednej długości, mają pierwszeństwo.
+     */
+    fun missingDurations(results: List<SearchResult>, cfg: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, ThumbHash> = emptyMap(), notSame: NotSame = NotSame.EMPTY, margin: Float = 0.2f): List<SearchResult> {
+        if (!cfg.enabled || cfg.criterion != MergeCriterion.BOTH) return emptyList()
+        val all = build(results, cfg, detached, hashes, notSame).flatMap { it.prepared }
+        val need = LinkedHashMap<SearchResult, Float>()
+        for (i in all.indices) for (j in i + 1 until all.size) {
+            val a = all[i]
+            val b = all[j]
+            val missing = listOf(a.result, b.result).filter { it.durationSec <= 0 }
+            if (missing.isEmpty() || a.result.sourceId == b.result.sourceId || b.key in a.separated) continue
+            val v = evaluate(a, b, cfg) ?: continue
+            val distance = abs(v.margin)
+            if (distance > margin) continue
+            val rank = if (missing.size == 1) distance else distance + margin
+            for (r in missing) need[r] = kotlin.math.min(need[r] ?: Float.MAX_VALUE, rank)
+        }
+        return need.entries.sortedBy { it.value }.map { it.key }
+    }
+
+    private fun titleKey(p: Prepared): String = p.stems.sorted().joinToString(" ")
+
+    /**
+     * Grupy, w których połączono wyraźnie różne tytuły (do logu, żeby wyłapać błędne scalenia): liczba wpisów i stron,
+     * zakres długości i różne tytuły. Grupy o takich samych tytułach są pominięte.
+     */
+    fun describeGroups(rows: List<ResultRow>, limit: Int = 40): List<String> =
+        rows.filter { it.sources > 1 }.mapNotNull { row ->
+            val titles = row.members.distinctBy { m -> titleKey(prepare(m)) }
+            if (titles.size < 2) return@mapNotNull null
+            val known = row.members.map { it.durationSec }.filter { it > 0 }
+            val range = if (known.isEmpty()) "-" else "${known.min()}..${known.max()}"
+            "n=${row.sources} sites=${row.sites} dur=$range | " + titles.take(4).joinToString(" | ") { it.title.take(70) }
+        }.take(limit)
 
     /** Reprezentant grupy: wynik z preferowanej strony, a w razie braku wynik o najlepszej trafności. */
     fun representative(members: List<SearchResult>, preferredSourceId: String): SearchResult =

@@ -28,4 +28,11 @@ class ResultFilterTest {
         assertFalse(ResultFilter.isJunk("https://cdn.example.com/video/1/", host, 2))
         assertFalse(ResultFilter.isJunk("https://other.net/video/1/", host, 0))
     }
+    @Test fun foreignLinksDropFromMainListOnlyWhenListIsOwn() {
+        val own = listOf("https://example.com/a-1/", "https://www.example.com/b-2/", "https://ads.net/x")
+        assertTrue(ResultFilter.mostlyOwn(own, host))
+        assertFalse(ResultFilter.mostlyOwn(listOf("https://a.net/1", "https://b.net/2", "https://example.com/3"), host))
+        assertTrue(ResultFilter.isJunk("https://ads.net/x", host, 0, ownList = true))
+        assertFalse(ResultFilter.isJunk("https://cdn.example.com/video/1/", host, 0, ownList = true))
+    }
 }

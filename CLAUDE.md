@@ -24,6 +24,8 @@ Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 
 Pliki powyżej 1000 linii (m.in. `ClintThemeResolver.kt`, `MarkersTestLabController.kt`, `ClintWebView.kt`, `MainActivity.kt`, `SettingsPanes.kt`, `res/values*/strings.xml`): najpierw `grep -n`, potem odczyt potrzebnego zakresu.
 
+Strony testowe odczytu wyników wideo: `tests/video-search/`. Po zmianie `video_search_extract.js` lub `video_search_actions.js` uruchom `node tests/video-search/verify-pages.cjs`; nowe strony dopisuj w `make-pages.cjs`.
+
 ## Pułapki
 
 Te błędy już psuły buildy:

@@ -11,6 +11,7 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
     /** [sources]: pary (nazwa, szablon adresu) w kolejności nadawania aliasów. */
     private val aliases: List<Pair<Regex, String>>
     private val queryForms: List<String>
+    private val cutQuery: Regex?
 
     init {
         val list = ArrayList<Pair<Regex, String>>()
@@ -30,6 +31,21 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
         queryForms = if (q.length < 2) emptyList() else listOf(
             q, URLEncoder.encode(q, "UTF-8"), URLEncoder.encode(q, "UTF-8").replace("+", "%20"), q.replace(' ', '-'), q.replace(' ', '_')
         ).distinct().sortedByDescending { it.length }
+        cutQuery = cutForm(q)
+    }
+
+    /**
+     * Zapytanie ucięte na końcu (log skraca długie napisy) albo zapisane z innymi odstępami: co najmniej 60% liter od
+     * początku, jako osobny fragment tekstu. Null dla krótkich zapytań, bo pasowałyby do zwykłych słów logu.
+     */
+    private fun cutForm(q: String): Regex? {
+        val letters = q.filter { it.isLetterOrDigit() }
+        val must = maxOf(5, (letters.length * 3 + 4) / 5)
+        if (letters.length <= must) return null
+        val gap = "[\\s_+.\\-]{0,3}"
+        val head = letters.take(must).map { Regex.escape(it.toString()) }.joinToString(gap)
+        val tail = letters.drop(must).map { Regex.escape(it.toString()) }.foldRight("") { ch, rest -> "(?:$gap$ch$rest)?" }
+        return Regex("(?<![\\p{L}\\p{N}])$head$tail(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
     }
 
     fun redact(text: String): String {
@@ -39,6 +55,7 @@ internal class VideoSearchLogRedactor(query: String, sources: List<Pair<String, 
         for ((re, alias) in aliases) out = re.replace(out, alias)
         out = DOMAIN.replace(out, "xxx.com")
         for (form in queryForms) out = out.replace(form, "{q}", ignoreCase = true)
+        cutQuery?.let { out = it.replace(out, "{q}") }
         return out
     }
 

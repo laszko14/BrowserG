@@ -240,16 +240,65 @@ class ResultMergerTest {
         val a = r("Morning walk in the city park", 0, "a").copy(thumbUrl = "t1")
         val b = r("City park morning jog and coffee", 0, "b").copy(thumbUrl = "t2")
         assertEquals(listOf(1, 1), sizes(ResultMerger.group(listOf(a, b), name)))
-        val hashes = mapOf("t1" to 0x0F0F_0F0F_0F0F_0F0FL, "t2" to 0x0F0F_0F0F_0F0F_0F0EL)
+        val hashes = mapOf("t1" to ThumbHash(0x0F0F_0F0F_0F0F_0F0FL, 7L), "t2" to ThumbHash(0x0F0F_0F0F_0F0F_0F0EL, 6L))
         assertEquals(listOf(2), sizes(ResultMerger.group(listOf(a, b), name, hashes = hashes)))
+        // Podobny jest tylko jeden z dwóch odcisków: to za mało.
+        val half = mapOf("t1" to ThumbHash(1L, 0L), "t2" to ThumbHash(1L, 0x3FFF_FFFFL))
+        assertEquals(listOf(1, 1), sizes(ResultMerger.group(listOf(a, b), name, hashes = half)))
+    }
+
+    @Test fun separatedVideosStayApartInLaterSearches() {
+        val a = r("Morning walk in the city park", 600, "a").copy(url = "https://a.com/v/1/?utm_source=x")
+        val b = r("Morning walk in the city park", 600, "b").copy(url = "https://www.b.com/v/2")
+        val c = r("Morning walk in the city park", 600, "c").copy(url = "https://c.com/v/3")
+        fun rows(n: NotSame) = ResultMerger.group(listOf(a, b, c), both, notSame = n).map { row -> row.members.map { it.sourceId }.sorted() }
+        assertEquals(listOf(listOf("a", "b", "c")), rows(NotSame.EMPTY))
+        // Wyjęty jeden film: pozostałe dalej razem. Parametry śledzące i „www.” nie zmieniają filmu.
+        assertEquals(listOf(listOf("a", "c"), listOf("b")), rows(NotSame.EMPTY.separate("https://b.com/v/2?utm_medium=y", listOf("https://a.com/v/1", c.url))))
+        assertEquals(listOf(listOf("a"), listOf("b"), listOf("c")), rows(NotSame.EMPTY.separateAll(listOf(a.url, b.url, c.url))))
+        // Wyjęty pierwszy film grupy.
+        assertEquals(listOf(listOf("a"), listOf("b", "c")), rows(NotSame.EMPTY.separate(a.url, listOf(b.url, c.url))))
+    }
+
+    @Test fun oldestSeparationsAreForgottenFirst() {
+        val first = NotSame.EMPTY.separate("https://a.com/1", listOf("https://b.com/1"))
+        val full = first.separate("https://x.com/0", (1..NotSame.MAX_PAIRS - 1).map { "https://y.com/$it" })
+        assertEquals(NotSame.MAX_PAIRS, full.size)
+        assertTrue(full.partnersOf("https://a.com/1").isNotEmpty())
+        val more = full.separate("https://z.com/1", listOf("https://z.com/2"))
+        assertEquals(NotSame.MAX_PAIRS, more.size)
+        assertTrue(more.partnersOf("https://a.com/1").isEmpty())
+        // Ponowiona decyzja jest najnowsza, a film nie może być „inny” od samego siebie.
+        val renewed = full.separate("https://b.com/1", listOf("https://a.com/1")).separate("https://z.com/1", listOf("https://z.com/2", "https://www.z.com/1"))
+        assertTrue(renewed.partnersOf("https://a.com/1").isNotEmpty())
+    }
+
+    @Test fun missingDurationsAreOnlyThoseThatMayDecide() {
+        val a = r("Morning walk in the city park", 600, "a")
+        val b = r("Morning walk in the park", 0, "b").copy(url = "https://b.com/near")
+        val c = r("Cooking soup at home", 0, "c").copy(url = "https://c.com/other")
+        val same = r("Morning walk in the city", 0, "a").copy(url = "https://a.com/same-site")
+        fun urls(cfg: MergeConfig, vararg list: SearchResult) = ResultMerger.missingDurations(list.toList(), cfg).map { it.url }
+        assertEquals(listOf(b.url), urls(both, a, b, c))
+        assertEquals(emptyList<String>(), urls(both, a, same))
+        assertEquals(emptyList<String>(), urls(both.copy(criterion = MergeCriterion.NAME), a, b))
+        assertEquals(emptyList<String>(), urls(both.copy(enabled = false), a, b))
+    }
+
+    @Test fun placeholderThumbnailIsIgnored() {
+        val h = ThumbHash(5L, 9L)
+        val site = listOf("Morning walk in the city park", "Baking bread at home", "Old steam engine restoration")
+            .mapIndexed { i, t -> r(t, 0, "a").copy(url = "https://a.com/$i", thumbUrl = "none") }
+        val other = r("City park morning jog and coffee", 0, "b").copy(thumbUrl = "t2")
+        assertEquals(4, ResultMerger.group(site + other, name, hashes = mapOf("none" to h, "t2" to h)).size)
     }
 
     @Test fun dHashIsStableAndComparable() {
         val gray = IntArray(72) { (it * 37) % 255 }
         val h1 = ResultMerger.dHash(gray)
         val h2 = ResultMerger.dHash(IntArray(72) { gray[it] + 3 })
-        assertEquals(0, ResultMerger.hashDistance(h1, h2))
-        assertTrue(ResultMerger.hashDistance(h1, ResultMerger.dHash(IntArray(72) { 255 - gray[it] })) > 20)
+        assertEquals(0, java.lang.Long.bitCount(h1 xor h2))
+        assertTrue(java.lang.Long.bitCount(h1 xor ResultMerger.dHash(IntArray(72) { 255 - gray[it] })) > 20)
     }
 
     @Test fun joinsBestMatchingMemberNotOnlyAnchor() {
@@ -274,5 +323,27 @@ class ResultMergerTest {
         val near = ResultMerger.nearMisses(listOf(a, b), name)
         assertEquals(1, near.size)
         assertTrue(near.single().contains("Lake house"))
+    }
+    @Test fun queryWordsAloneDoNotJoinDifferentTitles() {
+        val loose = both.copy(titleLevel = 2, queryWords = ResultMerger.queryWords("Anna Nowak"))
+        fun count(a: String, b: String, lengthB: Int) = ResultMerger.group(listOf(r(a, 900, "a"), r(b, lengthB, "b")), loose).size
+        assertEquals(2, count("Anna Nowak gotuje obiad dla rodziny", "Anna Nowak zwiedza Paryż wieczorem latem", 900))
+        // Jedno wspólne słowo spoza zapytania: tylko przy identycznej długości.
+        assertEquals(1, count("Anna Nowak gotuje obiad dla rodziny", "Anna Nowak zwiedza Paryż wieczorem latem sama pociągiem obiad", 900))
+        assertEquals(2, count("Anna Nowak gotuje obiad dla rodziny", "Anna Nowak zwiedza Paryż wieczorem latem sama pociągiem obiad", 901))
+    }
+
+    @Test fun nearMissesDoNotRepeatOneTitle() {
+        val cfg = name.copy(titleLevel = 0)
+        val list = listOf(r("Lake house weekend", 0, "a")) + (1..8).map { r("Lake house weekend ${"alfa beta gamma delta epsilon zeta omega sigma".split(' ')[it - 1]}", 0, "s$it") }
+        val near = ResultMerger.nearMisses(list, cfg.copy(titleLevel = 0))
+        assertTrue(near.count { it.contains("| Lake house weekend |") } <= 3)
+    }
+
+    @Test fun describesGroupsWithDifferentTitlesOnly() {
+        val same = ResultMerger.group(listOf(r("Kot Filemon", 600, "a"), r("Kot Filemon", 600, "b")), both)
+        assertTrue(ResultMerger.describeGroups(same).isEmpty())
+        val other = ResultMerger.group(listOf(r("Wielka przygoda Kowalskiego", 900, "a"), r("Wielka przygoda Kowlaskiego", 901, "b")), both)
+        assertTrue(ResultMerger.describeGroups(other).single().startsWith("n=2 sites=2 dur=900..901"))
     }
 }

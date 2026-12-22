@@ -1,0 +1,10 @@
+{
+ "schema": 1,
+ "url": "https://example.com/search?q=kot",
+ "html": "<!DOCTYPE html>\n<html lang=\"pl\"><head><title>Szukaj</title></head><body><div class=\"box\"><h1>Age verification</h1><p>You must be 18 or older to enter this website.</p><a href=\"/enter\">Enter</a> <a href=\"https://other.example.net/\">Leave</a></div></body></html>",
+ "expected": {
+  "items": 0,
+  "gate": "age",
+  "none": false
+ }
+}

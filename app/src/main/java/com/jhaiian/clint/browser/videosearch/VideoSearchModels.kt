@@ -19,7 +19,9 @@ internal data class SearchSource(
     val enabled: Boolean = true,
     val mode: PagingMode = PagingMode.AUTO,
     val pageStart: Int = 1,
-    val pageStep: Int = 1
+    val pageStep: Int = 1,
+    /** Czy kolejność wyników na stronie coś mówi (sortuje według trafności); wtedy pomaga ustawić naszą listę. */
+    val trustOrder: Boolean = true
 ) {
     val host: String
         get() = runCatching { android.net.Uri.parse(template.replace("{q}", "x").replace("{page}", "1")).host }.getOrNull()
@@ -34,7 +36,10 @@ internal data class SearchSource(
     val hasPagePlaceholder: Boolean get() = template.contains("{page}")
 }
 
-/** Jeden film znaleziony na stronie [sourceId]. [score] to trafność 0..1 względem wpisanego tekstu. */
+/**
+ * Jeden film znaleziony na stronie [sourceId]. [score] to trafność 0..1 względem wpisanego tekstu, [position] to miejsce
+ * na liście tej strony (od 1, liczone przez wszystkie strony wyników), 0 dla bocznych list albo [UNRANKED].
+ */
 internal data class SearchResult(
     val url: String,
     val title: String,
@@ -42,10 +47,16 @@ internal data class SearchResult(
     val durationSec: Int,
     val sourceId: String,
     val sourceName: String,
-    val score: Float
+    val score: Float,
+    val position: Int = 0
 ) {
     /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */
     val normalizedTitle: String by lazy(LazyThreadSafetyMode.NONE) { VideoSearchMatcher.normalize(title) }
+
+    companion object {
+        /** Strona, której kolejności nie bierzemy pod uwagę ([SearchSource.trustOrder]). */
+        const val UNRANKED = -1
+    }
 }
 
 /**
@@ -65,11 +76,33 @@ internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES
 
 /** Etap 2: scalanie wyników z różnych stron w grupy ([ResultMerger]) i sortowanie wierszy. */
 internal object ResultAggregator {
-    fun rows(results: List<SearchResult>, config: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, Long> = emptyMap()): List<ResultRow> =
-        ResultMerger.group(results, config, detached, hashes)
+    fun rows(results: List<SearchResult>, config: MergeConfig, detached: Set<String> = emptySet(), hashes: Map<String, ThumbHash> = emptyMap(), notSame: NotSame = NotSame.EMPTY): List<ResultRow> =
+        ResultMerger.group(results, config, detached, hashes, notSame)
+
+    /** Udział kolejności na stronach w trafności; resztę daje podobieństwo tytułu do zapytania. */
+    private const val ORDER_WEIGHT = 0.15f
+    /** Stała RRF: im większa, tym mniej znaczy różnica między pierwszymi miejscami. */
+    private const val RRF_K = 60f
+    /** Miejsce przyjmowane dla stron bez zaufanej kolejności, żeby nic nie zyskiwały ani nie traciły. */
+    private const val NEUTRAL_POSITION = 20
+
+    /**
+     * Trafność: podobieństwo tytułu plus suma odwrotności miejsc na stronach (Reciprocal Rank Fusion). Film wysoko na
+     * kilku stronach wyprzedza równie pasujący tytuł z dalekiego miejsca; tytuł nadal rozstrzyga o większych różnicach.
+     */
+    private fun byRelevance(rows: List<ResultRow>): List<ResultRow> {
+        val order = rows.map { row ->
+            row.members.groupBy { it.sourceId }.values.sumOf { list ->
+                val best = list.mapNotNull { m -> if (m.position == SearchResult.UNRANKED) NEUTRAL_POSITION else m.position.takeIf { it > 0 } }.minOrNull()
+                if (best == null) 0.0 else 1.0 / (RRF_K + best)
+            }.toFloat()
+        }
+        val top = order.maxOrNull()?.takeIf { it > 0f } ?: 1f
+        return rows.indices.sortedByDescending { i -> (1 - ORDER_WEIGHT) * rows[i].members.maxOf { it.score } + ORDER_WEIGHT * order[i] / top }.map { rows[it] }
+    }
 
     fun sort(rows: List<ResultRow>, sort: ResultSort): List<ResultRow> = when (sort) {
-        ResultSort.RELEVANCE -> rows.sortedByDescending { r -> r.members.maxOf { it.score } }
+        ResultSort.RELEVANCE -> byRelevance(rows)
         ResultSort.DURATION_DESC -> rows.sortedByDescending { it.primary.durationSec }
         ResultSort.DURATION_ASC -> rows.sortedWith(compareBy<ResultRow> { it.primary.durationSec == 0 }.thenBy { it.primary.durationSec })
         ResultSort.SOURCES_DESC -> rows.sortedWith(compareByDescending<ResultRow> { it.sites }.thenByDescending { it.primary.score })
@@ -96,7 +129,12 @@ internal object VideoSearchPrefs {
     const val PREF_MERGE_PREFERRED = "video_search_merge_preferred_source"
     const val PREF_DEFAULT_SORT = "video_search_default_sort"
     const val PREF_LEARNED_PAGING = "video_search_learned_paging"
+    const val PREF_COOLDOWNS = "video_search_cooldowns"
+    const val PREF_LIGHT_TABS = "video_search_light_tabs"
+    const val PREF_FILL_DURATIONS = "video_search_fill_durations"
+    const val PREF_NEEDS_IMAGES = "video_search_needs_images"
     private const val LAST_FILE = "video_search_last.json"
+    private const val NOT_SAME_FILE = "video_search_not_same.json"
 
     const val DEFAULT_LIMIT = 30
     const val DEFAULT_PAGES = 1
@@ -158,7 +196,8 @@ internal object VideoSearchPrefs {
                     add(
                         SearchSource(
                             o.optString("id").ifEmpty { newId() }, o.optString("name").ifBlank { template }, template, o.optBoolean("enabled", true),
-                            PagingMode.parse(o.optString("mode")), o.optInt("start", 1).coerceIn(0, 1), o.optInt("step", 1).coerceIn(1, 1000)
+                            PagingMode.parse(o.optString("mode")), o.optInt("start", 1).coerceIn(0, 1), o.optInt("step", 1).coerceIn(1, 1000),
+                            o.optBoolean("order", true)
                         )
                     )
                 }
@@ -171,7 +210,7 @@ internal object VideoSearchPrefs {
         list.take(MAX_SOURCES).forEach {
             array.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("template", it.template).put("enabled", it.enabled)
-                    .put("mode", it.mode.name).put("start", it.pageStart).put("step", it.pageStep)
+                    .put("mode", it.mode.name).put("start", it.pageStart).put("step", it.pageStep).put("order", it.trustOrder)
             )
         }
         prefs.edit().putString(PREF_SOURCES, array.toString()).apply()
@@ -193,6 +232,44 @@ internal object VideoSearchPrefs {
             learned.pattern?.let { put("pattern", it.template).put("start", it.start).put("step", it.step) }
         })
         prefs.edit().putString(PREF_LEARNED_PAGING, root.toString()).apply()
+    }
+
+    /** Czy po szukaniu sprawdzać brakujące długości na stronach filmów (tylko przy scalaniu po nazwie i długości). */
+    fun fillDurations(prefs: SharedPreferences) = prefs.getBoolean(PREF_FILL_DURATIONS, true)
+
+    /** Czy ukryte karty pomijają obrazki, fonty i filmy. */
+    fun lightTabs(prefs: SharedPreferences) = prefs.getBoolean(PREF_LIGHT_TABS, true)
+
+    /** true: strona gubi miniatury bez wczytywania obrazków; false: sprawdzone, że to nic nie zmienia; null: nie wiadomo. */
+    fun needsImages(prefs: SharedPreferences, id: String): Boolean? = runCatching {
+        JSONObject(prefs.getString(PREF_NEEDS_IMAGES, null) ?: return null).let { if (it.has(id)) it.getBoolean(id) else null }
+    }.getOrNull()
+
+    fun saveNeedsImages(prefs: SharedPreferences, id: String, needs: Boolean?) {
+        val root = runCatching { JSONObject(prefs.getString(PREF_NEEDS_IMAGES, null) ?: "{}") }.getOrDefault(JSONObject())
+        if (needs == null) { if (root.remove(id) == null) return } else root.put(id, needs)
+        prefs.edit().putString(PREF_NEEDS_IMAGES, root.toString()).apply()
+    }
+
+    /** Usunięta albo zmieniona strona: zapomina wszystko, czego aplikacja się o niej nauczyła. */
+    fun forgetSource(prefs: SharedPreferences, id: String) {
+        saveLearnedPaging(prefs, id, null)
+        saveCooldown(prefs, id, null)
+        saveNeedsImages(prefs, id, null)
+    }
+
+    /** Przerwa po odmowie strony; także już miniona, bo jej stopień decyduje o długości następnej. */
+    fun cooldown(prefs: SharedPreferences, id: String): Cooldown? = runCatching {
+        JSONObject(prefs.getString(PREF_COOLDOWNS, null) ?: return null).optJSONObject(id)?.let { Cooldown(it.getLong("u"), it.optInt("l")) }
+    }.getOrNull()
+
+    fun saveCooldown(prefs: SharedPreferences, id: String, cooldown: Cooldown?) {
+        val raw = prefs.getString(PREF_COOLDOWNS, null)
+        if (cooldown == null && raw == null) return
+        val root = runCatching { JSONObject(raw ?: "{}") }.getOrDefault(JSONObject())
+        if (cooldown == null) { if (root.remove(id) == null) return }
+        else root.put(id, JSONObject().put("u", cooldown.until).put("l", cooldown.level))
+        prefs.edit().apply { if (root.length() == 0) remove(PREF_COOLDOWNS) else putString(PREF_COOLDOWNS, root.toString()) }.apply()
     }
 
     fun newId(): String = UUID.randomUUID().toString().take(8)
@@ -238,7 +315,7 @@ internal object VideoSearchPrefs {
         val array = JSONArray()
         results.take(400).forEach {
             array.put(JSONObject().put("u", it.url).put("t", it.title).put("i", it.thumbUrl).put("d", it.durationSec)
-                .put("s", it.sourceId).put("n", it.sourceName).put("c", it.score.toDouble()))
+                .put("s", it.sourceId).put("n", it.sourceName).put("c", it.score.toDouble()).put("p", it.position))
         }
         runCatching { File(context.filesDir, LAST_FILE).writeText(JSONObject().put("q", query).put("r", array).toString()) }
     }
@@ -251,11 +328,20 @@ internal object VideoSearchPrefs {
         val list = buildList {
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
-                add(SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat()))
+                add(SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p")))
             }
         }
         root.optString("q") to list
     }.getOrNull()
+
+    /** Decyzje „to nie ten sam film”. Wywołuj poza głównym wątkiem. */
+    fun loadNotSame(context: Context): NotSame =
+        runCatching { File(context.filesDir, NOT_SAME_FILE).takeIf { it.exists() }?.readText() }.getOrNull()?.let { NotSame.parse(it) } ?: NotSame.EMPTY
+
+    fun saveNotSame(context: Context, value: NotSame) {
+        val file = File(context.filesDir, NOT_SAME_FILE)
+        runCatching { if (value.size == 0) file.delete() else file.writeText(value.toJson()) }
+    }
 
     fun clearLast(context: Context) {
         runCatching { File(context.filesDir, LAST_FILE).delete() }

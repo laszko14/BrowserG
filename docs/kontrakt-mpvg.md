@@ -37,8 +37,6 @@ Kod: `sendPageUrlToMpv` w `browser/markers/MarkedVideosController.kt`.
 
 Ta sama kolejność odtwarzaczy, ale intent zawiera tylko adres strony i `FLAG_ACTIVITY_NEW_TASK`: bez MIME, `headers`, `title` i opisu strumienia. Zadziała tylko wtedy, gdy odtwarzacz sam potrafi znaleźć film na stronie.
 
-**Do sprawdzenia na telefonie:** według analizy MpvG 0.46 ma tę obsługę wyłączoną (`FeatureFlags.YTDL = false`).
-
 ## Przy zmianie kontraktu
 
 1. Uzyskaj zgodę Łukasza i podnieś wersję kontraktu w tym pliku.

@@ -37,4 +37,12 @@ class PageGuessesTest {
         val p = PagePatterns.derive(base, links)!!
         assertEquals("https://example.com/search/?q=kot&from_videos=3&from_albums=4", p.urlFor(3))
     }
+    @Test fun wordpressTriesItsOwnAddressesFirst() {
+        val g = PagePatterns.guesses("https://example.com/?s=kot", 18, wordpress = true)
+        assertEquals(
+            listOf("https://example.com/page/2/?s=kot", "https://example.com/?s=kot&paged=2", "https://example.com/?s=kot&page=2", "https://example.com/?s=kot&start=18"),
+            g.map { it.urlFor(2) }
+        )
+        assertEquals(listOf(true, true, false, false), g.map { PagePatterns.isWordPressPage(it) })
+    }
 }

@@ -20,7 +20,26 @@ internal enum class PagingMode {
 
 /** Powód zakończenia czytania jednej strony (pokazywany przy postępie i w teście). */
 /** [END]: strona sama pokazała koniec wyników (404, strona bez trafień, ostatnia strona bez „Dalej”, „brak wyników”). */
-internal enum class StopReason { NONE, PAGES, LIMIT, NO_PAGINATION, NO_NEW, END, TIMEOUT, ERROR }
+internal enum class StopReason {
+    NONE, PAGES, LIMIT, NO_PAGINATION, NO_NEW, END, TIMEOUT, ERROR,
+    /** Strona działa, ale nie ma nic pasującego do zapytania. */
+    NO_RESULTS,
+    /** Odmowa, wyzwanie dla przeglądarki albo przeciążenie (429). */
+    BLOCKED,
+    /** Strona czeka na zgodę na dane. */
+    CONSENT,
+    /** Strona pyta o wiek. */
+    AGE,
+    /** Kod HTTP 4xx lub 5xx zamiast wyników. */
+    SITE_ERROR,
+    /** Strona się wczytała, ale nie rozpoznaliśmy na niej listy filmów. */
+    UNKNOWN_LAYOUT,
+    /** Strona niedawno odmówiła i do końca przerwy jej nie pytamy ([Cooldowns]). */
+    PAUSED;
+
+    /** Coś, na co użytkownik może zareagować: otworzyć stronę albo ponowić. */
+    val needsAttention: Boolean get() = this == BLOCKED || this == CONSENT || this == AGE || this == SITE_ERROR || this == UNKNOWN_LAYOUT || this == PAUSED
+}
 
 /**
  * Wzorzec adresu kolejnych stron: [template] to pełny adres z `{page}` (opcjonalnie z `{q}`), [start] to wartość dla
@@ -97,8 +116,9 @@ internal object PagePatterns {
      * Zgadywane wzorce kolejnych stron, gdy pierwsza strona wyników nie ma żadnej paginacji: najczęstsze parametry
      * (`page`, `p`), fragmenty ścieżki (`/page/2/`, `/2/`) i przesunięcie wyników (`start`). Silnik sprawdza je po kolei
      * i bierze pierwszy, który dał nowe filmy. [perPage] to liczba pozycji na pierwszej stronie (dla `start`).
+     * [wordpress]: najpierw oba adresy stron WordPressa; `p` pomijamy, bo oznacza tam numer wpisu.
      */
-    fun guesses(current: String, perPage: Int): List<PagePattern> {
+    fun guesses(current: String, perPage: Int, wordpress: Boolean = false): List<PagePattern> {
         val uri = parse(current.substringBefore('#')) ?: return emptyList()
         val params = queryMap(uri.rawQuery)
         val path = uri.rawPath.orEmpty().ifEmpty { "/" }
@@ -111,14 +131,26 @@ internal object PagePatterns {
             val sep = if (query.isEmpty()) "?" else "&"
             out += PagePattern("$origin$path$query$sep$name={page}", start, step)
         }
+        // Ścieżka: /szukaj/?q=x -> /szukaj/page/2/?q=x oraz /szukaj/2/?q=x (bez dublowania istniejącego /page/N).
+        val pagePath = if (Regex("/page/\\d+/?$").containsMatchIn(dir)) null else PagePattern("$origin$dir/page/{page}/$query")
+        if (wordpress) {
+            pagePath?.let { out += it }
+            param("paged")
+            param("page")
+            if (perPage in 5..200) param("start", 0, perPage)
+            return out.distinctBy { it.template }
+        }
         param("page")
         param("p")
-        // Ścieżka: /szukaj/?q=x -> /szukaj/page/2/?q=x oraz /szukaj/2/?q=x (bez dublowania istniejącego /page/N).
-        if (!Regex("/page/\\d+/?$").containsMatchIn(dir)) out += PagePattern("$origin$dir/page/{page}/$query")
+        pagePath?.let { out += it }
         out += PagePattern("$origin$dir/{page}/$query")
         if (perPage in 5..200) param("start", 0, perPage)
         return out.distinctBy { it.template }
     }
+
+    /** Czy [pattern] to własny adres stron WordPressa (`/page/N/` albo `paged=N`): 404 pod oboma oznacza brak kolejnej strony. */
+    fun isWordPressPage(pattern: PagePattern): Boolean =
+        pattern.template.contains("/page/{page}/") || Regex("[?&]paged=\\{page\\}").containsMatchIn(pattern.template)
 
     /** Dopasowanie wartość = start + (n-1)*step; zwraca (start, step) albo null. */
     private fun fit(points: List<Triple<Int, Long, String>>): Pair<Int, Int>? {
@@ -214,7 +246,7 @@ internal object PagePatterns {
  */
 internal object ResultFilter {
     private val AFFILIATE = Regex(
-        "(^|[?&])(aff|aff_id|aff_sub\\d*|affiliate|affiliate_id|campaign|campaign_id|utm_campaign|track|tracking|tour|realdomain|clickid|click_id|subid|sub_id|offer_id)=",
+        "(^|[?&])(aff|aff_id|aff_sub\\d*|affiliate|affiliate_id|campaign|campaign_id|utm_campaign|track|tracking|tour|realdomain|clickid|click_id|subid|sub_id|offer_id|fp_sid)=",
         RegexOption.IGNORE_CASE
     )
     private val NON_VIDEO = setOf(
@@ -224,7 +256,15 @@ internal object ResultFilter {
     )
     private val VIDEO_HINT = setOf("video", "videos", "watch", "v", "embed", "clip", "clips", "movie", "movies", "film", "play", "view")
 
-    fun isJunk(url: String, sourceHost: String, sideGroup: Int): Boolean {
+    /** Czy co najmniej połowa adresów [urls] prowadzi do domeny [sourceHost]: wtedy obce domeny na liście to reklamy. */
+    fun mostlyOwn(urls: List<String>, sourceHost: String): Boolean {
+        val base = registrable(sourceHost.lowercase().removePrefix("www."))
+        if (base.isEmpty() || urls.isEmpty()) return false
+        return urls.count { url -> runCatching { URI(url.trim().replace(" ", "%20")).host }.getOrNull()?.let { registrable(it.lowercase()) } == base } * 2 >= urls.size
+    }
+
+    /** [ownList]: lista strony prowadzi głównie do niej samej ([mostlyOwn]), więc obca domena odpada także w głównej liście. */
+    fun isJunk(url: String, sourceHost: String, sideGroup: Int, ownList: Boolean = false): Boolean {
         val uri = runCatching { URI(url.trim().replace(" ", "%20")) }.getOrNull() ?: return false
         val query = uri.rawQuery.orEmpty()
         if (query.isNotEmpty() && AFFILIATE.containsMatchIn(query)) return true
@@ -233,7 +273,7 @@ internal object ResultFilter {
         if (segments.isNotEmpty() && segments[0] in NON_VIDEO && segments.none { it in VIDEO_HINT }) return true
         val host = uri.host?.lowercase()?.removePrefix("www.").orEmpty()
         val base = sourceHost.lowercase().removePrefix("www.")
-        if (sideGroup > 0 && host.isNotEmpty() && base.isNotEmpty() && registrable(host) != registrable(base)) return true
+        if ((sideGroup > 0 || ownList) && host.isNotEmpty() && base.isNotEmpty() && registrable(host) != registrable(base)) return true
         return false
     }
 

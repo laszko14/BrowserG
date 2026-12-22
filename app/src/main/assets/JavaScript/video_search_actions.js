@@ -6,6 +6,11 @@
     var ACCEPT_TEXT = /^\s*(akceptuj(ę)?( wszystkie)?|zaakceptuj( wszystkie)?|zgadzam się|zgoda|przejdź do serwisu|rozumiem|ok|okay|got it|i agree|agree|accept( all)?( cookies)?|allow( all)?( cookies)?|alle akzeptieren|akzeptieren|tout accepter|accepter|aceptar( todo)?|accetta( tutto)?|aceitar( todos)?|принять( все)?|понятно)\s*[!.]?\s*$/i;
     var CONSENT = /(cookie|consent|gdpr|rodo|cmp|privacy|prywatn|onetrust|didomi|qc-cmp|truste|sp_message|fc-consent)/i;
 
+    var NONE_TEXT = /(no results|no matches|nothing found|nothing matched|no videos (were )?found|\b0 results|brak wyników|brak wynikow|nie znaleziono|nic nie znaleziono|keine ergebnisse|aucun résultat|sin resultados|no se encontraron|nessun risultato|nenhum resultado|ничего не найдено)/i;
+    var AGE = /(are you (at least |over )?18|i am (at least |over )?18|i'm (at least |over )?18|(over|under) (the age of )?18|18 years (of age|old)|18 or older|age verification|verify (that )?you(r age| are)|weryfikacja wieku|potwierdź (swój |że masz )?(wiek|ukończone|18)|(mam|masz) (ukończone |skończone )?18|ukończ\S* 18|(jestem|jesteś) pełnoletni|osób pełnoletnich|volljährig|über 18|(plus de|moins de) 18 ans|mayor(es)? de (18|edad)|maggiorenn|maiores? de 18|(есть|исполнилось) 18)/i;
+    var ENTER_TEXT = /^\s*(enter( site)?|yes\b.*|i agree|agree|continue|i am.*18.*|i'm.*18.*|over 18|18\+|tak\b.*|wejdź.*|wchodzę|mam (ukończone )?18.*|jestem pełnoletni.*|potwierdzam|ja\b.*|oui\b.*|entrer|s[ií]\b.*|entrar|entra|да\b.*|войти)\s*$/i;
+    var COOKIE_TEXT = /(cookie|consent|gdpr|rodo|zgod[aęy]|ciasteczk|datenschutz|confidentialité)/i;
+
     function clean(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
 
     function visible(el) {
@@ -40,6 +45,31 @@
         return false;
     }
 
+    // Rodzaj okna, które zasłania stronę: „age” (pytanie o wiek), „consent” (zgoda na dane) albo nic.
+    function gateOf(el) {
+        var text = clean(el.innerText || el.textContent).slice(0, 3000);
+        if (AGE.test(text)) return 'age';
+        if (COOKIE_TEXT.test(text) || CONSENT.test((el.getAttribute('class') || '') + ' ' + (el.id || ''))) return 'consent';
+        return '';
+    }
+
+    // Dlaczego strona nie pokazuje wyników: okno widoczne teraz, usunięte wcześniej przez overlays() albo cała strona
+    // będąca pytaniem o wiek (krótki tekst i przycisk wejścia). Samo „18+” w stopce niczego nie oznacza.
+    function gate() {
+        var kind = '';
+        var boxes = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]');
+        for (var i = 0; i < boxes.length && kind !== 'age'; i++) if (visible(boxes[i])) kind = gateOf(boxes[i]) || kind;
+        var text = (document.body && document.body.innerText || '');
+        if (kind !== 'age' && text.length < 3000 && AGE.test(text)) {
+            var buttons = document.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"]');
+            for (var j = 0; j < buttons.length && j < 300; j++) {
+                if (ENTER_TEXT.test(labelOf(buttons[j])) && visible(buttons[j])) { kind = 'age'; break; }
+            }
+        }
+        if (kind !== 'age' && window.__bgvsGate) kind = window.__bgvsGate;
+        return { ok: true, gate: kind, none: NONE_TEXT.test(text.slice(0, 20000)), text: text.length };
+    }
+
     // Okienka zgody na cookies i nakładki, które zasłaniają stronę lub blokują przewijanie.
     function overlays() {
         var clicked = 0;
@@ -67,6 +97,7 @@
             if ((big && z >= 10) || (consent && r.height >= 60)) {
                 // Lista wyników nigdy nie jest usuwana: nakładka z wieloma linkami to raczej treść strony.
                 if (el.querySelectorAll('a[href]').length > 25) continue;
+                if (big) { var g = gateOf(el); if (g && window.__bgvsGate !== 'age') window.__bgvsGate = g; }
                 el.remove();
                 removed++;
             }
@@ -134,17 +165,58 @@
         if (ctl) setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 20000);
         var headers = /[?&]mode=async/.test(url) ? { 'X-Requested-With': 'XMLHttpRequest' } : {};
         fetch(url, { credentials: 'include', redirect: 'follow', headers: headers, signal: ctl ? ctl.signal : undefined })
-            .then(function (r) { st.code = r.status; st.url = r.url || url; return r.text(); })
+            .then(function (r) {
+                st.code = r.status; st.ra = r.headers.get('retry-after') || ''; st.cf = /challenge/i.test(r.headers.get('cf-mitigated') || ''); st.url = r.url || url; return r.text(); })
             .then(function (t) { st.html = t; st.s = 'done'; })
             .catch(function (e) { st.s = 'error'; st.err = String(e && e.message || e).slice(0, 80); });
         return { ok: true, id: id };
     }
 
-    // Stan strony do logu przy klikaniu: adres (do porównania), końcówka #, liczba zasobów sieciowych.
+    // Śledzenie ruchu sieci w ukrytej karcie: trwające zapytania skryptów i opuszczanie strony. Dzięki temu aplikacja wie,
+    // że po kliknięciu lub przewinięciu nic się nie dzieje, i nie czeka do końca limitu.
+    function track() {
+        if (window.__bgvsNet) return;
+        var net = window.__bgvsNet = { pending: 0, leaving: false };
+        try { performance.setResourceTimingBufferSize(5000); } catch (e) {}
+        try { window.addEventListener('beforeunload', function () { net.leaving = true; }); } catch (e) {}
+        try {
+            var send = XMLHttpRequest.prototype.send;
+            XMLHttpRequest.prototype.send = function () {
+                var xhr = this;
+                net.pending++;
+                xhr.addEventListener('loadend', function () { net.pending--; }, { once: true });
+                try { return send.apply(xhr, arguments); } catch (e) { net.pending--; throw e; }
+            };
+        } catch (e) {}
+        try {
+            var original = window.fetch;
+            if (typeof original === 'function') window.fetch = function () {
+                net.pending++;
+                var done = function () { net.pending--; };
+                var p;
+                try { p = original.apply(window, arguments); } catch (e) { done(); throw e; }
+                p.then(done, done);
+                return p;
+            };
+        } catch (e) {}
+    }
+
+    // Stan strony przy klikaniu i czekaniu: adres (do porównania), końcówka #, liczba zasobów sieciowych, trwające zapytania.
     function state() {
         var res = 0;
         try { res = performance.getEntriesByType('resource').length; } catch (e) {}
-        return { ok: true, url: location.href.split('#')[0], hash: location.hash.length, res: res };
+        var net = window.__bgvsNet || { pending: 0, leaving: false };
+        return {
+            ok: true, url: location.href.split('#')[0], hash: location.hash.length, res: res,
+            busy: net.leaving || net.pending > 0 || document.readyState !== 'complete'
+        };
+    }
+
+    // Element, na który strona może zareagować: link, przycisk albo coś z obsługą kliknięcia (kursor „łapka”).
+    function clickable(el) {
+        if (!el || !visible(el)) return false;
+        if (el.matches('a[href], a[data-parameters], button, [role="button"], [data-parameters], [onclick]')) return true;
+        return getComputedStyle(el).cursor === 'pointer';
     }
 
     // Paginacja skryptem (adres się nie zmienia): klika w bloku paginacji numer [n] albo „Następna”.
@@ -161,20 +233,24 @@
                 if (t === String(n)) {
                     // Najgłębszy klikalny element z tym numerem (link w li, a nie samo li).
                     var inner = el.querySelector('a, button, [role="button"], [data-parameters]');
-                    target = inner && clean(inner.textContent) === t ? inner : el;
+                    var hit = inner && clean(inner.textContent) === t ? inner : el;
+                    if (!clickable(hit)) continue;
+                    target = hit;
                     break;
                 }
                 var label = clean(el.getAttribute('aria-label') || el.getAttribute('title') || t);
                 var cls = String(el.getAttribute('class') || '');
                 if (!nextEl && (/^(next|następna|nastepna|dalej|›|»|>|→)( page| strona)?$/i.test(label) || /(^|\s|-|_)next(\s|-|_|$)/i.test(cls))) {
-                    nextEl = el.querySelector('a, button, [role="button"], [data-parameters]') || el;
+                    // Na ostatniej stronie „Następna” bywa ukryta albo jest samym napisem: takiej nie klikamy.
+                    var cand = el.querySelector('a, button, [role="button"], [data-parameters]') || el;
+                    if (clickable(cand) && !disabled(cand)) nextEl = cand;
                 }
             }
         }
         var el2 = target || nextEl;
         if (!el2) return { ok: false };
         click(el2);
-        return { ok: true, label: clean(el2.textContent).slice(0, 12), by: target ? 'number' : 'next' };
+        return { ok: true, label: clean(el2.textContent).slice(0, 12), by: target ? 'number' : 'next', tag: el2.tagName.toLowerCase() };
     }
 
     // Nazwa strony w krótkich napisach do logu zamieniana na [site] (host, og:site_name, końcówka tytułu).
@@ -322,7 +398,7 @@
             vw: window.innerWidth, dpr: String(window.devicePixelRatio || 1), iframes: document.querySelectorAll('iframe').length,
             videos: document.querySelectorAll('video').length, forms: document.forms.length,
             inputs: document.querySelectorAll('input[type="search"], input[name*="q" i], input[name="s"]').length,
-            none: /(no results|nothing found|no videos found|brak wyników|brak wynikow|nie znaleziono|keine ergebnisse|aucun résultat|ничего не найдено)/i.test(text),
+            none: NONE_TEXT.test(text),
             age: /(i am 18|i'm 18|over 18|18\+|mam 18|jestem pełnoletni|enter the site|wejdź na stronę)/i.test(text.slice(0, 4000)),
             fixed: fixed, cards: cards, paging: paging.join(' ') || '-'
         };
@@ -349,6 +425,7 @@
 
     try {
         if (action === 'overlays') return overlays();
+        if (action === 'more' || action === 'scroll' || /^page:/.test(action)) track();
         if (action === 'more') return more();
         if (action === 'scroll') return scroll();
         if (action === 'lazy') return lazy();
@@ -356,6 +433,7 @@
         if (action === 'step') return step();
         if (action === 'diag') return diag();
         if (action === 'probe') return probe();
+        if (action === 'gate') return gate();
         if (action === 'fetch') return startFetch(String(window.__bgvsArg || ''));
         if (action === 'state') return state();
         if (/^page:\d+$/.test(action)) return page(parseInt(action.slice(5), 10));
