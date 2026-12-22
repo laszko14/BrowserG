@@ -60,6 +60,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -110,9 +111,11 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
         ) {
             Icon(Icons.Filled.Search, null, tint = colors.secondaryText, modifier = Modifier.size(20.dp))
             Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                if (c.query.isEmpty()) Text(searchHint(c.mode), color = colors.secondaryText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (c.query.isEmpty()) Text(searchHint(c.filters), color = colors.secondaryText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val partColors = partColors()
+                val painted = remember(c.parts, partColors) { PartsTransformation(c.parts, partColors) }
                 BasicTextField(
-                    value = c.query, onValueChange = { c.query = it.take(200) }, singleLine = true,
+                    value = c.typed, onValueChange = c::edit, singleLine = true, visualTransformation = painted,
                     textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp), cursorBrush = SolidColor(colors.primary),
                     modifier = Modifier.fillMaxWidth().focusRequester(requester),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -120,7 +123,7 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
                 )
             }
             if (c.query.isNotEmpty() && !c.searching) {
-                IconButton(onClick = { c.query = "" }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { c.clearField() }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Filled.Close, null, tint = colors.secondaryText, modifier = Modifier.size(18.dp))
                 }
             }
@@ -132,7 +135,7 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
                     stringResource(if (c.searching) R.string.video_search_stop else R.string.video_search_button), tint = colors.onPrimary, modifier = Modifier.size(20.dp))
             }
         }
-        SearchModeBar(c, submit)
+        SearchFilterBar(c)
         SourceChips(c)
         LaunchedEffect(c.query) { delay(400); c.warmUp() }
         if (c.progress.isNotEmpty()) ProgressList(c)
@@ -181,15 +184,16 @@ private fun EmptySources(onSettings: () -> Unit) {
 }
 
 @Composable
-internal fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Chip(text: String, selected: Boolean, tint: Color? = null, onClick: () -> Unit) {
     val colors = LocalClintColors.current
+    val accent = tint ?: colors.primary
     val shape = RoundedCornerShape(50)
     Box(
-        Modifier.clip(shape).background(if (selected) colors.primary.copy(alpha = 0.18f) else Color.Transparent)
-            .border(1.dp, if (selected) colors.primary else colors.divider, shape).clickable(onClick = onClick)
+        Modifier.clip(shape).background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
+            .border(1.dp, if (selected) accent else colors.divider, shape).clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text, color = if (selected) colors.primary else colors.onSurface, fontSize = 12.sp, maxLines = 1)
+        Text(text, color = if (selected) accent else colors.onSurface, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -328,7 +332,7 @@ private fun HistoryList(c: VideoSearchController, onPick: (String) -> Unit) {
         items(c.history, key = { it.query }) { entry ->
             Row(Modifier.fillMaxWidth().clickable { onPick(entry.query) }.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.History, null, tint = colors.secondaryText, modifier = Modifier.size(18.dp))
-                Text(entry.query, color = colors.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(historyText(entry.query), color = colors.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp))
                 IconButton(onClick = { c.deleteHistory(entry) }, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Filled.Close, stringResource(R.string.video_search_history_delete), tint = colors.secondaryText, modifier = Modifier.size(18.dp))
@@ -368,7 +372,7 @@ private fun ResultList(c: VideoSearchController) {
         }
         item(key = "filter") { FilterSummary(c) }
         resultRows(c, rows)
-        if (rows.isEmpty() && !c.searching && c.unsureRows.size + c.otherRows.size > 0) {
+        if (rows.isEmpty() && !c.searching && c.unsureRows.size + c.noWordsRows.size + c.otherRows.size > 0) {
             item(key = "none-confirmed") {
                 Text(stringResource(R.string.video_search_none_confirmed), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
             }
@@ -380,6 +384,12 @@ private fun ResultList(c: VideoSearchController) {
                 ResultSectionHeader(stringResource(R.string.video_search_unsure, c.unsureRows.size), stringResource(R.string.video_search_unsure_help), open) { c.unsureOpen = !open }
             }
             if (open) resultRows(c, c.unsureRows)
+        }
+        if (c.noWordsRows.isNotEmpty()) {
+            item(key = "no-words") {
+                ResultSectionHeader(stringResource(R.string.video_search_no_words, c.noWordsRows.size), stringResource(R.string.video_search_no_words_help), c.noWordsOpen) { c.noWordsOpen = !c.noWordsOpen }
+            }
+            if (c.noWordsOpen) resultRows(c, c.noWordsRows)
         }
         if (c.otherRows.isNotEmpty()) {
             item(key = "other") {
@@ -404,11 +414,12 @@ private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<Result
         // Przy filtrze długości film bez podanego czasu zostaje, ale jest to widoczne.
         val unknown = c.filter.byDuration && row.members.none { it.durationSec > 0 }
         val proof = proofLabel(row.proof, c.searchedByPerson)
+        val title = markedTitle(row.primary.title, c.request)
         if (row.sources == 1) {
-            ResultItem(row.primary, badge = 0, proof = proof, unknownDuration = unknown, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
+            ResultItem(row.primary, title, badge = 0, proof = proof, unknownDuration = unknown, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
         } else {
             val open = row.key in c.expanded
-            ResultItem(row.primary, badge = row.sources, proof = proof, sites = row.sites, unknownDuration = unknown, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
+            ResultItem(row.primary, title, badge = row.sources, proof = proof, sites = row.sites, unknownDuration = unknown, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
             if (open) GroupSources(c, row)
         }
     }
@@ -425,7 +436,7 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow) {
                 Column(Modifier.weight(1f)) {
                     Text(m.sourceName + if (m.durationSec > 0) " · " + formatDuration(m.durationSec) else "", color = colors.primary, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(m.title, color = colors.onSurface, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(markedTitle(m.title, c.request), color = colors.onSurface, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (row.sources > 2) {
                     IconButton(onClick = { c.separate(row, m) }, modifier = Modifier.size(32.dp)) {
@@ -445,7 +456,7 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null) {
+private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null) {
     val colors = LocalClintColors.current
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -469,7 +480,7 @@ private fun ResultItem(r: SearchResult, badge: Int, onClick: () -> Unit, onLongC
             }
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(r.title, color = colors.onSurface, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = colors.onSurface, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 (if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName) + (if (proof != null) " · $proof" else "") + if (unknownDuration) " · " + stringResource(R.string.video_search_filter_unknown) else "",
                 color = colors.secondaryText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)

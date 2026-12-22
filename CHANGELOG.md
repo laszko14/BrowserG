@@ -4,6 +4,15 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.56 (versionCode 65)
+
+- Szukaj wideo: filtry „Aktorka”, „Tytuł” i „Tagi” można włączyć razem, a wszystko wpisuje się w jedno pole. Na głównej liście są tylko filmy pasujące do wszystkich włączonych filtrów. „Wszystko” działa jak dotąd.
+- Szukaj wideo: wpisany tekst ma kolory: aktorka zielony, słowa z tytułu czerwony, tagi niebieski, a wykluczone słowa są przekreślone. Te same kolory są w tytułach wyników i w historii.
+- Szukaj wideo: pod polem widać rozpoznane fragmenty. Dotknięcie zmienia rodzaj, a aplikacja zapamiętuje poprawkę.
+- Szukaj wideo: aplikacja rozpoznaje i podpowiada nazwiska oraz tagi z historii, z opisów znalezionych filmów i ze spisów odczytanych przez „Sprawdź stronę”. Lista zostaje w telefonie i znika przy czyszczeniu historii.
+- Szukaj wideo: przy aktorce i słowach z tytułu strony dostają też drugie zapytanie, z nazwiskiem i słowami razem.
+- Szukaj wideo: filmy, w których tytule brakuje szukanych słów, są w zwijanej sekcji „Bez szukanych słów”, zamiast znikać. Przy szukaniu aktorki słowo podane tylko jako tag już nie wystarcza; do tego służy filtr tagów.
+
 # 0.9.55 (versionCode 64)
 
 - Szukaj wideo: „Sprawdź stronę” w ustawieniach stron. Aplikacja sama przechodzi przez stronę i pokazuje, co działa: wejście, wyszukiwarka, filmy z miniaturami i długościami, kolejne strony, strona filmu, aktorki, tagi i szybkie pobieranie. Słowa do prób bierze z tytułów na stronie, można też wpisać własne.

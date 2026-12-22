@@ -105,7 +105,7 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
 
     fun persist(list: List<SearchSource>) { sources = list; VideoSearchPrefs.saveSources(prefs, list) }
 
-    val check = remember(tester) { tester?.let { SiteCheckModel(it, prefs, { sources }, ::persist) } }
+    val check = remember(tester) { tester?.let { SiteCheckModel(context, it, prefs, { sources }, ::persist) } }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     if (check?.open != null) {
         SiteCheckScreen(check, prefs, onTest = { check.stop(); testTarget = it }, onManual = { origin ->

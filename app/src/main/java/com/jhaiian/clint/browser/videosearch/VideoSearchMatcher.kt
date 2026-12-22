@@ -53,6 +53,15 @@ internal object VideoSearchMatcher {
         return q.filter { it.length > 2 }.ifEmpty { q }.all { bestWord(it, t) >= 0.8f }
     }
 
+    fun hasAny(query: String, text: String): Boolean {
+        val q = tokens(query)
+        val t = tokens(text)
+        return q.filter { it.length > 2 }.ifEmpty { q }.any { bestWord(it, t) >= 0.8f }
+    }
+
+    /** Czy słowo z zapytania pasuje do słowa z tytułu, według tych samych zasad co [hasAll]. */
+    fun matches(word: String, titleWord: String): Boolean = bestWord(word, listOf(titleWord)) >= 0.8f
+
     private fun bestWord(word: String, titleWords: List<String>): Float {
         var best = 0f
         for (candidate in titleWords) {

@@ -13,7 +13,7 @@
     <string name="video_search_history">Historia wyszukiwań</string>
     <string name="video_search_history_empty">Brak wyszukiwań</string>
     <string name="video_search_history_clear">Wyczyść historię</string>
-    <string name="video_search_history_clear_message">Usunąć całą historię wyszukiwań?</string>
+    <string name="video_search_history_clear_message">Usunąć całą historię wyszukiwań? Znikną też zapamiętane nazwiska i tagi.</string>
     <string name="video_search_history_delete">Usuń z historii</string>
     <string name="video_search_history_cleared">Wyczyszczono historię wyszukiwań</string>
     <string name="video_search_results_cleared">Wyczyszczono ostatnie wyniki</string>
@@ -185,7 +185,6 @@
     <string name="video_search_hint_person">Imię i nazwisko</string>
     <string name="video_search_hint_title">Słowa z tytułu</string>
     <string name="video_search_hint_tag">Tagi po przecinku</string>
-    <string name="video_search_hint_extra">Słowa z filmu, #tag, -bez</string>
     <string name="video_search_people_all">Wszystkie</string>
     <string name="video_search_people_any">Dowolna</string>
     <string name="video_search_proof_title">w tytule</string>
@@ -324,4 +323,11 @@
     <string name="video_search_pick_found_films">Zaznaczone filmy: %1$d. Zapisz, jeśli to cała lista.</string>
     <string name="video_search_pick_found_next">Zaznaczony przycisk dalszych wyników.</string>
     <string name="video_search_pick_found_section">Adres działu: %1$s</string>
+    <string name="video_search_hint_parts">Aktorka, słowa z tytułu, #tag, -bez</string>
+    <string name="video_search_part_person">aktorka</string>
+    <string name="video_search_part_title">tytuł</string>
+    <string name="video_search_part_tag">tag</string>
+    <string name="video_search_parts_help">Zły kolor? Dotknij etykiety, żeby zmienić rodzaj.</string>
+    <string name="video_search_no_words">Bez szukanych słów (%1$d)</string>
+    <string name="video_search_no_words_help">Reszta się zgadza, ale w tytule brakuje wpisanych słów.</string>
 </resources>

@@ -13,7 +13,7 @@
     <string name="video_search_history">Search history</string>
     <string name="video_search_history_empty">No searches yet</string>
     <string name="video_search_history_clear">Clear history</string>
-    <string name="video_search_history_clear_message">Delete the whole search history?</string>
+    <string name="video_search_history_clear_message">Delete the whole search history? Remembered names and tags will be removed too.</string>
     <string name="video_search_history_delete">Remove from history</string>
     <string name="video_search_history_cleared">Search history cleared</string>
     <string name="video_search_results_cleared">Last results cleared</string>
@@ -185,7 +185,6 @@
     <string name="video_search_hint_person">First and last name</string>
     <string name="video_search_hint_title">Words from the title</string>
     <string name="video_search_hint_tag">Tags, separated by commas</string>
-    <string name="video_search_hint_extra">Words from the video, #tag, -without</string>
     <string name="video_search_people_all">All of them</string>
     <string name="video_search_people_any">Any of them</string>
     <string name="video_search_proof_title">in the title</string>
@@ -324,4 +323,11 @@
     <string name="video_search_pick_found_films">Videos marked: %1$d. Save if this is the whole list.</string>
     <string name="video_search_pick_found_next">Button for more results marked.</string>
     <string name="video_search_pick_found_section">Section address: %1$s</string>
+    <string name="video_search_hint_parts">Actress, title words, #tag, -without</string>
+    <string name="video_search_part_person">actress</string>
+    <string name="video_search_part_title">title</string>
+    <string name="video_search_part_tag">tag</string>
+    <string name="video_search_parts_help">Wrong color? Tap a label to change its kind.</string>
+    <string name="video_search_no_words">Without the searched words (%1$d)</string>
+    <string name="video_search_no_words_help">The rest matches, but the title lacks the words you typed.</string>
 </resources>

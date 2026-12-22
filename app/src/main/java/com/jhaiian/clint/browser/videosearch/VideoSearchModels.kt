@@ -80,7 +80,7 @@ internal data class ResultRow(val primary: SearchResult, val alternates: List<Se
     val sites: Int get() = members.distinctBy { it.sourceId }.size
     val members: List<SearchResult> get() = listOf(primary) + alternates
     /** Dowód całej grupy: wystarczy jedna strona, która potwierdza osobę lub tag. */
-    val proof: Proof get() = members.minBy { if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 1 else 2 }.proof
+    val proof: Proof get() = members.minBy { if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 1 else if (it.proof == Proof.NO_WORDS) 2 else 3 }.proof
 }
 
 internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE }
@@ -133,6 +133,7 @@ internal object VideoSearchPrefs {
     const val PREF_SENSITIVITY = "video_search_sensitivity"
     const val PREF_PARALLEL = "video_search_parallel"
     const val PREF_HISTORY = "video_search_history"
+    const val PREF_FILTERS = "video_search_filters"
     const val PREF_MERGE_ENABLED = "video_search_merge_enabled"
     const val PREF_MERGE_CRITERION = "video_search_merge_criterion"
     const val PREF_MERGE_TITLE_LEVEL = "video_search_merge_title_level"
@@ -329,6 +330,12 @@ internal object VideoSearchPrefs {
     fun saveSelected(prefs: SharedPreferences, ids: Set<String>?) {
         prefs.edit().apply { if (ids == null) remove(PREF_SELECTED) else putString(PREF_SELECTED, ids.joinToString(",")) }.apply()
     }
+
+    /** Ostatnio włączone filtry; pusty zbiór to „Wszystko”. */
+    fun filters(prefs: SharedPreferences): Set<PartKind> =
+        prefs.getString(PREF_FILTERS, null).orEmpty().split(',').mapNotNull { PartKind.parse(it) }.filter { it in PartKind.FILTERS }.toSet()
+
+    fun saveFilters(prefs: SharedPreferences, filters: Set<PartKind>) = prefs.edit().putString(PREF_FILTERS, filters.joinToString(",") { it.name }).apply()
 
     fun history(prefs: SharedPreferences): List<SearchHistoryEntry> {
         val raw = prefs.getString(PREF_HISTORY, null) ?: return emptyList()

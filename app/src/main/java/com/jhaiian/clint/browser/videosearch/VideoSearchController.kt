@@ -5,9 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.widget.Toast
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.jhaiian.clint.BuildConfig
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.markers.sendPageUrlToMpv
@@ -29,12 +32,20 @@ internal class VideoSearchController(
 ) {
     var engine: VideoSearchEngine? = null
 
-    /** Pola ekranu: główne [query], dodatkowe słowa przy szukaniu osoby, tryb i „Dowolna” z kilku osób. */
-    var query by mutableStateOf("")
-    var extra by mutableStateOf("")
-    var mode by mutableStateOf(SearchMode.ALL)
+    /** Pole szukania razem z kursorem, włączone filtry (żaden = „Wszystko”) i „Dowolna” z kilku osób. */
+    var typed by mutableStateOf(TextFieldValue(""))
+        private set
+    val query: String get() = typed.text
+    var filters by mutableStateOf(VideoSearchPrefs.filters(prefs))
+        private set
     var anyPerson by mutableStateOf(false)
-    private val form: SearchForm get() = SearchForm(mode, query, if (mode == SearchMode.PERSON) extra else "", mode == SearchMode.PERSON && anyPerson)
+    /** Rodzaje poprawione dotknięciem w bieżącym tekście i całe nazwy, które okazały się słowami z tytułu. */
+    private var pins by mutableStateOf<Map<String, PartKind>>(emptyMap())
+    private var demoted: Set<String> = emptySet()
+    private var known by mutableStateOf(KnownNames())
+    /** Rozpoznane fragmenty tekstu w polu, w kolejności. */
+    val parts: List<TextPart> by derivedStateOf { SearchSplitter.split(typed.text, filters, pins, known) }
+    private val form: SearchForm get() = SearchSplitter.form(query, filters, parts, anyPerson)
     var sources by mutableStateOf<List<SearchSource>>(emptyList())
     var selected by mutableStateOf<Set<String>?>(null)
     var progress by mutableStateOf<Map<String, SourceProgress>>(emptyMap())
@@ -71,6 +82,10 @@ internal class VideoSearchController(
     /** Rozwinięcie tych sekcji: null, dopóki użytkownik nie zdecyduje sam. */
     var unsureOpen by mutableStateOf<Boolean?>(null)
     var otherOpen by mutableStateOf(false)
+    /** Filmy szukanej osoby albo tagu bez szukanych słów w tytule. */
+    var noWordsRows by mutableStateOf<List<ResultRow>>(emptyList())
+        private set
+    var noWordsOpen by mutableStateOf(false)
     /** Filtry gotowej listy (do zamknięcia ekranu) i liczba pozycji przed filtrowaniem. */
     var filter by mutableStateOf(ViewFilter())
         private set
@@ -91,7 +106,8 @@ internal class VideoSearchController(
     private var activeRuns = 0
     /** Ostatnie zapytanie: tak jak je wpisano, rozłożone na części i sam tekst wysyłany do stron. */
     private var lastInput = ""
-    private var request = SearchRequest.plain("")
+    var request by mutableStateOf(SearchRequest.plain(""))
+        private set
     private val lastQuery: String get() = request.siteText
     /** Tryb ostatniego szukania; pola na ekranie mogły się już zmienić. */
     val searchedByPerson: Boolean get() = request.mode == SearchMode.PERSON
@@ -116,6 +132,8 @@ internal class VideoSearchController(
         sources = VideoSearchPrefs.sources(prefs)
         selected = VideoSearchPrefs.selectedIds(prefs)?.filterTo(mutableSetOf()) { id -> sources.any { it.id == id } }
         history = VideoSearchPrefs.history(prefs)
+        // Także po powrocie z ustawień, gdzie „Sprawdź stronę” dopisuje nazwy ze spisów.
+        scope.launch { known = withContext(Dispatchers.IO) { SearchNames.load(context) } }
         scope.launch {
             // Także po powrocie z ustawień, gdzie decyzje można wyczyścić.
             val saved = withContext(Dispatchers.IO) { VideoSearchPrefs.loadNotSame(context) }
@@ -127,7 +145,12 @@ internal class VideoSearchController(
             scope.launch {
                 val last = withContext(Dispatchers.IO) { VideoSearchPrefs.loadLast(context) }
                 if (last != null && results.isEmpty() && !searching) {
-                    if (query.isEmpty()) fill(SearchForm.parse(last.first))
+                    if (query.isEmpty()) {
+                        val chosen = filters
+                        fill(SearchForm.parse(last.first))
+                        // Włączone wcześniej filtry zostają, jeśli obejmują ostatnie szukanie.
+                        if (filters.isNotEmpty() && chosen.containsAll(filters)) filters = chosen
+                    }
                     rememberQuery(last.first)
                     results = last.second
                     searched = true
@@ -183,10 +206,10 @@ internal class VideoSearchController(
     }
 
     /** Liczba wyników każdej strony (do chipów). */
-    fun countsBySource(): Map<String, Int> = results.filter { it.proof != Proof.OTHER }.groupingBy { it.sourceId }.eachCount()
+    fun countsBySource(): Map<String, Int> = results.filter { !it.proof.hidden }.groupingBy { it.sourceId }.eachCount()
 
-    /** Znalezione filmy bez tych, które strona przypisuje komuś innemu. */
-    val foundCount: Int get() = results.count { it.proof != Proof.OTHER }
+    /** Znalezione filmy bez tych, które na pewno nie pasują. */
+    val foundCount: Int get() = results.count { !it.proof.hidden }
 
     /** „Wyczyść wyszukiwanie”: zatrzymuje szukanie i wraca do pustego ekranu, bez zapisanych ostatnich wyników. */
     fun clearSearch() {
@@ -197,8 +220,7 @@ internal class VideoSearchController(
         scope.launch(saver) { VideoSearchCache.remove(context, cleared) }
         activeRuns = 0
         searching = false
-        query = ""
-        extra = ""
+        clearField()
         rememberQuery("")
         expanded = emptySet()
         clearLastResults()
@@ -210,31 +232,92 @@ internal class VideoSearchController(
     }
 
     private fun fill(form: SearchForm) {
-        mode = form.mode
-        query = form.main
-        extra = form.extra
+        val r = SearchSplitter.restore(form)
+        pins = r.pins
+        demoted = emptySet()
+        filters = r.filters
+        typed = TextFieldValue(r.text, TextRange(r.text.length))
         anyPerson = form.any
     }
 
-    /** Szuka tego, co jest w polach. */
-    fun search() { if (!SearchRequest(form).isEmpty) search(form.toText()) }
-
-    /** Osoby z wcześniejszych szukań pasujące do wpisywanej nazwy (ostatniej po przecinku). */
-    fun peopleHints(): List<String> {
-        if (mode != SearchMode.PERSON) return emptyList()
-        val typed = VideoSearchMatcher.normalize(query.substringAfterLast(','))
-        val used = SearchForm.parts(query).map { VideoSearchMatcher.normalize(it) }
-        return history.map { SearchForm.parse(it.query) }.filter { it.mode == SearchMode.PERSON }.flatMap { SearchForm.parts(it.main) }
-            .distinctBy { VideoSearchMatcher.normalize(it) }.filter { VideoSearchMatcher.normalize(it).let { n -> n !in used && (typed.isEmpty() || typed in n) } }.take(5)
+    fun edit(value: TextFieldValue) {
+        typed = if (value.text.length <= MAX_TEXT) value else value.text.take(MAX_TEXT).let { TextFieldValue(it, TextRange(it.length)) }
     }
 
-    fun pickPerson(name: String) {
-        val before = query.substringBeforeLast(',', "").trim()
-        query = if (before.isEmpty()) name else "$before, $name"
+    fun clearField() {
+        typed = TextFieldValue("")
+        pins = emptyMap()
+        demoted = emptySet()
+    }
+
+    /** Włącza lub wyłącza filtr; null to „Wszystko”, czyli szukanie bez podziału. */
+    fun toggleFilter(kind: PartKind?) {
+        filters = if (kind == null) emptySet() else if (kind in filters) filters - kind else filters + kind
+        VideoSearchPrefs.saveFilters(prefs, filters)
+    }
+
+    /** Dotknięcie etykiety: fragment zmienia się w następny z włączonych rodzajów. */
+    fun changeKind(part: TextPart) {
+        val next = SearchSplitter.nextKind(part.kind, filters)
+        if (next == part.kind) return
+        if (part.marked) {
+            // Znak # wygrywa z każdą poprawką, więc przy zmianie rodzaju znika z tekstu.
+            val bare = if (part.quoted) query.substring(part.start + 1, part.end) else part.name
+            val at = part.start + bare.length
+            typed = TextFieldValue(query.replaceRange(part.start, part.end, bare), TextRange(at))
+        }
+        val norm = VideoSearchMatcher.normalize(part.name)
+        demoted = if (next == PartKind.TITLE && ' ' in norm) demoted + norm else demoted - norm
+        pins = SearchSplitter.repin(pins, part.name, next)
+    }
+
+    /** Zapamiętuje nazwy i poprawki z właśnie wysłanego tekstu, żeby następnym razem od razu miały właściwy kolor. */
+    private fun learn(form: SearchForm) {
+        if (filters.isEmpty()) return
+        val all = PartKind.FILTERS.toSet()
+        val text = " ${VideoSearchMatcher.normalize(query)} "
+        updateNames { old ->
+            var names = old.plus(form.people, form.tagNames)
+            parts.forEach { p ->
+                val norm = VideoSearchMatcher.normalize(p.name)
+                val sure = norm in pins || (p.kind == PartKind.PERSON && ' ' !in norm && parts.size > 1)
+                if (sure && p.kind != PartKind.EXCLUDED && names.kindOf(norm, all).let { it != p.kind && (it != null || p.kind != PartKind.TITLE) }) names = names.withFix(norm, p.kind)
+            }
+            demoted.filter { " $it " in text }.fold(names) { n, phrase -> n.withFix(phrase, PartKind.TITLE) }
+        }
+    }
+
+    private fun updateNames(change: (KnownNames) -> KnownNames) { known = SearchNames.update(context, change) }
+
+    /** Szuka tego, co jest w polu. */
+    fun search() {
+        val f = form
+        if (SearchRequest(f).isEmpty) return
+        learn(f)
+        search(f.toText(), refill = false)
+    }
+
+    /** Podpowiedzi dla nazwy wpisywanej przy kursorze; w pustym polu osoby z ostatnich szukań. */
+    fun hints(): List<Pair<PartKind, String>> {
+        if (filters.isEmpty()) return emptyList()
+        if (query.isBlank()) return if (PartKind.PERSON !in filters) emptyList() else history.asSequence().flatMap { SearchForm.parse(it.query).people }
+            .distinctBy { VideoSearchMatcher.normalize(it) }.take(5).map { PartKind.PERSON to it }.toList()
+        return if (typed.selection.collapsed) SearchSplitter.hints(query, typed.selection.end, filters, known)?.second.orEmpty() else emptyList()
+    }
+
+    fun pickHint(kind: PartKind, name: String) {
+        val text = query
+        val range = if (text.isBlank()) text.indices else SearchSplitter.hints(text, typed.selection.end, filters, known)?.first ?: return
+        // Przecinek w nazwie rozdzieliłby ją na dwie.
+        val clean = name.replace(Regex("[,;|\"„“”«»#]"), " ").trim().replace(Regex("\\s+"), " ")
+        val rest = text.substring((range.last + 1).coerceIn(0, text.length)).trimStart()
+        val head = text.substring(0, range.first.coerceIn(0, text.length)) + clean + " "
+        pins = SearchSplitter.repin(pins, clean, kind)
+        typed = TextFieldValue(head + rest, TextRange(head.length))
     }
 
     /** Szuka jeszcze raz tego samego, z pominięciem pamięci wyników. */
-    fun refresh() { if (lastInput.isNotEmpty()) search(lastInput, fromCache = false) }
+    fun refresh() { if (lastInput.isNotEmpty()) search(lastInput, fromCache = false, refill = false) }
 
     /** W trakcie pisania otwiera połączenia z wybranymi stronami, żeby szukanie nie zaczynało się od ich nawiązywania. */
     fun warmUp() {
@@ -248,8 +331,8 @@ internal class VideoSearchController(
         }
     }
 
-    /** Szuka zapisanego zapytania (np. z historii) i ustawia pola tak, jak wtedy. [fromCache]: wolno pokazać zapamiętane wyniki. */
-    fun search(text: String, fromCache: Boolean = true) {
+    /** Szuka zapisanego zapytania (np. z historii) i, przy [refill], ustawia pole tak, jak wtedy. [fromCache]: wolno pokazać zapamiętane wyniki. */
+    fun search(text: String, fromCache: Boolean = true, refill: Boolean = true) {
         val wantedForm = SearchForm.parse(text)
         if (SearchRequest(wantedForm).isEmpty) return
         val q = wantedForm.toText()
@@ -259,9 +342,10 @@ internal class VideoSearchController(
             return
         }
         val engine = engine ?: return
-        fill(wantedForm)
+        if (refill) fill(wantedForm)
         unsureOpen = null
         otherOpen = false
+        noWordsOpen = false
         VideoSearchPrefs.addHistory(prefs, q)
         history = VideoSearchPrefs.history(prefs)
         results = emptyList()
@@ -401,7 +485,7 @@ internal class VideoSearchController(
         val det = detached
         val known = hashes
         val apart = notSame
-        val built = rows + unsureRows + otherRows
+        val built = rows + unsureRows + noWordsRows + otherRows
         scope.launch {
             val (near, groups) = withContext(Dispatchers.Default) {
                 ResultMerger.nearMisses(snapshot, cfg, det, known, apart) to (if (cfg.enabled) ResultMerger.describeGroups(built) else emptyList())
@@ -432,7 +516,7 @@ internal class VideoSearchController(
                 lines.forEach { append("  ").append(it).append('\n') }
             }
             append("\n[merge] enabled=").append(cfg.enabled).append(" criterion=").append(cfg.criterion).append(" title=").append(cfg.titleLevel)
-                .append(" duration=").append(cfg.durationLevel).append(" results=").append(snapshot.size).append(" rows=").append(rows.size).append(" unsure=").append(unsureRows.size).append(" other=").append(otherRows.size).append(" hidden=").append(totalRows - rows.size)
+                .append(" duration=").append(cfg.durationLevel).append(" results=").append(snapshot.size).append(" rows=").append(rows.size).append(" unsure=").append(unsureRows.size).append(" noWords=").append(noWordsRows.size).append(" other=").append(otherRows.size).append(" hidden=").append(totalRows - rows.size)
                 .append(" thumbHashes=").append(known.size).append(" notSame=").append(notSame.size).append('\n')
             if (cfg.enabled) {
                 missingHashes(snapshot, known).forEach { append("  ").append(it).append('\n') }
@@ -492,7 +576,18 @@ internal class VideoSearchController(
         }
         recompute()
         save(lastInput, results)
+        learnFromResults()
         fillDurations()
+    }
+
+    /** Osoby i tagi podane przez strony przy znalezionych filmach: następnym razem będą rozpoznane i podpowiadane. */
+    private fun learnFromResults() {
+        val list = results
+        val asked = request.targets
+        scope.launch {
+            val (people, tags) = withContext(Dispatchers.Default) { KnownNames.worthKeeping(list.map { it.people }, list.map { it.tags }, if (searchedByPerson) asked else emptyList()) }
+            if (people.isNotEmpty() || tags.isNotEmpty()) updateNames { it.plus(people, tags) }
+        }
     }
 
     /** Po szukaniu sprawdza na stronach filmów długości, które mogą rozstrzygnąć o połączeniu; wynik wchodzi na listę jednym odświeżeniem. */
@@ -551,14 +646,14 @@ internal class VideoSearchController(
                     val live = searching
                     val wanted = filter
                     val asked = request.words
-                    val (total, parts) = withContext(Dispatchers.Default) {
+                    val (total, split) = withContext(Dispatchers.Default) {
                         val grouped = ResultAggregator.rows(snapshot, cfg, det, known, apart)
                         val kept = wanted.apply(grouped, asked, cfg.enabled)
-                        // Każda sekcja osobno: potwierdzone, niepotwierdzone, ktoś inny. W zwykłym szukaniu jest tylko pierwsza.
+                        // Każda sekcja osobno: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. W zwykłym szukaniu jest tylko pierwsza.
                         fun part(test: (Proof) -> Boolean) = kept.filter { test(it.proof) }.let { if (live) it else ResultAggregator.sort(it, mode) }
-                        grouped.count { it.proof.confirmed } to Triple(part { it.confirmed }, part { it == Proof.UNSURE }, part { it == Proof.OTHER })
+                        grouped.count { it.proof.confirmed } to listOf(part { it.confirmed }, part { it == Proof.UNSURE }, part { it == Proof.NO_WORDS }, part { it == Proof.OTHER })
                     }
-                    if (!recomputeAgain || live) { rows = parts.first; unsureRows = parts.second; otherRows = parts.third; totalRows = total }
+                    if (!recomputeAgain || live) { rows = split[0]; unsureRows = split[1]; noWordsRows = split[2]; otherRows = split[3]; totalRows = total }
                 } while (recomputeAgain)
             } finally {
                 computing = false
@@ -647,9 +742,14 @@ internal class VideoSearchController(
         VideoSearchPrefs.removeHistory(prefs, entry.query)
         scope.launch(saver) { VideoSearchCache.remove(context, entry.query) }
         history = VideoSearchPrefs.history(prefs)
+        // Nazwy z usuniętego wpisu nie mogą wracać w podpowiedziach, chyba że są też w innym.
+        val form = SearchForm.parse(entry.query)
+        val kept = history.map { SearchForm.parse(it.query) }.flatMapTo(HashSet()) { f -> (f.people + f.tagNames).map { VideoSearchMatcher.normalize(it) } }
+        updateNames { names -> names.minus((form.people + form.tagNames).filter { VideoSearchMatcher.normalize(it) !in kept }) }
     }
 
     fun clearHistory() {
+        updateNames { KnownNames() }
         VideoSearchPrefs.clearHistory(prefs)
         scope.launch(saver) { VideoSearchCache.clear(context) }
         history = emptyList()
@@ -677,6 +777,7 @@ internal class VideoSearchController(
 
     private companion object {
         const val MAX_LOG_LINES = 200
+        const val MAX_TEXT = 200
         const val MIN_WARM_LETTERS = 3
         const val MAX_WARM = 8
         const val WARM_EVERY_MS = 30_000L

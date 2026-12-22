@@ -5,9 +5,10 @@ import org.json.JSONObject
 
 /**
  * Dodatkowa lista filmów jednej strony obok zwykłych wyników: dział osoby lub tagu ([target] to numer szukanej nazwy)
- * albo dodatkowe zapytanie (`target` = [NO_TARGET]). [next] to adres następnej strony tej listy, null na końcu.
+ * albo dodatkowe zapytanie (`target` = [NO_TARGET]). [next] to adres następnej strony tej listy, null na końcu;
+ * z listy [once] czytana jest tylko pierwsza strona.
  */
-internal class ExtraList(val label: String, val target: Int, val name: String, var next: String?, val template: String = "", val learned: Boolean = false) {
+internal class ExtraList(val label: String, val target: Int, val name: String, var next: String?, val template: String = "", val learned: Boolean = false, val once: Boolean = false) {
     var page = 0
     /** Końcowy adres pierwszej strony listy. */
     var base = ""

@@ -16,7 +16,7 @@ Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 - `browser/MainActivity.kt`, `MainScreen.kt`, `MainUiState.kt`: ekran przeglądarki. Logika jest w `browser/delegates/` jako funkcje rozszerzające `MainActivity`.
 - `browser/webview/ClintWebView.kt`, `ClintGecko.kt`: sesje Gecko i most do stron.
 - `browser/markers/`: znaczniki filmów, tagi, lista oznaczonych, TestLab.
-- `browser/videosearch/`: wyszukiwarka wideo. Logika bez Androida (scalanie, paginacja, dopasowanie) ma testy w `app/src/test/`. „Sprawdź stronę”: reguły w `SiteCheck.kt`, przebieg w `SiteCheckRunner.kt`, zapis i „Cofnij” w `SiteProfileStore.kt`.
+- `browser/videosearch/`: wyszukiwarka wideo. Logika bez Androida (scalanie, paginacja, dopasowanie) ma testy w `app/src/test/`. „Sprawdź stronę”: reguły w `SiteCheck.kt`, przebieg w `SiteCheckRunner.kt`, zapis i „Cofnij” w `SiteProfileStore.kt`. Podział wpisanego tekstu na aktorkę, tytuł i tagi (kolory w polu): `SearchParts.kt`, a ocena filmów: `VideoSearchRequest.kt`.
 - `mediacapture/`: wykrywanie strumieni. Przekazanie do MpvG: `browser/delegates/MainMediaCaptureDelegate.kt` i `PlayPlayerPrefs.kt`.
 - `tabs/`, `bookmarks/`, `downloads/`, `backup/`, `profiles/`, `settings/`, `blocker/`: według nazw.
 - `app/src/main/assets/JavaScript/`: skrypty stron (`video_markers.js`, `video_search_*.js` (odczyt listy `video_search_extract.js` leży w `assets/clint-ext/`, bo korzysta z niego też rozszerzenie), `random_order.js`, `markers_testlab.js`).

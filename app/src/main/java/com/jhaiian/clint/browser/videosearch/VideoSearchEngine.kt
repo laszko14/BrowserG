@@ -1080,11 +1080,10 @@ internal class VideoSearchEngine(
                 candidates += key to result
                 continue
             }
-            if (c.request.mode == SearchMode.TITLE && !VideoSearchMatcher.hasAll(c.query, title)) { c.seen += key; continue }
             var score = VideoSearchMatcher.score(c.query, title)
             // Boczne listy (polecane, podobne) są mniej wiarygodne niż główna lista wyników strony.
             if (o.optInt("g") > 0) score -= 0.15f * o.optInt("g").coerceAtMost(2)
-            if (score < threshold && c.request.mode != SearchMode.TITLE) {
+            if (score < threshold) {
                 c.seen += key
                 continue
             }
@@ -1122,7 +1121,7 @@ internal class VideoSearchEngine(
             if (judged.proof == old.proof || !judged.proof.confirmed || old.proof.confirmed) continue
             if (!k.shown && c.found >= limitTotal) continue
             k.result = old.copy(proof = judged.proof, score = judged.score)
-            if (k.shown) { updated += k.result; if (old.proof == Proof.OTHER) c.other-- else c.unsure-- } else batch += k.result
+            if (k.shown) { updated += k.result; if (old.proof.hidden) c.other-- else c.unsure-- } else batch += k.result
             k.shown = true
             c.found++
             confirmed++
@@ -1130,14 +1129,14 @@ internal class VideoSearchEngine(
         for ((key, r) in candidates.sortedByDescending { it.second.score }) {
             val full = when {
                 r.proof.confirmed -> c.found >= limitTotal
-                r.proof == Proof.OTHER -> c.other >= limitTotal
+                r.proof.hidden -> c.other >= limitTotal
                 else -> c.unsure >= limitTotal
             }
             // Potwierdzone ponad limit dociągnie „Załaduj więcej”, więc nie są oznaczane jako widziane.
             if (full && r.proof.confirmed) { c.known.remove(key); continue }
             c.seen += key
             if (full) continue
-            if (r.proof.confirmed) c.found++ else if (r.proof == Proof.OTHER) c.other++ else c.unsure++
+            if (r.proof.confirmed) c.found++ else if (r.proof.hidden) c.other++ else c.unsure++
             c.known[key]?.shown = true
             batch += r
         }
@@ -1147,7 +1146,7 @@ internal class VideoSearchEngine(
             listener.onBatch(batch)
         }
         if (updated.isNotEmpty()) listener.onUpdate(updated)
-        return confirmed + candidates.count { it.second.proof != Proof.OTHER }
+        return confirmed + candidates.count { !it.second.proof.hidden }
     }
 
     /** Działy szukanych nazw i zapytania o pozostałe osoby („Dowolna”), po pierwszej stronie zwykłych wyników [data]. */
@@ -1155,6 +1154,9 @@ internal class VideoSearchEngine(
         val out = ArrayList<ExtraList>()
         val kind = SectionKind.of(c.request.mode)
         val names = c.request.targets
+        // Przy słowach z tytułu strona szuka właśnie ich, a tag tylko zawęża wyniki.
+        if (c.request.mode == SearchMode.TITLE) return out
+        c.request.narrowText?.let { out += ExtraList("words", ExtraList.NO_TARGET, it, c.source.urlFor(it, 1), once = true) }
         if (VideoSearchPrefs.useSections(prefs)) {
             val manual = if (kind == SectionKind.PERSON) c.source.personTemplate else c.source.tagTemplate
             val learned = VideoSearchPrefs.section(prefs, c.source.id, kind)
@@ -1172,7 +1174,7 @@ internal class VideoSearchEngine(
                 val asked = data.optBoolean("wp") || c.known.values.any { !it.side && it.result.proof.confirmed }
                 if (found.isEmpty() && asked && System.currentTimeMillis() >= learned.retryAt)
                     VideoSearchPrefs.saveSection(prefs, c.source.id, kind, LearnedSection(retryAt = System.currentTimeMillis() + LearnedSection.RETRY_MS))
-                log(c, listener, "sections found: ${out.size} patterns=${out.count { it.template.isNotEmpty() }}")
+                log(c, listener, "sections found: ${out.count { it.isSection }} patterns=${out.count { it.template.isNotEmpty() }}")
             }
         }
         if (c.request.anyTarget) names.drop(1).forEachIndexed { i, n -> out += ExtraList("q${i + 2}", ExtraList.NO_TARGET, n, c.source.urlFor(n, 1)) }
@@ -1247,7 +1249,7 @@ internal class VideoSearchEngine(
                 log(c, listener, "${x.label} p${x.page} items=${data.optJSONArray("items")?.length() ?: 0} new=$fresh match=$accepted trusted=${x.trusted} found=${c.found} unsure=${c.unsure} other=${c.other}")
                 val next = ExtraLists.nextPage(x.base, data.optString("url").ifEmpty { url }, data, x.page)
                 // Strona bez niczego nowego i pasującego to koniec listy albo serwer, który pomija numer strony.
-                x.next = next?.takeIf { fresh > 0 || accepted > 0 }
+                x.next = next?.takeIf { !x.once && (fresh > 0 || accepted > 0) }
             }
         }
     }
@@ -1281,7 +1283,7 @@ internal class VideoSearchEngine(
         if (saved.template.isNotEmpty() && saved.template == x.template) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, saved.failedFor(x.name))
     }
 
-    /** Żaden film nie jest potwierdzony: jedno dodatkowe zapytanie, ze słowami albo z nazwiskiem zapisanym łącznie. */
+    /** Żaden film nie jest potwierdzony: jedno dodatkowe zapytanie z nazwiskiem zapisanym łącznie. */
     private suspend fun searchAgain(t: Tab, c: SourceCursor, listener: SearchListener, threshold: Float, limitTotal: Int) {
         val text = c.request.fallbackText ?: return
         val again = ExtraList("again", ExtraList.NO_TARGET, text, c.source.urlFor(text, 1))

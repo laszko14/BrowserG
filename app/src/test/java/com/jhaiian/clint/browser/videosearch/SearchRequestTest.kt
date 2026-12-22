@@ -29,7 +29,9 @@ class SearchRequestTest {
         assertEquals(listOf("lata80", "na żywo"), r.tags)
         assertEquals(listOf("karaoke"), r.words.excluded)
         assertEquals("", person("Shakira", "-karaoke").words.text)
-        assertEquals("Krzysztof Krawczyk koncert", r.fallbackText)
+        assertEquals("Krzysztof Krawczyk koncert", r.narrowText)
+        assertNull(person("Krzysztof Krawczyk", "#lata80 -karaoke").narrowText)
+        assertEquals("krzysztofkrawczyk", r.fallbackText)
         assertEquals("krzysztofkrawczyk", person("Krzysztof Krawczyk").fallbackText)
         assertNull(person("Shakira").fallbackText)
     }
@@ -50,10 +52,13 @@ class SearchRequestTest {
 
     @Test fun wordsAndTagsNarrowTheList() {
         val r = person("Krzysztof Krawczyk", "koncert #lata80")
-        assertNull(r.proof("Krzysztof Krawczyk wywiad"))
+        assertEquals(Proof.NO_WORDS, r.proof("Krzysztof Krawczyk wywiad", tags = listOf("lata80")))
+        assertNull("nie wiadomo ani kto, ani o czym", r.proof("Wywiad"))
+        assertNull(r.proof("Krzysztof Krawczyk wywiad", tags = listOf("lata80"), side = true))
         assertEquals(Proof.UNSURE, r.proof("Krzysztof Krawczyk koncert"))
         assertEquals(Proof.TITLE, r.proof("Krzysztof Krawczyk koncert", tags = listOf("Lata 80")))
-        assertEquals(Proof.TITLE, r.proof("Krzysztof Krawczyk", tags = listOf("koncert", "lata80")))
+        // Czerwone słowa muszą być w tytule; sam tag to za mało.
+        assertEquals(Proof.NO_WORDS, r.proof("Krzysztof Krawczyk", tags = listOf("koncert", "lata80")))
     }
 
     @Test fun severalPeople() {
@@ -71,6 +76,26 @@ class SearchRequestTest {
         assertEquals(Proof.FIELD, r.proof("Film", tags = listOf("Koncert", "Na Żywo")))
         assertEquals(Proof.UNSURE, r.proof("Film", tags = listOf("Koncert")))
         assertEquals(Proof.TITLE, r.proof("Koncert na żywo"))
+    }
+
+    @Test fun titleWithTag() {
+        val r = SearchRequest(SearchForm(SearchMode.TITLE, "kot płot", "#pop"))
+        assertEquals("kot płot", r.siteText)
+        assertEquals(listOf("pop"), r.targets)
+        assertEquals(Proof.FIELD, r.proof("Kot i płot", tags = listOf("Pop")))
+        assertEquals(Proof.UNSURE, r.proof("Kot i płot"))
+        assertEquals(Proof.NO_WORDS, r.proof("Kot na dachu", tags = listOf("pop")))
+        assertNull(r.proof("Pies", tags = listOf("pop")))
+    }
+
+    @Test fun titleOnly() {
+        val r = SearchRequest(SearchForm(SearchMode.TITLE, "kot płot"))
+        assertTrue(r.sorted)
+        assertEquals(Proof.NONE, r.proof("Kot i płot"))
+        assertTrue(r.judge("Kot płot", emptyList(), emptyList(), emptySet(), false)!!.score > r.judge("Płot, a na nim siedzi stary kot", emptyList(), emptyList(), emptySet(), false)!!.score)
+        assertEquals(Proof.NO_WORDS, r.proof("Kot na dachu"))
+        assertNull(r.proof("Pies"))
+        assertTrue(Proof.NONE.confirmed && !Proof.NO_WORDS.confirmed)
     }
 
     @Test fun titleNeedsAllWords() {

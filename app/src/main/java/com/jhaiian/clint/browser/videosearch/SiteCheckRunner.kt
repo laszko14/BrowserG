@@ -27,6 +27,7 @@ internal class SiteChecker(
     private var tab = engine.SiteTab(source, listener)
     /** Wszystko, co trzeba ukryć w logu. */
     val secrets = ArrayList<String>()
+    val indexed = HashMap<SectionKind, List<String>>()
     private var name = source.name
     private var home = JSONObject()
     private var titles = emptyList<String>()
@@ -275,6 +276,8 @@ internal class SiteChecker(
         if (learned == null) learned = SiteNames.learn(filmLinks, kind, need = 2)
         val labels = reads.flatMap { all(it) }.flatMap { VideoSearchPrefs.strings(it.optJSONArray(if (kind == SectionKind.PERSON) "a" else "k")) }.distinct()
         val known = learned?.names.orEmpty().ifEmpty { labels }.ifEmpty { filmLinks.filter { SectionPatterns.rank(it.first, kind) == 0 && SectionPatterns.names(it.first, it.second) }.map { it.second } }
+        // Spis pewnego działu to także nazwy do rozpoznawania w polu szukania.
+        if (learned != null) indexed[kind] = known
         val name = SiteNames.sample(known, kind)
         tab.note("sections $kind index=${index.size} names=${known.size} pattern=${learned?.template?.isNotEmpty() == true} numbered=${learned?.numbered == true}")
         if (name == null) return if (index.isEmpty()) set(step, CheckStatus.NONE, Note(CheckNote.SECTION_NO_INDEX)) else set(step, CheckStatus.FAIL, Note(CheckNote.SECTION_UNKNOWN))

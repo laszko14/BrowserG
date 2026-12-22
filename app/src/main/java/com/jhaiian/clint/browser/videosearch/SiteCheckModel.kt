@@ -11,7 +11,7 @@ internal data class CheckTarget(val source: SearchSource, val origin: String, va
 
 /** Stan „Sprawdź stronę” w ustawieniach: jedna strona naraz, a przy „Sprawdź wszystkie” kolejka. */
 internal class SiteCheckModel(
-    private val engine: VideoSearchEngine, private val prefs: SharedPreferences,
+    private val context: android.content.Context, private val engine: VideoSearchEngine, private val prefs: SharedPreferences,
     private val sources: () -> List<SearchSource>, private val persist: (List<SearchSource>) -> Unit
 ) {
     private class Proposal(val template: String, val learned: String, val outcome: CheckOutcome)
@@ -105,6 +105,7 @@ internal class SiteCheckModel(
         secrets += checker.secrets
         engine.check(listener) {
             val outcome = checker.run()
+            if (checker.indexed.isNotEmpty()) SearchNames.update(context) { it.plus(checker.indexed[SectionKind.PERSON].orEmpty(), checker.indexed[SectionKind.TAG].orEmpty()) }
             finish(target, outcome)
         }
     }
