@@ -12,13 +12,15 @@ import java.io.IOException
 
 /** Gotowe pliki logów: kopia w pamięci aplikacji i kopia w Pobranych. */
 internal object LogFiles {
+    const val LOG_PREFIX = "BrowserG-log-"
+    const val AD_TEST_PREFIX = "BrowserG-reklamy-"
     private const val MAX_FILES = 10
     private const val MIME = "text/plain"
 
     fun dir(context: Context) = File(context.applicationContext.filesDir, "logs").apply { mkdirs() }
 
     fun saved(context: Context): List<File> =
-        dir(context).listFiles { file -> file.isFile && file.name.endsWith(".txt") }?.sortedByDescending { it.name }.orEmpty()
+        dir(context).listFiles { file -> file.isFile && file.name.endsWith(".txt") }?.sortedByDescending { it.lastModified() }.orEmpty()
 
     fun prune(context: Context) = saved(context).drop(MAX_FILES).forEach { it.delete() }
 

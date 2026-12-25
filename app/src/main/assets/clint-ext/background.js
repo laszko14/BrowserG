@@ -475,6 +475,9 @@
       if (m.moved) ClintLogs.moved();
       else if (m.on) ClintLogs.start(m.hz, function (msg) { if (port) port.postMessage(msg); });
       else ClintLogs.stop();
+    } else if (m.k === "adtest") {
+      if (m.on) ClintAdTest.start(function (msg) { if (port) port.postMessage(msg); });
+      else ClintAdTest.stop();
     }
   }
 

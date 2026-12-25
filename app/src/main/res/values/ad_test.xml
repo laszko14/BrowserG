@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ad_test_start">Test ads and windows</string>
+    <string name="ad_test_about">Reloads this page and checks which ads it has, which windows it opens and why. The report includes site names.</string>
+    <string name="ad_test_bar">Ads %1$d:%2$02d · windows %3$d · networks %4$d</string>
+    <string name="ad_test_stop">Finish</string>
+    <string name="ad_test_needs_page">First open a regular (not private) page with the ads, then start the test</string>
+    <string name="ad_test_result">Ads and windows: result</string>
+    <string name="ad_test_advice">What you can do</string>
+    <string name="ad_test_saved">Full report saved in Downloads</string>
+    <string name="ad_test_share">Share report</string>
+    <string name="ad_test_file">Ads %1$s</string>
+</resources>

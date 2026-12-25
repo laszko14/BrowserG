@@ -5,6 +5,7 @@ import com.jhaiian.clint.browser.markers.markersSafely
 
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.adtest.AdTest
 import com.jhaiian.clint.browser.dialogs.PopupAlertRequest
 import com.jhaiian.clint.browser.webview.ClintPopupWindow
 import com.jhaiian.clint.browser.webview.isSameOriginUrl
@@ -68,6 +69,7 @@ internal fun MainActivity.showPopupAlertDialog(popup: ClintPopupWindow, isIncogn
         return
     }
 
+    AdTest.onWindowAsked(popup.session)
     uiState.popupAlertRequest?.let { previous -> previous.onDeny() }
     if (prefs.getString("popup_alert_style", "dialog") == "snackbar") {
         presentedStyle = "snackbar"

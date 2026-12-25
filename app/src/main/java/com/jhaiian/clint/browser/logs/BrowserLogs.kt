@@ -190,7 +190,7 @@ internal object BrowserLogs {
 
     private fun finishFile(context: Context, wall: Long, current: LogStore): File {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date(wall))
-        val target = File(LogFiles.dir(context), "BrowserG-log-$stamp.txt")
+        val target = File(LogFiles.dir(context), "${LogFiles.LOG_PREFIX}$stamp.txt")
         val header = listOf("BrowserG: log działania", "Początek: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(wall))}") +
             CrashHandler.buildDeviceInfo(context).lines().filter { it.isNotBlank() } +
             "Oznaczenia: „!” problem, k1 karta, strona1 strona. Adresów, tytułów i ciasteczek w pliku nie ma."

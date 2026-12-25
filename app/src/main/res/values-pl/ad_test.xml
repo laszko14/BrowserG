@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ad_test_start">Test reklam i okien</string>
+    <string name="ad_test_about">Wczytuje tę stronę od nowa i sprawdza, jakie ma reklamy, jakie okna otwiera i dlaczego. W raporcie są nazwy stron.</string>
+    <string name="ad_test_bar">Reklamy %1$d:%2$02d · okna %3$d · sieci %4$d</string>
+    <string name="ad_test_stop">Zakończ</string>
+    <string name="ad_test_needs_page">Najpierw otwórz zwykłą (nie prywatną) stronę z reklamami, a potem włącz test</string>
+    <string name="ad_test_result">Reklamy i okna: wynik</string>
+    <string name="ad_test_advice">Co można zrobić</string>
+    <string name="ad_test_saved">Pełny raport zapisany w Pobranych</string>
+    <string name="ad_test_share">Udostępnij raport</string>
+    <string name="ad_test_file">Reklamy %1$s</string>
+</resources>

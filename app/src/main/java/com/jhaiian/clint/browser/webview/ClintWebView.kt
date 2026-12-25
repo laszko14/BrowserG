@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.webview
 
+import com.jhaiian.clint.browser.adtest.AdTest
 import com.jhaiian.clint.browser.logs.LogPages
 import com.jhaiian.clint.util.LocaleHelper
 import com.jhaiian.clint.browser.markers.markersSafely
@@ -1068,6 +1069,7 @@ class ClintWebView(
             if (url != null && url != "about:blank") awaitingRealLoad = false
             val mapped = mapUrl(url) ?: return
             markersSafely { markersObserver?.onLocationChanged(this@ClintWebView, mapped, hasUserGesture) }
+            markersSafely { AdTest.onLocation(this@ClintWebView, mapped) }
             if (mapped != currentUrl) invalidateWebPress()
             trackingPermission = perms.firstOrNull { it.permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING }
             currentUrl = mapped
@@ -1089,6 +1091,7 @@ class ClintWebView(
         ): GeckoResult<AllowOrDeny>? {
             fun result(deny: Boolean, branch: String): GeckoResult<AllowOrDeny> {
                 markersSafely { markersObserver?.onLoadRequest(this@ClintWebView, request, deny, branch) }
+                markersSafely { AdTest.onLoadRequest(this@ClintWebView, request, deny) }
                 return GeckoResult.fromValue(if (deny) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
             }
             if (request.uri == pendingLongShotLocaleUri) return GeckoResult.fromValue(AllowOrDeny.ALLOW)
@@ -1113,6 +1116,7 @@ class ClintWebView(
             fun reject(reason: String): GeckoResult<GeckoSession> =
                 GeckoResult.fromValue<GeckoSession>(null).also {
                     markersSafely { markersObserver?.onNewSessionRejected(this@ClintWebView, uri, reason, it) }
+                    markersSafely { AdTest.onWindowBlocked(this@ClintWebView, uri, reason) }
                 }
             val chrome = webChromeClient
             if (chrome == null) return reject("NO_CHROME_CLIENT")
@@ -1758,14 +1762,17 @@ class ClintWebView(
             titleProvider = { null },
             onAccept = {
                 pendingPopups.remove(popup)
+                markersSafely { AdTest.onWindowSettled(popupSession, accepted = true) }
                 result.complete(popupSession)
             },
             onDecline = {
                 pendingPopups.remove(popup)
+                markersSafely { AdTest.onWindowSettled(popupSession, accepted = false) }
                 result.complete(null)
             }
         )
         trackPopup(popup)
+        markersSafely { AdTest.onWindow(this, popupSession, uri, skipPrompt) }
         return popup to result
     }
 

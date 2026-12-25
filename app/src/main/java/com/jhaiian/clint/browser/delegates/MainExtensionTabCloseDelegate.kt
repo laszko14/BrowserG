@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser.delegates
 
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.adtest.AdTest
 import com.jhaiian.clint.browser.webview.ClintGecko
 import org.mozilla.geckoview.GeckoSession
 
@@ -13,6 +14,7 @@ internal fun MainActivity.closeTabForExtension(session: GeckoSession): Boolean {
     if (isFinishing || isDestroyed) return false
     val tab = tabManager.tabs.firstOrNull { it.webView.session === session } ?: return false
     if (tab.isPinned || tab.isRefreshLinkTab || tabManager.isGhostTab(tab)) return false
+    AdTest.onClosedByAddon(session)
     // Sesji nie wolno zamykać w trakcie obsługi pytania od silnika.
     ClintGecko.main.post {
         if (isDestroyed) return@post

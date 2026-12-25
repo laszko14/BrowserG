@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
+import com.jhaiian.clint.browser.adtest.AdTest
 import com.jhaiian.clint.browser.logs.BrowserLogs
 import com.jhaiian.clint.browser.logs.LogEngine
 import com.jhaiian.clint.browser.logs.logged
@@ -305,6 +306,7 @@ object ClintGecko {
                 flushUnsignedQueue()
                 com.jhaiian.clint.extensions.ClintExtensions.onBridgeReady()
                 LogEngine.onBridgeReady()
+                AdTest.onBridgeReady()
             }
             "unsignedRes" -> unsignedWaiters.remove(msg.optInt("id"))?.invoke(msg.optJSONObject("res"))
             "bundleOk" -> {
@@ -328,6 +330,7 @@ object ClintGecko {
                 }
             }
             "logs" -> LogEngine.onMessage(msg) { tabByExt[it]?.get() }
+            "adtest" -> AdTest.onMessage(msg) { tabByExt[it]?.get() }
             "videoPage" -> videoPageWaiters.remove(msg.optInt("id"))?.invoke(msg.optJSONObject("res"))
             "cookiesRes" -> cookieWaiters.remove(msg.optInt("id"))?.invoke(msg.optString("cookie"))
             "ckRes" -> cookieOpWaiters.remove(msg.optInt("id"))?.invoke(msg.opt("res")?.takeIf { it !== JSONObject.NULL })
@@ -349,6 +352,9 @@ object ClintGecko {
 
     /** Włączanie i wyłączanie pomiarów do okna „Logi” w tle rozszerzenia. */
     fun sendLogs(msg: JSONObject) = postToBackground(msg)
+
+    /** Włączanie i wyłączanie „Testu reklam i okien” w tle rozszerzenia. */
+    fun sendAdTest(on: Boolean) = postToBackground(JSONObject().put("k", "adtest").put("on", on))
 
     private fun postToBackground(msg: JSONObject) {
         main.post { bgPort?.postMessage(msg) }

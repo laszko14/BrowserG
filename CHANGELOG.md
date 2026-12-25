@@ -4,6 +4,15 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.89 (versionCode 98)
+
+Test reklam i okien: menu z trzema kropkami, „Logi”, „Test reklam i okien”.
+
+- Wczytuje bieżącą stronę od nowa i do „Zakończ” zapisuje, co się na niej dzieje: każdą próbę otwarcia okna, powód (np. niewidoczna nakładka, przejęty link, brak dotknięcia), skrypt, który okno otworzył, i dokąd ono prowadziło.
+- Pokazuje też sieci reklamowe i to, co zablokowały dodatki, obce ramki, banery, pływające okienka oraz podmianę karty ze stroną.
+- Na końcu jest krótkie podsumowanie i reguły do wypróbowania w uBlock Origin. Pełny raport trafia do Pobranych i na listę w oknie „Logi”.
+- Raport zawiera nazwy stron i serwerów, bez pełnych adresów, tytułów i ciasteczek. Test nie działa w incognito i niczego nie blokuje.
+
 # 0.9.88 (versionCode 97)
 
 - „Pozwól rozszerzeniom obsługiwać wyskakujące okna” działa tylko wtedy, gdy włączony jest prawdziwy bloker reklam, np. uBlock Origin, AdGuard albo Adblock Plus. Wcześniej za bloker uchodził też Violentmonkey, więc przy wyłączonym uBlock Origin obce okna otwierały się bez pytania. Teraz przeglądarka wtedy pyta.

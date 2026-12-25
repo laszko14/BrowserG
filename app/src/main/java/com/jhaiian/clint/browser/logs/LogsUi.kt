@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.adtest.AdTest
+import com.jhaiian.clint.browser.adtest.beginAdTest
 import com.jhaiian.clint.browser.delegates.TabPerfStats
 import com.jhaiian.clint.browser.delegates.publishTabStats
 import com.jhaiian.clint.browser.markers.MarkersRunPhase
@@ -112,11 +114,15 @@ private fun LogsWindow(activity: MainActivity, onClose: () -> Unit) {
                 if (BrowserLogs.recording) {
                     TextButton(onClick = { onClose(); activity.finishLogs() }) { Text(stringResource(R.string.logs_stop_recording)) }
                 } else {
-                    TextButton(enabled = !testRunning, onClick = { onClose(); activity.beginLogs() }) { Text(stringResource(R.string.logs_start)) }
+                    TextButton(enabled = !testRunning && !AdTest.running, onClick = { onClose(); activity.beginLogs() }) { Text(stringResource(R.string.logs_start)) }
                 }
-                TextButton(enabled = !BrowserLogs.recording && !testRunning, onClick = { onClose(); activity.startMarkersTest() }) {
+                TextButton(enabled = !BrowserLogs.recording && !testRunning && !AdTest.running, onClick = { onClose(); activity.startMarkersTest() }) {
                     Text(stringResource(R.string.markers_test_start))
                 }
+                TextButton(enabled = !BrowserLogs.recording && !testRunning && !AdTest.running, onClick = { onClose(); activity.beginAdTest() }) {
+                    Text(stringResource(R.string.ad_test_start))
+                }
+                Text(stringResource(R.string.ad_test_about), color = colors.secondaryText)
                 Text(stringResource(R.string.logs_saved_title), color = colors.onSurface, fontWeight = FontWeight.SemiBold)
                 if (files.isEmpty()) Text(stringResource(R.string.logs_none), color = colors.secondaryText)
                 files.forEach { file ->
@@ -133,7 +139,8 @@ private fun SavedLog(file: File, onShare: () -> Unit, onDelete: () -> Unit) {
     val colors = LocalClintColors.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onShare), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(file.name.removePrefix("BrowserG-log-").removeSuffix(".txt").replace('_', ' '), color = colors.onSurface)
+            val date = file.name.removePrefix(LogFiles.LOG_PREFIX).removePrefix(LogFiles.AD_TEST_PREFIX).removeSuffix(".txt").replace('_', ' ')
+            Text(if (file.name.startsWith(LogFiles.AD_TEST_PREFIX)) stringResource(R.string.ad_test_file, date) else date, color = colors.onSurface)
             Text(formatFileSize(file.length()), color = colors.secondaryText)
         }
         IconButton(onClick = onShare) { Icon(Icons.Filled.Share, stringResource(R.string.logs_share), tint = colors.primary) }
@@ -141,7 +148,7 @@ private fun SavedLog(file: File, onShare: () -> Unit, onDelete: () -> Unit) {
     }
 }
 
-private fun MainActivity.shareLog(file: File) {
+internal fun MainActivity.shareLog(file: File) {
     try {
         startActivity(LogFiles.shareIntent(this, file))
     } catch (_: ActivityNotFoundException) {
