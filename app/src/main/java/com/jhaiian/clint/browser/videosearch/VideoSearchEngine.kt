@@ -1221,15 +1221,20 @@ internal class VideoSearchEngine(
             if (template.isNotEmpty()) {
                 names.forEachIndexed { i, n -> out += ExtraList("s${i + 1}", i, n, SectionPatterns.urlFor(template, n), template, learned = manual.isEmpty()) }
             } else {
-                val found = discover(t, c, listener, data, kind, searchFurther = System.currentTimeMillis() >= learned.retryAt)
+                val saved = names.mapIndexedNotNull { i, n -> SectionMemory.get(c.source.id, kind, n)?.let { i to it } }
+                val further = System.currentTimeMillis() >= learned.retryAt && names.any { !SectionMemory.missing(c.source.id, kind, it) }
+                val found = if (saved.size == names.size) saved else discover(t, c, listener, data, kind, further) + saved
                 found.groupBy { it.first }.forEach { (i, urls) ->
                     // Najwyżej dwa adresy na nazwę: dział właściwego rodzaju i zapas.
-                    urls.map { it.second }.distinctBy { PagePatterns.canonical(it) }.sortedBy { SectionPatterns.rank(it, kind) }.take(2).forEach { u ->
+                    urls.map { it.second }.distinctBy { PagePatterns.canonical(it) }.sortedWith(compareBy({ SectionPatterns.rank(it, kind) }, { !SectionPatterns.exact(it, names[i]) })).take(2).forEach { u ->
                         out += ExtraList("s${i + 1}", i, names[i], u, SectionPatterns.derive(u, names[i]).orEmpty(), learned = true)
                     }
                 }
+                val lists = indexLinks(data, kind).isNotEmpty()
                 val asked = data.optBoolean("wp") || c.known.values.any { !it.side && it.result.proof.confirmed }
-                if (found.isEmpty() && asked && System.currentTimeMillis() >= learned.retryAt)
+                if (further && !c.lastChallenge && c.lastCode in 200..299) names.indices.filter { i -> found.none { it.first == i } }.forEach { SectionMemory.put(c.source.id, kind, names[it], null) }
+                // Strona ze spisem ma działy, tylko nie dla tej nazwy, więc całej strony to nie dotyczy.
+                if (found.isEmpty() && asked && further && !lists)
                     VideoSearchPrefs.saveSection(prefs, c.source.id, kind, LearnedSection(retryAt = System.currentTimeMillis() + LearnedSection.RETRY_MS))
                 log(c, listener, "sections found: ${out.count { it.isSection }} patterns=${out.count { it.template.isNotEmpty() }}")
             }
@@ -1239,8 +1244,8 @@ internal class VideoSearchEngine(
     }
 
     /**
-     * Szuka linków do działów: na stronie wyników, a gdy ich tam nie ma ([searchFurther]) w spisie WordPressa i na stronie
-     * jednego filmu z nazwą w tytule. Zwraca pary (numer nazwy, adres).
+     * Szuka linków do działów: na stronie wyników, a gdy ich tam nie ma ([searchFurther]) w spisie WordPressa, na stronach
+     * najwyżej [SECTION_FILMS] filmów z nazwą w tytule i w spisach działów. Zwraca pary (numer nazwy, adres).
      */
     private suspend fun discover(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject, kind: SectionKind, searchFurther: Boolean): List<Pair<Int, String>> {
         val videos = itemKeys(data) + c.seen
@@ -1270,10 +1275,29 @@ internal class VideoSearchEngine(
             }
             terms.filter { SectionPatterns.usable(it) }.takeIf { it.isNotEmpty() }?.let { return it.map { u -> 0 to u } }
         }
-        val video = c.known.values.firstOrNull { !it.side && it.result.proof.confirmed } ?: return emptyList()
-        val page = fetchAny(t, c, listener, video.result.url, "sections video") ?: return emptyList()
-        return if (page.optInt("code") in 200..299) links(page) else emptyList()
+        // Film niepewny też wystarczy: dział i tak musi potwierdzić nazwę w swoim adresie i nagłówku.
+        val films = c.known.values.filter { k -> !k.side && (k.result.proof.confirmed || c.request.targets.any { NameMatcher.title(it, k.result.title) != NameFit.NO }) }
+        for (video in films.sortedBy { !it.result.proof.confirmed }.take(SECTION_FILMS)) {
+            val page = fetchAny(t, c, listener, video.result.url, "sections video") ?: continue
+            if (page.optInt("code") !in 200..299) return emptyList()
+            links(page).takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        for (index in indexLinks(data, kind).take(2)) {
+            var url = index
+            for (n in 1..SECTION_INDEX_PAGES) {
+                delay(SECTION_PAUSE_MS)
+                val page = fetchAny(t, c, listener, url, "sections index p$n") ?: break
+                if (page.optInt("code") !in 200..299) { if (page.optInt("code") == 404) break else return emptyList() }
+                links(page).takeIf { it.isNotEmpty() }?.let { return it }
+                url = ExtraLists.nextPage(index, url, page, n) ?: break
+            }
+        }
+        return emptyList()
     }
+
+    /** Spisy działów rodzaju [kind], do których prowadzą linki strony [page]; „tagi” są zwykle pełniejsze niż „kategorie”. */
+    private fun indexLinks(page: JSONObject, kind: SectionKind): List<String> =
+        VideoSearchPrefs.strings(page.optJSONObject("ix")?.optJSONArray(kind.key)).sortedBy { if ("tag" in it.substringAfterLast('/').ifEmpty { it.trimEnd('/').substringAfterLast('/') }.lowercase()) 0 else 1 }
 
     /** Czyta z każdej dodatkowej listy najwyżej [pages] kolejnych stron. */
     private suspend fun readExtras(t: Tab, c: SourceCursor, listener: SearchListener, pages: Int, threshold: Float, limitTotal: Int, target: Int) {
@@ -1328,6 +1352,7 @@ internal class VideoSearchEngine(
         if (!x.trusted) log(c, listener, "${x.label} list not confirmed")
         else if (x.learned && x.template.isNotEmpty())
             VideoSearchPrefs.saveSection(prefs, c.source.id, SectionKind.of(c.request.mode), LearnedSection(x.template))
+        else if (x.learned && x.base.isNotEmpty()) SectionMemory.put(c.source.id, SectionKind.of(c.request.mode), x.name, x.base)
         return true
     }
 
@@ -1335,6 +1360,7 @@ internal class VideoSearchEngine(
         log(c, listener, "${x.label} rejected: $why")
         if (!x.isSection || !x.learned) return
         val kind = SectionKind.of(c.request.mode)
+        SectionMemory.forget(c.source.id, kind, x.name)
         val saved = VideoSearchPrefs.section(prefs, c.source.id, kind)
         // Liczą się tylko niepowodzenia zapamiętanego wzorca, nie adresu znalezionego przed chwilą.
         if (saved.template.isNotEmpty() && saved.template == x.template) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, saved.failedFor(x.name))
@@ -1599,6 +1625,10 @@ internal class VideoSearchEngine(
         private const val SCROLL_STEPS = 6
         private const val SCROLL_STEP_MS = 450L
         private const val MAX_GUESSES = 5
+        /** Ile stron filmów i stron jednego spisu otworzyć w poszukiwaniu linku do działu. */
+        private const val SECTION_FILMS = 2
+        private const val SECTION_INDEX_PAGES = 3
+        private const val SECTION_PAUSE_MS = 500L
         private const val FETCH_TIMEOUT_MS = 15_000L
         private const val FETCH_POLL_MS = 300L
         private const val SCROLL_RETRY_MS = 5_000L

@@ -64,15 +64,17 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
     }.getValue(field)
 
     /**
-     * Dane filmu [r]. [asked]: szukane nazwy; powtarzają się przy znalezionych filmach, więc same nie dowodzą menu.
+     * Dane filmu [r]. [asked]: szukane nazwy; powtarzają się przy znalezionych filmach, więc same nie dowodzą menu. Gdy menu
+     * jest długie, taka nazwa mogłaby być jego częścią, więc musi ją potwierdzić tytuł filmu.
      * [channels]: kanały tej strony to wytwórnie.
      */
     @Synchronized fun labels(r: SearchResult, asked: List<String>, channels: Boolean): FilmLabels {
         val info = entry(r)?.info
         val pages = sites[r.sourceId]?.size ?: 0
+        val titled = asked.filter { NameMatcher.title(it, r.title) != NameFit.NO }
         fun merge(field: FilmField, own: List<String>, page: PageTags, max: Int, key: (String) -> String): List<String> {
             val menu = menu(r.sourceId, field)
-            val wanted = if (menu.size < SMALL_MENU) asked.mapTo(HashSet(), key) else emptySet()
+            val wanted = (if (menu.size < SMALL_MENU) asked else titled).mapTo(HashSet(), key)
             val sure = page.certain.mapTo(HashSet(), key)
             // Długa lista linków mówi za mało: to menu, którego jeszcze nie znamy, albo polecane.
             val weak = page.weak.filter { key(it) !in menu || key(it) in wanted }.let { if (it.size > max && (field != FilmField.TAGS || pages < MIN_PAGES)) emptyList() else it }
@@ -121,15 +123,18 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
                     "s" -> { names = p.drop(2); list = sites.getOrPut(p[1]) { LinkedHashMap() } }
                     // Dawny wiersz: skrót, czas, liczba pewnych, tagi.
                     "f" -> if (now - p[2].toLong() in 0..KEEP_MS) list.putIfAbsent(p[1], Entry(p[2].toLong(), FilmInfo(read(p[3] + ";" + p[4])), false))
-                    "g" -> if (now - p[2].toLong() in 0..KEEP_MS)
-                        list.putIfAbsent(p[1], Entry(p[2].toLong(), FilmInfo(read(p[3]), read(p[4]), read(p[5]), read("0;" + p[6]).names, p[7].replace(LINE, '\n')), true))
+                    "g", "h" -> if (now - p[2].toLong() in 0..KEEP_MS) {
+                        val info = FilmInfo(read(p[3]), read(p[4]), read(p[5]), read("0;" + p[6]).names, p[7].replace(LINE, '\n'))
+                        // Wiersze „g” (do 0.9.75) mają też nazwy ze stopki strony; długie listy trzeba odczytać od nowa.
+                        if (p[0] == "h" || (info.people.weak.size <= MAX_PEOPLE && info.tags.weak.size <= MAX_UNSURE)) list.putIfAbsent(p[1], Entry(p[2].toLong(), info, true))
+                    }
                 }
             }
         }
         menus.clear()
     }
 
-    /** Zapis: wiersz `s` to strona i jej nazwy, kolejne `g` to filmy z numerami nazw i opisem. */
+    /** Zapis: wiersz `s` to strona i jej nazwy, kolejne `h` to filmy z numerami nazw i opisem. */
     @Synchronized fun save() {
         if (!changed) return
         // Inaczej dane zapisane przed odczytem pliku by go zastąpiły.
@@ -143,7 +148,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             val films = list.filterValues { it.at >= oldest }.map { (k, e) ->
                 val i = e.info
                 if (!e.full) listOf("f", k, e.at, i.tags.sure, numbers(i.tags.names)).joinToString("\t")
-                else listOf("g", k, e.at, write(i.tags), write(i.people), write(i.studios), numbers(i.channels), i.description.replace('\t', ' ').replace('\r', ' ').replace('\n', LINE)).joinToString("\t")
+                else listOf("h", k, e.at, write(i.tags), write(i.people), write(i.studios), numbers(i.channels), i.description.replace('\t', ' ').replace('\r', ' ').replace('\n', LINE)).joinToString("\t")
             }
             if (films.isNotEmpty()) out.append((listOf("s", id) + index.keys).joinToString("\t")).append('\n').append(films.joinToString("\n")).append('\n')
         }

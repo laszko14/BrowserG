@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.laszko14.browserg"
         minSdk = 26
         targetSdk = 37
-        versionCode = 84
-        versionName = "0.9.75"
+        versionCode = 85
+        versionName = "0.9.76"
 
         externalNativeBuild {
             cmake {

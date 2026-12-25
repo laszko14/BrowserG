@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.76 (versionCode 85)
+
+- Szukaj wideo, dane filmu: linki ze stopki, nagłówka i menu strony nie są już brane za aktorki i tagi filmu. Szukana aktorka, która jest w tytule i na stronie filmu, nie znika razem z menu. Strony filmów zapamiętane z długimi listami ze stopki są odczytywane od nowa.
+- Szukaj wideo, działy: działają też adresy z numerem przy nazwie (np. `/model/nazwa-123`). Adres jest brany z linku na stronie, a znaleziony dział jest pamiętany do zamknięcia aplikacji.
+- Gdy na stronie wyników nie ma linku do działu, wyszukiwarka szuka go na stronach najwyżej dwóch filmów z nazwą w tytule, a potem w spisie aktorek, tagów lub wytwórni.
+- Aktorka znana z jednego imienia jest potwierdzana działem albo stroną filmu.
+- Dokładny test strony: aktorkę z tagiem sprawdza na podanym filmie i do ośmiu filmów łącznie, tą samą drogą co zwykłe szukanie, i mówi wprost, gdy żaden z nich nie ma tego tagu.
+
 # 0.9.75 (versionCode 84)
 
 - Szukaj wideo, tagi: po wybraniu kilku tagów lista pokazuje filmy, które mają choć jeden z nich. Wcześniej film musiał mieć wszystkie naraz. Tak samo działają tagi dopisane w polu do aktorki lub wytwórni.

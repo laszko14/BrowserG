@@ -38,4 +38,5 @@
     <string name="site_test_both_ok">Aktorka z tagiem: od razu %1$s filmów.</string>
     <string name="site_test_both_after_pages">Aktorka z tagiem: potwierdzone dopiero po otwarciu stron filmów (%1$s).</string>
     <string name="site_test_both_none">Aktorka z tagiem: żadnego potwierdzonego filmu.</string>
+    <string name="site_test_both_no_tag">Aktorka z tagiem: żaden z %1$s sprawdzonych filmów nie ma tego tagu na swojej stronie. Podaj adres filmu, przy którym widać oboje.</string>
 </resources>

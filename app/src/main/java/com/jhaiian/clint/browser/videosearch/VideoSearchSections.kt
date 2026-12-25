@@ -53,12 +53,29 @@ internal object SectionPatterns {
         return TOKENS.entries.fold(template) { t, (separator, token) -> t.replace(token, words.joinToString(separator.toString())) }
     }
 
+    /** Czy ostatnia część adresu [url] to [name], sama albo z numerem działu (`/models/nazwa-123`). */
+    fun names(url: String, name: String): Boolean = exact(url, name) || number(url, name) != null
+
     /** Czy ostatnia część adresu [url] to dokładnie [name]. */
-    fun names(url: String, name: String): Boolean = VideoSearchMatcher.tokens(lastPart(url).replace(EXTENSION, "")) == VideoSearchMatcher.tokens(name)
+    fun exact(url: String, name: String): Boolean = last(url) == VideoSearchMatcher.tokens(name)
+
+    /**
+     * Numer dopisany do nazwy w adresie działu (`/models/nazwa-123`, `/tags/123-nazwa`); null, gdy go nie ma. Tylko przy adresach
+     * z nazwą działu, bo gdzie indziej to zwykle film. Tak samo liczy `wantedLinks` w video_search_extract.js.
+     */
+    fun number(url: String, name: String): String? {
+        val words = VideoSearchMatcher.tokens(name)
+        val parts = last(url)
+        if (words.isEmpty() || parts.size != words.size + 1 || segments(url).dropLast(1).map { decode(it) }.none { kindOf(it) != null || CHANNEL.matches(it) }) return null
+        fun id(text: String) = text.takeIf { t -> t.all { it.isDigit() } }
+        return if (parts.dropLast(1) == words) id(parts.last()) else if (parts.drop(1) == words) id(parts.first()) else null
+    }
+
+    private fun last(url: String): List<String> = VideoSearchMatcher.tokens(lastPart(url).replace(EXTENSION, ""))
 
     /** Wzorzec z linku [url] do działu [name]; null, gdy adres nie jest ogólny (numer osoby, wyszukiwarka) albo to nie ta nazwa. */
     fun derive(url: String, name: String): String? {
-        if (!names(url, name) || !usable(url)) return null
+        if (!exact(url, name) || !usable(url)) return null
         val parts = segments(url)
         if (parts.dropLast(1).any { p -> p.all { it.isDigit() } }) return null
         val last = lastPart(url)

@@ -1198,7 +1198,7 @@ internal class VideoSearchController(
         updateNames { KnownNames() }
         VideoSearchPrefs.clearHistory(prefs)
         stopTags()
-        scope.launch(saver) { VideoSearchCache.clear(context); filmStore.clear(); VideoSearchThumbs.clear() }
+        scope.launch(saver) { VideoSearchCache.clear(context); filmStore.clear(); SectionMemory.clear(); VideoSearchThumbs.clear() }
         history = emptyList()
     }
 

@@ -12,8 +12,8 @@ internal object TagReader {
     private val GENERIC = setOf("all", "more", "video", "videos", "wideo", "film", "filmy", "movie", "movies", "porn", "xxx", "hd", "home", "new", "popular", "wszystkie", "wiecej", "see all", "show more", "all categories", "all tags")
     private const val MAX = 60
 
-    /** null, gdy strona jest o innym filmie niż [title] (np. przekierowanie do logowania). */
-    fun read(html: String, title: String): PageTags? {
+    /** null, gdy strona jest o innym filmie niż [title] (np. przekierowanie do logowania). [own]: kod bez stopki i menu, z niego są linki. */
+    fun read(html: String, title: String, own: String = PageFrame.own(html)): PageTags? {
         if (!DurationReader.isAbout(html, title)) return null
         val sure = ArrayList<String>()
         DurationReader.videoData(html).forEach { v ->
@@ -24,7 +24,7 @@ internal object TagReader {
         }
         DurationReader.metas(html).filter { (it["property"] ?: it["name"])?.lowercase() in META }.forEach { sure += it["content"].orEmpty().split(',') }
         val links = ArrayList<String>()
-        for (m in LINK.findAll(html)) {
+        for (m in LINK.findAll(own)) {
             val a = DurationReader.attributes(m.groupValues[1])
             val href = a["href"].orEmpty().replace("&amp;", "&").let { if ("://" in it || it.startsWith("/")) it else "/$it" }
             val marked = a["rel"].orEmpty().lowercase().split(' ').contains("tag")

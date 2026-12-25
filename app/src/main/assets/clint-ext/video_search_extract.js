@@ -284,7 +284,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         };
     }
 
-    /** Linki do działów szukanych nazw (window.__bgvsWant, znormalizowane): ostatnia część adresu to sama nazwa. */
+    /** Linki do działów szukanych nazw (window.__bgvsWant, znormalizowane): ostatnia część adresu to nazwa, w dziale także z numerem (`/models/nazwa-123`). */
     function wantedLinks() {
         var want = window.__bgvsWant;
         if (!want || !want.length) return [];
@@ -297,9 +297,33 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var parts = pathOf(u);
             if (parts.length < 2) continue;
             var name = plain(parts[parts.length - 1].replace(/\.(html?|php)$/i, ''));
-            if (want.indexOf(name) < 0) continue;
+            var n = want.indexOf(name);
+            // Tak samo jak SectionPatterns.number: numer bez nazwy działu wcześniej w adresie to zwykle film.
+            if (n < 0 && parts.slice(0, -1).some(isSection)) n = Math.max(want.indexOf(name.replace(/ \d+$/, '')), want.indexOf(name.replace(/^\d+ /, '')));
+            if (n < 0) continue;
             seen[u] = 1;
-            out.push({ u: u, n: want.indexOf(name) });
+            out.push({ u: u, n: n });
+        }
+        return out;
+    }
+
+    function isSection(word) {
+        return PERSON_SECTION.test(word) || TAG_SECTION.test(word) || STUDIO_SECTION.test(word) || CHANNEL_SECTION.test(word);
+    }
+
+    /** Spisy osób (p), tagów (t) i wytwórni (s), np. `/models`: tam szukamy działu, którego linku nie ma na tej stronie. */
+    function indexLinks() {
+        var out = { p: [], t: [], s: [] };
+        if (!window.__bgvsWant || !window.__bgvsWant.length) return out;
+        var as = document.querySelectorAll('a[href]');
+        for (var i = 0; i < as.length && i < 5000; i++) {
+            var u = sameOrigin(as[i].getAttribute('href'));
+            if (!u || u.indexOf('?') >= 0) continue;
+            var parts = pathOf(u);
+            if (!parts.length || parts.length > 3) continue;
+            var last = parts[parts.length - 1];
+            var list = PERSON_SECTION.test(last) ? out.p : TAG_SECTION.test(last) ? out.t : STUDIO_SECTION.test(last) ? out.s : null;
+            if (list && list.length < 3 && list.indexOf(u) < 0) list.push(u);
         }
         return out;
     }
@@ -669,7 +693,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     return {
         rs: document.readyState, code: httpCode(), url: location.href, title: document.title || '', items: items, next: findNext(pg),
         pl: pg.links, cur: pg.cur, more: findMore(), doc: window.__bgvsDoc, quiet: Date.now() - (window.__bgvsMut || 0),
-        hd: heading ? clean(heading.textContent).slice(0, 150) : '', sl: wantedLinks(),
+        hd: heading ? clean(heading.textContent).slice(0, 150) : '', sl: wantedLinks(), ix: indexLinks(),
         wp: isWordPress(), lz: lazyCount(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
     };
 };

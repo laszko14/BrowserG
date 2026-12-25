@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** O co pyta test: aktorka, tag i film, które na pewno są na stronie. Puste pola test uzupełnia sam. */
 internal data class TestInput(val person: String = "", val tag: String = "", val film: String = "")
@@ -27,6 +28,8 @@ internal class SiteTester(
     private val names = LinkedHashMap<SectionKind, String>()
     private var home = JSONObject()
     private var pages = 0
+    /** Film podany przez użytkownika. */
+    private var ownFilm: SearchResult? = null
     /** Nazwy do ukrycia w logu. */
     val secrets = ArrayList<String>()
 
@@ -44,6 +47,8 @@ internal class SiteTester(
 
     suspend fun run() {
         try {
+            // Test ma znaleźć działy sam, tak jak przy pierwszym szukaniu.
+            SectionMemory.clear(source.id)
             onStage(TestStage.SITE)
             settings()
             site()
@@ -232,6 +237,7 @@ internal class SiteTester(
         note("$label from=${if (typed != null) "user" else "results"} proof=${film?.proof ?: "-"} path=${VideoSearchLogRedactor.pathShape(url)} code=${tab.code} opened=${data != null}")
         val places = if (data == null) emptyList() else where(label, name).also { map(label, GROUPS) }
         val title = film?.title ?: data?.let { d -> d.optString("hd").ifEmpty { d.optString("title") } }.orEmpty()
+        if (typed != null && ownFilm == null && title.isNotEmpty()) ownFilm = known ?: SearchResult(url, title, "", 0, source.id, source.name, 1f, proof = Proof.UNSURE)
         val code = code(url, label)
         val trail = withContext(Dispatchers.Default) {
             val own = places.filter { it.optString("w") == "text" && !it.optBoolean("m") }
@@ -268,25 +274,40 @@ internal class SiteTester(
         if (run.reason == StopReason.BLOCKED) throw Halt()
         note("BOTH search results=${run.results.size} ${proofs(run.results.map { it.proof })} withTags=${run.results.count { it.tags.isNotEmpty() }} withPeople=${run.results.count { it.people.isNotEmpty() }}")
         val ready = run.results.count { it.proof.confirmed }
-        val after = run.results.filter { it.proof == Proof.UNSURE }.take(JUDGED).mapNotNull { r ->
-            val code = code(r.url, "BOTH film") ?: return@mapNotNull null
-            withContext(Dispatchers.Default) {
-                val info = FilmReader.read(code.read, r.title, source.name, source.host, pick())
-                if (info == null) { note("BOTH film other page"); return@withContext null }
-                val judged = request.judge(r.title, r.people + info.people.names, r.tags + info.tags.names, r.sections, false, r.studios + info.studios.names, info.description)
-                note("BOTH film tags=${info.tags.names.size} people=${info.people.names.size} tagFound=${info.tags.names.any { same(SectionKind.TAG, tag, it) }} proof ${r.proof} -> ${judged?.proof ?: "-"}")
-                judged?.proof
+        // Podany film idzie pierwszy: przy nim użytkownik widzi oboje, a pozostałe mogą po prostu nie mieć tego tagu.
+        val given = ownFilm?.let { own -> run.results.firstOrNull { PagePatterns.canonical(it.url) == PagePatterns.canonical(own.url) } ?: own.also { note("BOTH given film is not in results") } }
+        val films = (listOfNotNull(given) + run.results.filter { it.proof == Proof.UNSURE }).distinctBy { PagePatterns.canonical(it.url) }.take(JUDGED)
+        // Ta sama droga co po zwykłym szukaniu, ale z pustą pamięcią, która nigdy nie trafia na dysk.
+        val store = FilmStore(File(""))
+        val read = films.filter { r ->
+            val code = code(r.url, "BOTH film") ?: return@filter false
+            withContext(Dispatchers.Default) { FilmFiller.read(store, r, code.read, pick()) != null }.also { if (!it) note("BOTH film other page") }
+        }
+        var withTag = 0
+        val confirmed = withContext(Dispatchers.Default) {
+            note("BOTH menu tags=${store.menu(source.id, FilmField.TAGS).size} people=${store.menu(source.id, FilmField.PEOPLE).size}")
+            read.count { r ->
+                val labels = store.labels(r, request.targets + request.tags, false)
+                val hasTag = labels.tags.any { same(SectionKind.TAG, tag, it) }
+                if (hasTag) withTag++
+                val judged = FilmJudge.apply(r, labels, request).proof
+                note("BOTH film given=${r === given} tags=${labels.tags.size} people=${labels.people.size} tagFound=$hasTag personFound=${labels.people.any { same(SectionKind.PERSON, names.getValue(SectionKind.PERSON), it) }} proof ${r.proof} -> $judged")
+                judged.confirmed
             }
         }
-        val confirmed = after.count { it.confirmed }
-        onResult(TestResult(null, if (ready > 0) TestFinding.BOTH_OK else if (confirmed > 0) TestFinding.BOTH_AFTER_PAGES else TestFinding.BOTH_NONE, (if (ready > 0) ready else confirmed).toString()))
+        onResult(when {
+            ready > 0 -> TestResult(null, TestFinding.BOTH_OK, ready.toString())
+            confirmed > 0 -> TestResult(null, TestFinding.BOTH_AFTER_PAGES, confirmed.toString())
+            read.isNotEmpty() && withTag == 0 -> TestResult(null, TestFinding.BOTH_NO_TAG, read.size.toString())
+            else -> TestResult(null, TestFinding.BOTH_NONE, "0")
+        })
     }
 
     private companion object {
         const val PAUSE_MS = 700L
         const val GROUPS = 25
         const val INDEX_GROUPS = 8
-        const val JUDGED = 4
+        const val JUDGED = 8
         /** Tyle kodu pobiera test, żeby sprawdzić, czy nazwa nie jest za granicą zwykłego odczytu. */
         const val FULL_BYTES = 3_000_000
     }

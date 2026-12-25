@@ -93,14 +93,15 @@ internal object FilmReader {
 
     /** null, gdy strona jest o innym filmie niż [title]. [pick]: opis wskazany przez użytkownika, np. `div.opis`. */
     fun read(html: String, title: String, siteName: String, host: String, pick: String = ""): FilmInfo? {
-        val tags = TagReader.read(html, title) ?: return null
+        val own = PageFrame.own(html)
+        val tags = TagReader.read(html, title, own) ?: return null
         val data = DurationReader.videoData(html)
         val people = data.flatMap { d -> LD_ACTOR.findAll(d).flatMap { values(it.groupValues[1]) }.toList() }
         val studios = data.flatMap { d -> LD_STUDIO.findAll(d).flatMap { values(it.groupValues[1]) }.toList() } + item(html, "productionCompany") + labelled(html)
         val personLinks = ArrayList<String>()
         val studioLinks = ArrayList<String>()
         val channelLinks = ArrayList<String>()
-        for (m in LINK.findAll(html)) {
+        for (m in LINK.findAll(own)) {
             val href = DurationReader.attributes(m.groupValues[1])["href"].orEmpty().replace("&amp;", "&").let { if ("://" in it || it.startsWith("/")) it else "/$it" }
             if (!SectionPatterns.usable(href)) continue
             val into = when {

@@ -336,6 +336,7 @@ internal object VideoSearchPrefs {
         saveRoute(prefs, id, null)
         SiteFieldsStore.save(prefs, id, null)
         SiteProfileStore.forget(prefs, id)
+        SectionMemory.clear(id)
     }
 
     /** Przerwa po odmowie strony; także już miniona, bo jej stopień decyduje o długości następnej. */

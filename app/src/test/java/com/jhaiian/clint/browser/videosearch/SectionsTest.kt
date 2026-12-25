@@ -52,6 +52,30 @@ class SectionsTest {
         assertFalse("inna osoba", ExtraLists.belongsTo(k, url, "Jan Krawczyk", "Jan Krawczyk"))
     }
 
+    @Test fun numberInTheSectionAddress() {
+        listOf("https://a.com/model/krzysztof-krawczyk-123", "https://a.com/tags/45-krzysztof-krawczyk/", "https://a.com/pl/category/krzysztof_krawczyk_7.html").forEach { assertTrue(it, SectionPatterns.names(it, k)) }
+        listOf("https://a.com/video/krzysztof-krawczyk-123", "https://a.com/model/krzysztof-krawczyk-junior", "https://a.com/model/krzysztof-krawczyk-1-2", "https://a.com/model/jan-krawczyk-3").forEach { assertFalse(it, SectionPatterns.names(it, k)) }
+        val url = "https://a.com/model/ewka-900"
+        // Adresu z numerem nie da się zbudować dla innej nazwy, więc nie ma wzorca, ale dział jest dobry.
+        assertNull(SectionPatterns.derive(url, "Ewka"))
+        assertTrue(ExtraLists.belongsTo("Ewka", url, "Ewka – filmy", "Ewka"))
+        assertFalse("inna osoba", ExtraLists.belongsTo("Ewka", url, "Strona", "Ola"))
+        assertFalse("numer należy do nazwy", ExtraLists.belongsTo("Top", "https://a.com/tag/top-10", "Top 10 filmów", "Top 10"))
+    }
+
+    @Test fun remembersSectionsOnlyByName() {
+        SectionMemory.clear()
+        SectionMemory.put("s", SectionKind.PERSON, "Ewka", "https://a.com/model/ewka-900")
+        SectionMemory.put("s", SectionKind.TAG, "lato", null)
+        assertEquals("https://a.com/model/ewka-900", SectionMemory.get("s", SectionKind.PERSON, "ewka"))
+        assertNull(SectionMemory.get("s", SectionKind.TAG, "Ewka"))
+        assertNull(SectionMemory.get("s", SectionKind.TAG, "lato"))
+        assertTrue(SectionMemory.missing("s", SectionKind.TAG, "Lato"))
+        SectionMemory.clear("s")
+        assertFalse(SectionMemory.missing("s", SectionKind.TAG, "lato"))
+        assertNull(SectionMemory.get("s", SectionKind.PERSON, "ewka"))
+    }
+
     @Test fun nextPageStaysInTheSection() {
         val first = "https://a.com/models/x/"
         assertEquals("https://a.com/models/x/2/", ExtraLists.nextPage(first, first, "https://a.com/models/x/2/", emptyList(), 1))

@@ -196,4 +196,5 @@ private fun findingText(r: TestResult): String = stringResource(when (r.finding)
     TestFinding.BOTH_OK -> R.string.site_test_both_ok
     TestFinding.BOTH_AFTER_PAGES -> R.string.site_test_both_after_pages
     TestFinding.BOTH_NONE -> R.string.site_test_both_none
+    TestFinding.BOTH_NO_TAG -> R.string.site_test_both_no_tag
 }, r.detail)

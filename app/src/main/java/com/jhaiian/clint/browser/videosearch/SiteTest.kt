@@ -16,7 +16,7 @@ internal enum class TestFinding {
     SKIPPED_FIELD,
     /** Po nieudanej próbie działy nie są szukane przez dobę. */
     SECTION_PAUSED,
-    BOTH_OK, BOTH_AFTER_PAGES, BOTH_NONE;
+    BOTH_OK, BOTH_AFTER_PAGES, BOTH_NONE, BOTH_NO_TAG;
 
     val good: Boolean get() = this == SEARCH_OK || this == SECTION_OK || this == FILM_READ || this == BOTH_OK || this == BOTH_AFTER_PAGES
 }
