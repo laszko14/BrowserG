@@ -1747,6 +1747,8 @@ class ClintWebView(
     private fun createPopupWindow(uri: String, skipPrompt: Boolean): Pair<ClintPopupWindow, GeckoResult<GeckoSession>> {
         val result = GeckoResult<GeckoSession>()
         val popupSession = GeckoSession(sessionSettings(isPrivate, profileId))
+        // Dodatek może zamknąć okno, zanim karta przejmie sesję w bindAdoptedSession.
+        com.jhaiian.clint.extensions.ClintExtensions.allowTabClose(popupSession)
         lateinit var popup: ClintPopupWindow
         popup = ClintPopupWindow(
             url = uri,

@@ -91,6 +91,7 @@ object ClintExtensions {
     private val approvedPages = WeakHashMap<Any, String>()
 
     @Volatile var tabOpener: ((String, Boolean, Any?) -> GeckoSession?)? = null
+    @Volatile var tabCloser: ((GeckoSession) -> Boolean)? = null
     @Volatile var tabOpenerOwner: Any? = null
 
     private val promptQueue = ArrayDeque<ExtensionPrompt>()
@@ -236,6 +237,7 @@ object ClintExtensions {
         ext.setTabDelegate(tabDelegate)
         val known = synchronized(sessions) { sessions.keys.toList() }
         known.forEach { runCatching { it.webExtensionController.setActionDelegate(ext, sessionActionDelegate) } }
+        known.forEach { runCatching { it.webExtensionController.setTabDelegate(ext, sessionTabDelegate) } }
     }
 
     fun onSessionCreated(session: GeckoSession) {
@@ -244,6 +246,7 @@ object ClintExtensions {
         extensions.forEach { info ->
             runCatching { session.webExtensionController.setActionDelegate(info.raw, sessionActionDelegate) }
         }
+        allowTabClose(session)
     }
 
     fun hasRequestBlocker(isPrivate: Boolean): Boolean =
@@ -253,16 +256,11 @@ object ClintExtensions {
                 "webRequestBlocking" in info.permissions
         }
 
-    fun watchTabClose(session: GeckoSession, onClose: () -> Unit) {
+    /** Pozwala dodatkom zamykać kartę tej sesji. Bez tego GeckoView odmawia każdemu `tabs.remove`. */
+    fun allowTabClose(session: GeckoSession) {
         if (controller == null) return
-        val delegate = object : WebExtension.SessionTabDelegate {
-            override fun onCloseTab(source: WebExtension?, session: GeckoSession): GeckoResult<AllowOrDeny> {
-                onClose()
-                return GeckoResult.allow()
-            }
-        }
         extensions.toList().forEach { info ->
-            runCatching { session.webExtensionController.setTabDelegate(info.raw, delegate) }
+            runCatching { session.webExtensionController.setTabDelegate(info.raw, sessionTabDelegate) }
         }
     }
 
@@ -969,6 +967,13 @@ object ClintExtensions {
 
         override fun onOpenOptionsPage(source: WebExtension) {
             showOptions(source)
+        }
+    }
+
+    private val sessionTabDelegate = object : WebExtension.SessionTabDelegate {
+        override fun onCloseTab(source: WebExtension?, session: GeckoSession): GeckoResult<AllowOrDeny> {
+            val closed = runCatching { tabCloser?.invoke(session) }.getOrNull() == true
+            return if (closed) GeckoResult.allow() else GeckoResult.deny()
         }
     }
 

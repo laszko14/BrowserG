@@ -17,11 +17,13 @@ internal fun MainActivity.setupExtensions() {
             }
         }.getOrNull()
     }
+    ClintExtensions.tabCloser = { session -> closeTabForExtension(session) }
 }
 
 internal fun MainActivity.teardownExtensions() {
     if (ClintExtensions.tabOpenerOwner === this) {
         ClintExtensions.tabOpener = null
+        ClintExtensions.tabCloser = null
         ClintExtensions.tabOpenerOwner = null
     }
 }

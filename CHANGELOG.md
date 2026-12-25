@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.86 (versionCode 95)
+
+- Dodatki mogą zamykać karty. Wcześniej przeglądarka odmawiała każdej takiej prośbie, więc okno z reklamą rozpoznane przez uBlock Origin zostawało otwarte. Teraz znika, a przeglądarka wraca do strony, z której się otworzyło.
+- Działa w każdej karcie, także w incognito i dla dodatku zainstalowanego w trakcie działania przeglądarki. Karty przypięte są chronione i dodatek ich nie zamknie.
+- Zwykła karta zamknięta przez dodatek trafia do ostatnio zamkniętych (poza incognito). Okna otwarte przez stronę tam nie trafiają.
+
 # 0.9.85 (versionCode 94)
 
 Szukaj wideo ma nowy wygląd całości.
