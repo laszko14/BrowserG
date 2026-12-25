@@ -208,6 +208,8 @@ internal class VideoSearchController(
         // Ustawienia mogły się zmienić, gdy ekranu nie było.
         mergeConfig = VideoSearchPrefs.mergeConfig(prefs)
         load()
+        // Adresy działów z filmów czytanych wcześniej mają być znane przed pierwszym szukaniem.
+        scope.launch(Dispatchers.IO) { filmStore.load() }
         if (!searched) return
         recompute()
         val left = interrupted
@@ -870,10 +872,10 @@ internal class VideoSearchController(
 
     fun readMoreFilms() = readFilms(auto = false)
 
-    /** Po wybraniu tagu raz sprawdza dalsze filmy: po samym szukaniu znane są tagi tylko części z nich. */
+    /** Po wybraniu tagu albo wpisaniu go przy aktorce raz sprawdza dalsze filmy: po samym szukaniu znane są tagi tylko części z nich. */
     private fun readForTags() {
         // Trwające sprawdzanie po zakończeniu samo tu wróci.
-        if (moreChecked || searching || tagChoice.isEmpty || tagJob?.isActive == true || !VideoSearchPrefs.readTags(prefs)) return
+        if (moreChecked || searching || (tagChoice.isEmpty && request.tags.isEmpty()) || tagJob?.isActive == true || !VideoSearchPrefs.readTags(prefs)) return
         moreChecked = true
         readFilms(auto = false)
     }
@@ -910,7 +912,12 @@ internal class VideoSearchController(
             val list = filmRows
             val skip = pausedSources() + filler.refused
             val asked = request
-            val films = withContext(Dispatchers.Default) { FilmQueue.missing(list, asked, skip, if (auto) AUTO_PER_SOURCE else FILMS_PER_SOURCE, if (auto) AUTO_TOTAL else FILMS_TOTAL, useful()) }
+            val films = withContext(Dispatchers.Default) {
+                // Gdzie lista nie podaje tagów, sześć filmów to za mało, żeby było z czego wybierać.
+                val bare = if (auto) FilmQueue.withoutTags(list) { filmStore.known(it, setOf(FilmField.TAGS)) } else emptySet()
+                FilmQueue.missing(list, asked, skip, { id -> if (!auto) FILMS_PER_SOURCE else if (id in bare) BARE_PER_SOURCE else AUTO_PER_SOURCE },
+                    if (!auto) FILMS_TOTAL else if (bare.isNotEmpty()) BARE_TOTAL else AUTO_TOTAL, useful())
+            }
             if (films.isEmpty()) return@launch
             tagProgress = 0 to films.size
             var shown = System.currentTimeMillis()
@@ -1250,6 +1257,9 @@ internal class VideoSearchController(
         /** Po szukaniu, bez pytania: tylko tyle, żeby ocenić niepewne filmy i zebrać tagi do zawężania; resztę daje przycisk. */
         const val AUTO_PER_SOURCE = 6
         const val AUTO_TOTAL = 30
+        /** To samo dla stron, które tagi podają tylko na stronie filmu. */
+        const val BARE_PER_SOURCE = 25
+        const val BARE_TOTAL = 60
         const val MAX_LOG_LINES = 200
         const val MAX_TEXT = 200
         private const val MAX_HINTS = 6

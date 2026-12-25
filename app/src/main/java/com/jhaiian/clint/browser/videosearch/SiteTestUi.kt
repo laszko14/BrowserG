@@ -102,7 +102,7 @@ internal class SiteTestModel(private val engine: VideoSearchEngine, private val 
         val raw = buildString {
             append("BrowserG site test (adresy, nazwy stron i nazwiska ukryte)\napp=").append(com.jhaiian.clint.BuildConfig.VERSION_NAME).append('\n')
             append("[").append(source.name).append("] ").append(source.template).append('\n')
-            lines.forEach { append("  ").append(it).append('\n') }
+            SiteTestLog.compact(lines.toList()).forEach { append("  ").append(it).append('\n') }
         }
         val secrets = (listOf(input.person, input.tag) + tester?.secrets.orEmpty()).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
         return VideoSearchLogRedactor(secrets, sources().map { it.name to it.template }).redact(raw)

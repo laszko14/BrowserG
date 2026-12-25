@@ -100,6 +100,12 @@ internal object SectionPatterns {
         }
     }
 
+    /** Dział, który na pewno jest czymś innym niż [kind] (np. aktorki przy szukaniu wytwórni). Osoby i wytwórnie bywają natomiast w tagach. */
+    fun otherKind(url: String, kind: SectionKind): Boolean {
+        val kinds = segments(url).dropLast(1).mapNotNull { kindOf(decode(it)) }
+        return kinds.isNotEmpty() && kind !in kinds && (kind == SectionKind.TAG || SectionKind.TAG !in kinds)
+    }
+
     /** Link do jednego kanału, np. `/channels/nazwa/`. */
     fun isChannel(url: String): Boolean = segments(url).dropLast(1).any { CHANNEL.matches(decode(it)) }
 
@@ -110,6 +116,9 @@ internal object SectionPatterns {
 
     private fun lastPart(url: String): String = segments(url).lastOrNull()?.let { decode(it) }.orEmpty()
 }
+
+/** Dział [name] rodzaju [kind] pod adresem [url], z linku na stronie. */
+internal data class SectionAddress(val kind: SectionKind, val name: String, val url: String)
 
 /** Czego aplikacja nauczyła się o działach jednej strony. Bez nazwisk: nieudane próby są liczone po skrótach. */
 internal data class LearnedSection(val template: String = "", val failed: Set<Int> = emptySet(), val retryAt: Long = 0L) {

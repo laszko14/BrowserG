@@ -28,6 +28,8 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
     /** Strona → skrót adresu → dane, od najdawniej zapisanych. */
     private val sites = HashMap<String, LinkedHashMap<String, Entry>>()
     private val menus = HashMap<String, Map<FilmField, Set<String>>>()
+    /** Strona → działy ze stron jej filmów, od najdawniej widzianych. */
+    private val sections = HashMap<String, LinkedHashMap<String, SectionAddress>>()
     private var loaded = false
     private var changed = false
 
@@ -42,6 +44,20 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         list.remove(k)
         list[k] = entry
         menus.remove(sourceId)
+        changed = true
+    }
+
+    /** Zapamiętuje działy ze strony filmu, żeby szukanie znało ich adresy bez pytania strony. */
+    @Synchronized fun putSections(sourceId: String, found: List<SectionAddress>) {
+        if (found.isEmpty()) return
+        val list = sections.getOrPut(sourceId) { LinkedHashMap() }
+        found.forEach { a ->
+            val k = a.kind.key + VideoSearchMatcher.normalize(a.name)
+            list.remove(k)
+            list[k] = a
+            SectionMemory.offer(sourceId, a)
+        }
+        while (list.size > MAX_SECTIONS) list.remove(list.keys.first())
         changed = true
     }
 
@@ -121,6 +137,12 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
                 }
                 when (p[0]) {
                     "s" -> { names = p.drop(2); list = sites.getOrPut(p[1]) { LinkedHashMap() } }
+                    // Dział: strona, rodzaj, nazwa, adres.
+                    "l" -> SectionKind.entries.firstOrNull { it.key == p[2] }?.let { kind ->
+                        val a = SectionAddress(kind, p[3], p[4])
+                        sections.getOrPut(p[1]) { LinkedHashMap() }.putIfAbsent(kind.key + VideoSearchMatcher.normalize(a.name), a)
+                        SectionMemory.offer(p[1], a)
+                    }
                     // Dawny wiersz: skrót, czas, liczba pewnych, tagi.
                     "f" -> if (now - p[2].toLong() in 0..KEEP_MS) list.putIfAbsent(p[1], Entry(p[2].toLong(), FilmInfo(read(p[3] + ";" + p[4])), false))
                     "g", "h" -> if (now - p[2].toLong() in 0..KEEP_MS) {
@@ -152,11 +174,13 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             }
             if (films.isNotEmpty()) out.append((listOf("s", id) + index.keys).joinToString("\t")).append('\n').append(films.joinToString("\n")).append('\n')
         }
+        sections.forEach { (id, list) -> list.values.forEach { a -> out.append(listOf("l", id, a.kind.key, a.name, a.url).joinToString("\t") { it.replace('\n', ' ') }).append('\n') } }
         if (runCatching { file.writeText(out.toString()) }.isSuccess) { changed = false; runCatching { old?.delete() } }
     }
 
     @Synchronized fun clear() {
         sites.clear()
+        sections.clear()
         menus.clear()
         changed = false
         runCatching { file.delete() }
@@ -172,6 +196,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         private const val KEEP_MS = 90L * 24 * 60 * 60 * 1000
         private const val MAX_FILMS = 2000
         private const val MIN_PAGES = 4
+        private const val MAX_SECTIONS = 500
         private const val SAMPLE = 40
         /** Mniejszy zbiór powtarzających się nazw może wynikać z samego szukania, a nie z menu. */
         private const val SMALL_MENU = 4
@@ -202,6 +227,10 @@ internal object FilmJudge {
 
 /** Które strony filmów warto otworzyć. Bez zależności od Androida. */
 internal object FilmQueue {
+    /** Strony, które na liście prawie nigdy nie podają tagów, więc tagi są najwyżej na stronach filmów. [read]: filmy już odczytane, które mają tagi stamtąd. */
+    fun withoutTags(rows: List<ResultRow>, read: (SearchResult) -> Boolean): Set<String> =
+        rows.flatMap { it.members }.filterNot(read).groupBy { it.sourceId }.filterValues { l -> l.count { it.tags.isEmpty() } * 10 >= l.size * 8 }.keys
+
     /** Czego brakuje do oceny pozycji [row] w szukaniu [request]; potwierdzonej brakuje najwyżej tagów. */
     fun needs(row: ResultRow, request: SearchRequest): Set<FilmField> {
         val out = HashSet<FilmField>()
@@ -225,14 +254,17 @@ internal object FilmQueue {
      * Po jednym filmie na pozycję, której czegoś brakuje: najpierw te, których ocena może się zmienić, potem reszta w kolejności
      * listy, najwyżej [perSource] z jednej strony. [useful]: czy strona tego filmu może dać brakujące dane i nie była czytana.
      */
-    fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: Int, total: Int, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> {
+    fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: Int, total: Int, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> =
+        missing(rows, request, skipSources, { perSource }, total, useful)
+
+    fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: (String) -> Int, total: Int, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> {
         val used = HashMap<String, Int>()
         val out = ArrayList<SearchResult>()
         for (row in rows.sortedBy { if (it.proof.confirmed) 1 else 0 }) {
             if (out.size >= total) break
             val needs = needs(row, request)
             if (needs.isEmpty()) continue
-            val r = row.members.firstOrNull { it.sourceId !in skipSources && (used[it.sourceId] ?: 0) < perSource && useful(it, needs) } ?: continue
+            val r = row.members.firstOrNull { it.sourceId !in skipSources && (used[it.sourceId] ?: 0) < perSource(it.sourceId) && useful(it, needs) } ?: continue
             used.merge(r.sourceId, 1, Int::plus)
             out += r
         }
@@ -286,6 +318,11 @@ internal class FilmFiller(private val store: FilmStore) {
             val host = r.url.substringAfter("://").substringBefore('/').substringBefore(':').removePrefix("www.")
             val info = FilmReader.read(html, r.title, r.sourceName, host, pick)
             store.put(r.sourceId, r.url, info ?: FilmInfo())
+            store.putSections(r.sourceId, info?.sections.orEmpty().mapNotNull { a ->
+                val url = runCatching { java.net.URI(r.url).resolve(a.url.replace(" ", "%20")).toString() }.getOrNull()
+                // Dział innej domeny należy do innej strony.
+                url?.takeIf { it.startsWith("http") && it.substringAfter("://").substringBefore('/').substringBefore(':').removePrefix("www.") == host }?.let { a.copy(url = it) }
+            })
             return info
         }
 

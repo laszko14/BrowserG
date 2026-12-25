@@ -65,6 +65,35 @@ class PageFrameTest {
         assertEquals("a b c", PageFrame.own("a<nav data-x=\"1 > 0\">$tags</nav>b<footer>$tags</footer>c").replace("  ", " "))
     }
 
+    @Test fun filmPageTeachesSectionAddresses() {
+        SectionMemory.clear()
+        val file = File.createTempFile("films", ".txt").apply { delete() }
+        val r = film(1)
+        val html = page(r, "Ewka", "nad wodą", "<footer>$lists</footer>").replace("nad-wodą-901", "nw-901").replace("</body>", "<a href=\"https://b.example/tag/obcy\">obcy</a></body>")
+        FilmStore(file).apply { FilmFiller.read(this, r, html, ""); save() }
+        fun check() {
+            assertEquals("https://a.example/model/ewka-900", SectionMemory.get("s", SectionKind.PERSON, "Ewka"))
+            assertEquals("https://a.example/category/nw-901", SectionMemory.get("s", SectionKind.TAG, "nad wodą"))
+            assertEquals(null, SectionMemory.get("s", SectionKind.TAG, "obcy"))
+            assertEquals("stopka", null, SectionMemory.get("s", SectionKind.TAG, topics[3]))
+        }
+        check()
+        SectionMemory.clear()
+        FilmStore(file).load()
+        check()
+        SectionMemory.clear()
+        file.delete()
+    }
+
+    @Test fun sitesWithoutTagsOnTheList() {
+        fun row(r: SearchResult) = ResultRow(r)
+        val rows = (1..5).map { film(it) }.map { row(it) } + (6..10).map { film(it).copy(sourceId = "z", tags = listOf("lato")) }.map { row(it) }
+        assertEquals(setOf("s"), FilmQueue.withoutTags(rows) { false })
+        // Tagi odczytane ze stron filmów nie znaczą, że podaje je lista.
+        val mixed = rows.take(5).mapIndexed { i, x -> if (i < 3) row(x.members[0].copy(tags = listOf("lato"))) else x }
+        assertEquals(setOf("s"), FilmQueue.withoutTags(mixed) { it.tags.isNotEmpty() })
+    }
+
     @Test fun oldListsWithFooterAreReadAgain() {
         val file = File.createTempFile("films", ".txt").apply { delete() }
         FilmStore(file).apply {

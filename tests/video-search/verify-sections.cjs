@@ -19,11 +19,22 @@ const studio = names.map((t, i) => `<li class="item"><div class="top"><a href="/
   <div class="meta"><a href="/studios/dobra-wytwornia/">Dobra Wytwórnia</a> <a href="/channels/kanal-pierwszy/">Kanał Pierwszy</a> <a href="/studios/">Studia</a></div></li>`).join('');
 const studioLd = `<script type="application/ld+json">${JSON.stringify({ '@type': 'ItemList', itemListElement: names.map((t, i) => ({ '@type': 'VideoObject', name: t, url: `https://a.com/w/${i}`, thumbnailUrl: `https://a.com/t/${i}.jpg`, publisher: { '@type': 'Organization', name: 'A.com' }, productionCompany: { '@type': 'Organization', name: 'Dobra Wytwórnia' } })) })}</script>`;
 // Działy z numerem w adresie; film z takim samym adresem i inna nazwa się nie liczą. Spisy: tylko strony z samą nazwą działu.
-const numbered = '<div><a href="/model/jan-nowak-77">Jan Nowak</a><a href="/tag/5-jan-nowak">x</a><a href="/film/jan-nowak-78">film</a><a href="/model/jan-nowak-junior-9">inny</a></div>' +
+const numbered = '<div><a href="/model/jan-nowak-77">Jan Nowak</a><a href="/tag/5-jan-nowak">x</a><a href="/film/jan-nowak-78">film</a><a href="/model/jan-nowak-junior-9">inny</a><a href="/category/jn-x/">Jan Nowak (12)</a><a href="/film/abc/">Jan Nowak</a></div>' +
   '<nav><a href="/models">M</a><a href="/models?sort=a">S</a><a href="/categories/">K</a><a href="/tags">T</a><a href="/about">O</a></nav>';
+// Listy, w których nie każdy film ma te same kategorie, i dział, w którym reklam jest więcej niż filmów: [nazwa, treść, filmów na głównej liście].
+const wp = (n, cls) => '<main><div>' + Array.from({ length: n }, (_, i) => `<article class="loop-video thumb-block post-${i} type-post ${cls(i)}"><a href="https://a.com/film-numer-${i}-x/" title="Film numer ${i}">${img(i)}<span>Film numer ${i}</span></a></article>`).join('') + '</div></main>';
+const own = Array.from({ length: 13 }, (_, i) => `<div class="item item-${i}"><a href="https://a.com/video/film-${i}-y">${img('f' + i)}<strong class="title">Film ${i} nad wodą</strong></a></div>`).join('');
+const ads = (n) => '<ul>' + Array.from({ length: n }, (_, i) => `<li><a href="https://ads.example/${i}?m=x">${img('a' + i)}<b class="title">Reklama numer ${i}</b></a></li>`).join('') + '</ul>';
+const lists = [
+  ['wspólna kategoria części filmów', wp(9, (i) => `tag-t${i} actors-ewka ${i < 6 ? 'category-duza' : ''}`), 9],
+  ['różne kategorie', wp(7, (i) => ['a', 'b', 'c', 'd', 'e'].filter((_, k) => (i * 5 + k * 3) % 7 < 4).map((x) => 'tag-' + x).join(' ')), 7],
+  ['mało kategorii', wp(12, (i) => `category-${i % 2 ? 'a' : 'b'}`).replace(/ post-\d+/g, ''), 12],
+  ['reklamy obok filmów', `<div class="thumbs">${own}</div>${ads(22)}`, 13],
+  ['strona z samymi linkami na zewnątrz', ads(30), 30],
+];
 const cases = [
   ['linki', `<h1>Jan Nowak</h1><ul>${linked}</ul>${cloud}`, ['Jan Nowak', 'ola lis'], ['koncert'], 2],
-  ['numery w adresach', `<h1>Jan Nowak</h1><ul>${linked}</ul>${numbered}`, ['Jan Nowak', 'ola lis'], ['koncert'], 3, undefined, undefined, { p: ['https://a.com/models'], t: ['https://a.com/categories/', 'https://a.com/tags'], s: [] }],
+  ['numery w adresach', `<h1>Jan Nowak</h1><ul>${linked}</ul>${numbered}`, ['Jan Nowak', 'ola lis'], ['koncert'], 4, undefined, undefined, { p: ['https://a.com/models'], t: ['https://a.com/categories/', 'https://a.com/tags'], s: [] }],
   ['klasy WordPressa', `<main>${classes}</main>`, ['jan nowak'], ['na zywo', 'pop'], 0],
   ['zwykłe klasy', `<div>${plain}</div>`, undefined, undefined, 0],
   ['JSON-LD', ld, ['Jan Nowak'], ['pop', 'na żywo'], 0],
@@ -50,6 +61,14 @@ const cases = [
       if (index && !same(r.ix, index)) failures.push(`${name} (${how}): spisy ${JSON.stringify(r.ix)}`);
       if (r.sl.length !== links) failures.push(`${name} (${how}): linki ${JSON.stringify(r.sl)}`);
     }
+    await page.close();
+  }
+  for (const [name, body, count] of lists) {
+    const page = await browser.newPage();
+    await page.route('**/*', (r) => r.request().isNavigationRequest() ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<html><body>${body}</body></html>` }) : r.abort());
+    await page.goto('https://a.com/s/');
+    const main = (await page.evaluate(extract)).items.filter((x) => x.g === 0);
+    if (main.length !== count || (count !== 30 && main.some((x) => x.u.includes('ads.example')))) failures.push(`${name}: na głównej liście ${main.length}`);
     await page.close();
   }
   await browser.close();

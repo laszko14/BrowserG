@@ -4,6 +4,16 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.77 (versionCode 86)
+
+- Szukaj wideo, strony na WordPressie: filmy o różnych kategoriach i tagach to znów jedna lista. Wcześniej część trafiała na „boczną”, a niepewne z niej znikały, przez co aktorka z tagiem potrafiła nie dać żadnego filmu.
+- Reklamy z obcej domeny nie są już brane za listę filmów, gdy jest ich na stronie więcej (np. w dziale aktorki).
+- Działy: gdy zapamiętany adres nie działa (np. tag jest na tej stronie kategorią), wyszukiwarka szuka prawdziwego w spisie strony, na stronach filmów i po nazwie linku. Adresy działów z przeczytanych stron filmów są zapamiętywane i znikają razem z historią wyszukiwania.
+- Strony, które podają tagi tylko przy filmie: po szukaniu wyszukiwarka sprawdza do 25 filmów zamiast 6 (najwyżej 60 łącznie). Tag wpisany przy aktorce sprawdza też dalsze filmy, tak jak tag wybrany z listy.
+- Wytwórnia znaleziona w dziale aktorek nie zmienia już adresu działów dla innych wytwórni.
+- Dokładny test strony: liczy filmy potwierdzone przez dział, a log ma wnioski na początku i jest krótszy, więc mieści się przy wklejaniu.
+- Log ukrywa też nazwy z kilku słów zakodowane w adresie więcej niż raz.
+
 # 0.9.76 (versionCode 85)
 
 - Szukaj wideo, dane filmu: linki ze stopki, nagłówka i menu strony nie są już brane za aktorki i tagi filmu. Szukana aktorka, która jest w tytule i na stronie filmu, nie znika razem z menu. Strony filmów zapamiętane z długimi listami ze stopki są odczytywane od nowa.

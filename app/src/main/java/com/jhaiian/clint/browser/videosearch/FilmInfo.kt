@@ -12,7 +12,9 @@ internal data class PageTags(val names: List<String>, val sure: Int) {
 internal data class FilmInfo(
     val tags: PageTags = PageTags.NONE, val people: PageTags = PageTags.NONE, val studios: PageTags = PageTags.NONE, val channels: List<String> = emptyList(),
     /** Zdania opisu, każde w osobnym wierszu ([Descriptions]). */
-    val description: String = "", val duration: Int = 0
+    val description: String = "", val duration: Int = 0,
+    /** Działy, do których prowadzą nazwy przy filmie; adresy takie jak w kodzie strony. */
+    val sections: List<SectionAddress> = emptyList()
 ) {
     /** Strona sama nazywa wytwórnią coś, co ma też wśród kanałów. */
     val channelsAreStudios: Boolean get() = studios.certain.any { s -> channels.any { StudioNames.same(s, it) } }
@@ -89,6 +91,7 @@ internal object FilmReader {
     private val BLOCK = Regex("<(div|p|section|article|span|td|dd)\\b([^>]*)>", RegexOption.IGNORE_CASE)
     private val DESCRIBED = Regex("(?:^|[\\s_-])(?:description|desc|opis|synopsis)(?:[\\s_-]|$)", RegexOption.IGNORE_CASE)
     private const val MAX = 60
+    private const val MAX_SECTIONS = 60
     private const val MAX_BLOCK = 6000
 
     /** null, gdy strona jest o innym filmie niż [title]. [pick]: opis wskazany przez użytkownika, np. `div.opis`. */
@@ -101,16 +104,20 @@ internal object FilmReader {
         val personLinks = ArrayList<String>()
         val studioLinks = ArrayList<String>()
         val channelLinks = ArrayList<String>()
+        val sections = ArrayList<SectionAddress>()
         for (m in LINK.findAll(own)) {
             val href = DurationReader.attributes(m.groupValues[1])["href"].orEmpty().replace("&amp;", "&").let { if ("://" in it || it.startsWith("/")) it else "/$it" }
             if (!SectionPatterns.usable(href)) continue
+            val text = m.groupValues[2].replace(MARKUP, " ")
+            val kind = SectionKind.entries.firstOrNull { SectionPatterns.rank(href, it) == 0 }
+            if (kind != null && sections.size < MAX_SECTIONS) names(listOf(text), title).firstOrNull()?.let { sections += SectionAddress(kind, it, href) }
             val into = when {
                 SectionPatterns.rank(href, SectionKind.PERSON) == 0 -> personLinks
                 SectionPatterns.rank(href, SectionKind.STUDIO) == 0 -> studioLinks
                 SectionPatterns.isChannel(href) -> channelLinks
                 else -> continue
             }
-            into += m.groupValues[2].replace(MARKUP, " ")
+            into += text
         }
         fun studioNames(list: List<String>) = StudioNames.clean(names(list, title), siteName, host)
         val s = pages(studioNames(studios), studioNames(studioLinks)) { StudioNames.key(it) }
@@ -119,7 +126,7 @@ internal object FilmReader {
         val sureTags = tags.certain.filter { StudioNames.key(it) !in known }
         val ownTags = PageTags(sureTags + tags.weak.filter { StudioNames.key(it) !in known }, sureTags.size)
         return FilmInfo(ownTags, pages(names(people, title), names(personLinks, title)) { VideoSearchMatcher.normalize(it) }, s, studioNames(channelLinks),
-            description(html, title, listOf(siteName, host, host.substringBeforeLast('.')), data, pick), DurationReader.read(html, title))
+            description(html, title, listOf(siteName, host, host.substringBeforeLast('.')), data, pick), DurationReader.read(html, title), sections.distinct())
     }
 
     private fun pages(sure: List<String>, links: List<String>, key: (String) -> String): PageTags {

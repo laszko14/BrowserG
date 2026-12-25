@@ -21,6 +21,11 @@ class LogRedactorTest {
         assertEquals("next=https://xxx.com/s?k={q}", r.redact("next=https://cdn.other.net/s?k=kot%20w%20butach"))
     }
 
+    @Test fun hidesQueryEncodedMoreThanOnce() {
+        for (gap in listOf("%2B", "%252B", "%2520", "%25252B", "+-+")) assertEquals(gap, "next=https://xxx.com/s?q={q}&p=2", r.redact("next=https://vidhub.com/s?q=Kot${gap}w${gap}butach&p=2"))
+        assertEquals("x%2B{q}", VideoSearchLogRedactor("Jan Nowak", emptyList()).redact("x%2Bjan%252Bnowak"))
+    }
+
     @Test fun hidesSiteNamesAndBareDomains() {
         val out = r.redact("[Filmownia] more='Więcej z VidHub' redirect vidhub.com error at filmownia")
         assertFalse(out.contains("Filmownia", ignoreCase = true))

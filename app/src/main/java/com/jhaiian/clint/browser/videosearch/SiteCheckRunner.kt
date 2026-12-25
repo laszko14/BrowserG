@@ -67,7 +67,7 @@ internal class SiteChecker(
         try {
             VideoSearchPrefs.saveCooldown(prefs, source.id, null)
             VideoSearchPrefs.saveNeedsImages(prefs, source.id, null)
-            SectionMemory.clear(source.id)
+            SectionMemory.retry(source.id)
             for (step in CheckStep.entries) {
                 set(step, CheckStatus.RUNNING)
                 try {

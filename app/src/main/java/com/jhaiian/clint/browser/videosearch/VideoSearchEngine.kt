@@ -93,6 +93,8 @@ internal class SourceCursor(val source: SearchSource, val request: SearchRequest
     /** Liczba kliknięć „Pokaż więcej” albo przewinięć wykonanych na pierwszej stronie (do odtworzenia przy dociąganiu). */
     var actions = 0
     var lastData: JSONObject? = null
+    /** Pierwsza strona wyników: jej linki przydają się, gdy zapamiętany adres działu zawiedzie. */
+    var results: JSONObject? = null
     var lastAdded = 0
     /** Ile ostatnich stron z rzędu miało same znane filmy ([RepeatedPage]). */
     var repeats = 0
@@ -347,7 +349,9 @@ internal class VideoSearchEngine(
             val c = SourceCursor(source, request)
             val found = ArrayList<SearchResult>()
             val t = Tab(c)
-            val inner = SearchListener(onProgress = { _, _ -> }, onBatch = { found += it }, onFinished = {}, onLog = listener.onLog)
+            val inner = SearchListener(onProgress = { _, _ -> }, onBatch = { found += it }, onFinished = {}, onLog = listener.onLog,
+                // Dział potwierdza filmy już oddane, więc bez tego zostałyby niepewne.
+                onUpdate = { list -> list.forEach { r -> val i = found.indexOfFirst { it.url == r.url }; if (i >= 0) found[i] = r } })
             try { readSource(t, c, pages, Int.MAX_VALUE, if (request.sorted) threshold() else Float.NEGATIVE_INFINITY, inner) } finally { closeTab(t) }
             val sections = c.extras.orEmpty().filter { it.isSection }
             return SiteRun(c.page, c.mode, c.reason, found, sections.any { it.page > 0 }, sections.any { it.trusted })
@@ -1213,26 +1217,27 @@ internal class VideoSearchEngine(
         val names = c.request.targets
         // Przy słowach z tytułu strona szuka właśnie ich, a tag tylko zawęża wyniki.
         if (c.request.mode == SearchMode.TITLE) return out
+        c.results = data
         c.request.narrowText?.let { out += ExtraList("words", ExtraList.NO_TARGET, it, c.source.urlFor(it, 1), once = true) }
         if (VideoSearchPrefs.useSections(prefs)) {
             val manual = c.source.sectionTemplate(kind)
             val learned = VideoSearchPrefs.section(prefs, c.source.id, kind)
-            val template = manual.ifEmpty { learned.template }
+            val template = manual.ifEmpty { learned.template.takeUnless { SectionPatterns.otherKind(it, kind) }.orEmpty() }
             if (template.isNotEmpty()) {
-                names.forEachIndexed { i, n -> out += ExtraList("s${i + 1}", i, n, SectionPatterns.urlFor(template, n), template, learned = manual.isEmpty()) }
+                names.forEachIndexed { i, n ->
+                    val built = SectionPatterns.urlFor(template, n)
+                    // Prawdziwy adres tej nazwy jest pewniejszy niż zbudowany ze wzorca: tag bywa np. kategorią.
+                    val known = if (manual.isEmpty()) SectionMemory.get(c.source.id, kind, n)?.takeIf { PagePatterns.canonical(it) != PagePatterns.canonical(built) } else null
+                    out += if (known != null) ExtraList("s${i + 1}", i, n, known, learned = true, named = true) else ExtraList("s${i + 1}", i, n, built, template, learned = manual.isEmpty())
+                }
             } else {
-                val saved = names.mapIndexedNotNull { i, n -> SectionMemory.get(c.source.id, kind, n)?.let { i to it } }
+                val saved = names.mapIndexedNotNull { i, n -> SectionMemory.get(c.source.id, kind, n)?.let { SectionLink(i, it, named = true) } }
                 val further = System.currentTimeMillis() >= learned.retryAt && names.any { !SectionMemory.missing(c.source.id, kind, it) }
                 val found = if (saved.size == names.size) saved else discover(t, c, listener, data, kind, further) + saved
-                found.groupBy { it.first }.forEach { (i, urls) ->
-                    // Najwyżej dwa adresy na nazwę: dział właściwego rodzaju i zapas.
-                    urls.map { it.second }.distinctBy { PagePatterns.canonical(it) }.sortedWith(compareBy({ SectionPatterns.rank(it, kind) }, { !SectionPatterns.exact(it, names[i]) })).take(2).forEach { u ->
-                        out += ExtraList("s${i + 1}", i, names[i], u, SectionPatterns.derive(u, names[i]).orEmpty(), learned = true)
-                    }
-                }
+                out += sectionLists(c, kind, found, "")
                 val lists = indexLinks(data, kind).isNotEmpty()
                 val asked = data.optBoolean("wp") || c.known.values.any { !it.side && it.result.proof.confirmed }
-                if (further && !c.lastChallenge && c.lastCode in 200..299) names.indices.filter { i -> found.none { it.first == i } }.forEach { SectionMemory.put(c.source.id, kind, names[it], null) }
+                if (further && !c.lastChallenge && c.lastCode in 200..299) names.indices.filter { i -> found.none { it.target == i } }.forEach { SectionMemory.put(c.source.id, kind, names[it], null) }
                 // Strona ze spisem ma działy, tylko nie dla tej nazwy, więc całej strony to nie dotyczy.
                 if (found.isEmpty() && asked && further && !lists)
                     VideoSearchPrefs.saveSection(prefs, c.source.id, kind, LearnedSection(retryAt = System.currentTimeMillis() + LearnedSection.RETRY_MS))
@@ -1243,26 +1248,47 @@ internal class VideoSearchEngine(
         return out
     }
 
+    /** Listy z adresów [found], najwyżej dwa adresy na nazwę: dział właściwego rodzaju i zapas. */
+    private fun sectionLists(c: SourceCursor, kind: SectionKind, found: List<SectionLink>, suffix: String): List<ExtraList> = found.groupBy { it.target }.flatMap { (i, links) ->
+        val name = c.request.targets[i]
+        links.distinctBy { PagePatterns.canonical(it.url) }.sortedWith(compareBy({ SectionPatterns.rank(it.url, kind) }, { !SectionPatterns.exact(it.url, name) })).take(2)
+            .map { ExtraList("s${i + 1}$suffix", i, name, it.url, SectionPatterns.derive(it.url, name).orEmpty(), learned = true, named = it.named, fresh = true) }
+    }
+
+    /** Zapamiętany adres działu [x] zawiódł: szuka prawdziwego na stronie, raz na nazwę. */
+    private suspend fun otherSections(t: Tab, c: SourceCursor, listener: SearchListener, x: ExtraList): List<ExtraList> {
+        val data = c.results ?: return emptyList()
+        val kind = SectionKind.of(c.request.mode)
+        if (SectionMemory.missing(c.source.id, kind, x.name)) return emptyList()
+        val bad = PagePatterns.canonical(x.address)
+        val found = discover(t, c, listener, data, kind, searchFurther = true, only = x.target, skip = bad)
+        val refused = c.lastChallenge || c.lastCode in REFUSED
+        if (found.isEmpty() && !refused) SectionMemory.put(c.source.id, kind, x.name, null)
+        return sectionLists(c, kind, found, "b").also { log(c, listener, "${x.label} other sections: ${it.size}") }
+    }
+
     /**
      * Szuka linków do działów: na stronie wyników, a gdy ich tam nie ma ([searchFurther]) w spisie WordPressa, na stronach
-     * najwyżej [SECTION_FILMS] filmów z nazwą w tytule i w spisach działów. Zwraca pary (numer nazwy, adres).
+     * najwyżej [SECTION_FILMS] filmów z nazwą w tytule i w spisach działów. [only]: tylko tej nazwy,
+     * [skip]: adres, który już zawiódł.
      */
-    private suspend fun discover(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject, kind: SectionKind, searchFurther: Boolean): List<Pair<Int, String>> {
+    private suspend fun discover(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject, kind: SectionKind, searchFurther: Boolean, only: Int? = null, skip: String = ""): List<SectionLink> {
         val videos = itemKeys(data) + c.seen
-        fun links(page: JSONObject): List<Pair<Int, String>> {
+        fun fits(l: SectionLink) = l.target in c.request.targets.indices && (only == null || l.target == only) && SectionPatterns.usable(l.url) && PagePatterns.canonical(l.url) != skip
+        fun links(page: JSONObject): List<SectionLink> {
             val a = page.optJSONArray("sl")
-            return (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }.map { it.optInt("n") to it.optString("u") }
-                .filter { (i, u) -> i in c.request.targets.indices && SectionPatterns.usable(u) && PagePatterns.canonical(u) !in videos && PagePatterns.canonical(u) !in c.visited &&
-                    PagePatterns.canonical(u) != PagePatterns.canonical(c.source.urlFor(c.request.targets[i], 1)) }
+            return (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }.map { SectionLink(it.optInt("n"), it.optString("u"), it.optInt("x") == 1) }
+                .filter { l -> fits(l) && PagePatterns.canonical(l.url) !in videos && PagePatterns.canonical(l.url) !in c.visited &&
+                    PagePatterns.canonical(l.url) != PagePatterns.canonical(c.source.urlFor(c.request.targets[l.target], 1)) }
         }
         // Niektóre strony same przenoszą z wyszukiwania do działu osoby.
         if (PagePatterns.canonical(c.goodUrl) != PagePatterns.canonical(c.firstUrl) && SectionPatterns.usable(c.goodUrl) && SectionPatterns.names(c.goodUrl, c.query))
-            return listOf(0 to c.goodUrl)
+            listOf(SectionLink(0, c.goodUrl)).filter { fits(it) }.takeIf { it.isNotEmpty() }?.let { return it }
         links(data).takeIf { it.isNotEmpty() }?.let { return it }
         if (!searchFurther) return emptyList()
         if (data.optBoolean("wp")) {
             val origin = Regex("^https?://[^/]+").find(c.goodUrl)?.value
-            val name = c.request.targets[0]
+            val name = c.request.targets[only ?: 0]
             val terms = if (origin == null) emptyList() else try {
                 val answer = GeckoFetch.get("$origin/wp-json/wp/v2/search?type=term&per_page=20&_fields=title,url&search=" + java.net.URLEncoder.encode(name, "UTF-8"), c.goodUrl, 200_000)
                 log(c, listener, "sections wp code=${answer.code}")
@@ -1273,7 +1299,8 @@ internal class VideoSearchEngine(
                 log(c, listener, "sections wp ${e.javaClass.simpleName}")
                 emptyList()
             }
-            terms.filter { SectionPatterns.usable(it) }.takeIf { it.isNotEmpty() }?.let { return it.map { u -> 0 to u } }
+            // Spis WordPressa podaje nazwę razem z adresem, który może wyglądać inaczej.
+            terms.map { SectionLink(only ?: 0, it, named = true) }.filter { fits(it) }.takeIf { it.isNotEmpty() }?.let { return it }
         }
         // Film niepewny też wystarczy: dział i tak musi potwierdzić nazwę w swoim adresie i nagłówku.
         val films = c.known.values.filter { k -> !k.side && (k.result.proof.confirmed || c.request.targets.any { NameMatcher.title(it, k.result.title) != NameFit.NO }) }
@@ -1301,9 +1328,11 @@ internal class VideoSearchEngine(
 
     /** Czyta z każdej dodatkowej listy najwyżej [pages] kolejnych stron. */
     private suspend fun readExtras(t: Tab, c: SourceCursor, listener: SearchListener, pages: Int, threshold: Float, limitTotal: Int, target: Int) {
-        val lists = c.extras ?: return
+        val lists = ArrayList(c.extras ?: return)
         val deadline = SystemClock.elapsedRealtime() + SOURCE_STALL_MS
-        for (x in lists) {
+        var at = 0
+        while (at < lists.size) {
+            val x = lists[at++]
             // Zapasowy adres działu nie jest potrzebny, gdy pierwszy okazał się dobry.
             if (x.isSection && x.page == 0 && lists.any { it !== x && it.target == x.target && it.trusted }) x.next = null
             var read = 0
@@ -1332,12 +1361,18 @@ internal class VideoSearchEngine(
                 // Strona bez niczego nowego i pasującego to koniec listy albo serwer, który pomija numer strony.
                 x.next = next?.takeIf { !x.once && (fresh > 0 || accepted > 0) }
             }
+            if (x.failed && !x.fresh) {
+                val other = otherSections(t, c, listener, x)
+                lists += other
+                c.extras = c.extras.orEmpty() + other
+            }
+            x.failed = false
         }
     }
 
     /** Sprawdza pierwszą stronę działu i zapamiętuje jego adres. False: to nie ten dział, więc jego filmów nie bierzemy. */
     private fun checkSection(c: SourceCursor, listener: SearchListener, x: ExtraList, data: JSONObject): Boolean {
-        if (!ExtraLists.belongsTo(x.name, data.optString("url"), data.optString("title"), data.optString("hd"), x.template)) {
+        if (!ExtraLists.belongsTo(x.name, data.optString("url"), data.optString("title"), data.optString("hd"), x.template, if (x.named) x.address else "")) {
             sectionFailed(c, listener, x, "other page")
             return false
         }
@@ -1350,9 +1385,14 @@ internal class VideoSearchEngine(
                 c.request.judgeOne(x.target, o.optString("t"), VideoSearchPrefs.strings(o.optJSONArray("a")), VideoSearchPrefs.strings(o.optJSONArray("k")), studiosOf(o, c.source, true)).confirmed
         }
         if (!x.trusted) log(c, listener, "${x.label} list not confirmed")
-        else if (x.learned && x.template.isNotEmpty())
-            VideoSearchPrefs.saveSection(prefs, c.source.id, SectionKind.of(c.request.mode), LearnedSection(x.template))
-        else if (x.learned && x.base.isNotEmpty()) SectionMemory.put(c.source.id, SectionKind.of(c.request.mode), x.name, x.base)
+        else if (x.learned) {
+            val kind = SectionKind.of(c.request.mode)
+            val saved = VideoSearchPrefs.section(prefs, c.source.id, kind).template
+            // Dział innego rodzaju albo spoza zapamiętanego wzorca jest dobry tylko dla tej nazwy.
+            val general = x.template.isNotEmpty() && !SectionPatterns.otherKind(x.template, kind) && (saved.isEmpty() || saved == x.template || SectionPatterns.otherKind(saved, kind))
+            if (general) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, LearnedSection(x.template))
+            else if (x.base.isNotEmpty()) SectionMemory.put(c.source.id, kind, x.name, x.base)
+        }
         return true
     }
 
@@ -1360,6 +1400,7 @@ internal class VideoSearchEngine(
         log(c, listener, "${x.label} rejected: $why")
         if (!x.isSection || !x.learned) return
         val kind = SectionKind.of(c.request.mode)
+        x.failed = true
         SectionMemory.forget(c.source.id, kind, x.name)
         val saved = VideoSearchPrefs.section(prefs, c.source.id, kind)
         // Liczą się tylko niepowodzenia zapamiętanego wzorca, nie adresu znalezionego przed chwilą.
@@ -1627,6 +1668,7 @@ internal class VideoSearchEngine(
         private const val MAX_GUESSES = 5
         /** Ile stron filmów i stron jednego spisu otworzyć w poszukiwaniu linku do działu. */
         private const val SECTION_FILMS = 2
+        private val REFUSED = setOf(401, 403, 429, 503)
         private const val SECTION_INDEX_PAGES = 3
         private const val SECTION_PAUSE_MS = 500L
         private const val FETCH_TIMEOUT_MS = 15_000L

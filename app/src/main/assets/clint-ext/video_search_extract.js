@@ -44,23 +44,60 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     }
 
     /**
-     * Sygnatury kart jednej listy ([entries] z tym samym rodzicem). WordPress daje każdej karcie własne klasy
-     * (`post-123`, `tag-…`), więc gdy większość kart miałaby osobną sygnaturę, liczą się tylko klasy wspólne dla
-     * co najmniej połowy kart. Bez tego każda karta byłaby osobną grupą, czyli „boczną listą”.
+     * Klasy kart ([tokens]: klasy każdej karty) bez tych, które opisują film, a nie budowę karty: `post-123`, `tag-…`, `category-…`.
+     * Dwa filmy z różnymi kategoriami to nadal jedna lista. Taką klasę zdradza nazwa działu na początku albo to, że co najmniej
+     * trzy karty na dziesięć mają w tym samym miejscu inną końcówkę.
+     */
+    function buildClasses(tokens) {
+        var ends = new Map();
+        tokens.forEach(function (list) {
+            list.forEach(function (t) {
+                var i = t.indexOf('-');
+                if (i < 1) return;
+                var head = t.slice(0, i);
+                if (!ends.has(head)) ends.set(head, new Set());
+                ends.get(head).add(t);
+            });
+        });
+        var many = Math.max(3, tokens.length * 0.3);
+        return tokens.map(function (list) {
+            return list.filter(function (t) {
+                var i = t.indexOf('-');
+                return i < 1 || !(isSection(t.slice(0, i)) || ends.get(t.slice(0, i)).size >= many);
+            });
+        });
+    }
+
+    /**
+     * Sygnatury kart jednej listy ([entries] z tym samym rodzicem), z klas budowy karty. Gdy mimo to większość kart miałaby
+     * osobną sygnaturę, liczą się tylko klasy wspólne dla co najmniej połowy kart. Bez tego każda karta byłaby osobną
+     * grupą, czyli „boczną listą”.
      */
     function signaturesOf(entries) {
-        var sigs = entries.map(function (e) { return signatureOf(e.card); });
-        var distinct = new Set(sigs).size;
-        if (entries.length < 3 || distinct * 2 <= entries.length) return sigs;
-        var tokens = entries.map(function (e) {
+        if (entries.length < 3) return entries.map(function (e) { return signatureOf(e.card); });
+        var tokens = buildClasses(entries.map(function (e) {
             return Array.from(new Set((e.card.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean)));
-        });
+        }));
+        function sign(keep) {
+            return entries.map(function (e, i) { return e.card.tagName + '|' + tokens[i].filter(keep).sort().join('.'); });
+        }
+        var sigs = sign(function () { return true; });
+        if (new Set(sigs).size * 2 <= entries.length) return sigs;
         var counts = new Map();
         tokens.forEach(function (list) { list.forEach(function (t) { counts.set(t, (counts.get(t) || 0) + 1); }); });
-        return entries.map(function (e, i) {
-            var common = tokens[i].filter(function (t) { return counts.get(t) * 2 >= entries.length; });
-            return e.card.tagName + '|' + common.sort().join('.');
-        });
+        return sign(function (t) { return counts.get(t) * 2 >= entries.length; });
+    }
+
+    /** Czy grupa kart prowadzi głównie na obcą domenę, czyli jest zwykle blokiem reklam. */
+    function foreign(group) {
+        function base(host) { return host.split('.').slice(-2).join('.'); }
+        var own = base(location.hostname);
+        return group.items.filter(function (e) { try { return base(new URL(e.href).hostname) !== own; } catch (x) { return false; } }).length * 2 > group.items.length;
+    }
+
+    /** Czy własna grupa [g] wygląda na listę filmów przy obcej grupie wielkości [size]: długości przy filmach albo dość kart. */
+    function rivals(g, size) {
+        return g.items.length * 5 >= size || g.items.filter(function (e) { return durationOf(e.card) > 0; }).length * 2 >= g.items.length;
     }
 
     function bgUrl(el) {
@@ -300,9 +337,12 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var n = want.indexOf(name);
             // Tak samo jak SectionPatterns.number: numer bez nazwy działu wcześniej w adresie to zwykle film.
             if (n < 0 && parts.slice(0, -1).some(isSection)) n = Math.max(want.indexOf(name.replace(/ \d+$/, '')), want.indexOf(name.replace(/^\d+ /, '')));
-            if (n < 0) continue;
+            // Adres działu bywa inny niż jego nazwa; wtedy świadczy o nim cały tekst linku (x: 1), bez licznika filmów.
+            var text = n < 0 && parts.slice(0, -1).some(isSection) ? clean(as[i].textContent) : '';
+            var byText = text.length > 1 && text.length < 80 ? Math.max(want.indexOf(plain(text)), want.indexOf(plain(text.replace(/\s*\(?\d[\d.,]*\)?$/, '')))) : -1;
+            if (n < 0 && byText < 0) continue;
             seen[u] = 1;
-            out.push({ u: u, n: n });
+            out.push(n < 0 ? { u: u, n: byText, x: 1 } : { u: u, n: n });
         }
         return out;
     }
@@ -475,6 +515,12 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             for (var sig in map) list.push({ parent: parent, sig: sig, items: map[sig] });
         });
         list.sort(function (x, y) { return y.items.length - x.items.length; });
+        // Reklam bywa więcej niż filmów (np. w dziale aktorki), więc obca grupa ustępuje własnej liście filmów.
+        if (list.length > 1 && foreign(list[0])) {
+            var size = list[0].items.length;
+            var mine = list.findIndex(function (g) { return !foreign(g) && rivals(g, size); });
+            if (mine > 0) list.unshift(list.splice(mine, 1)[0]);
+        }
         var rank = new Map();
         list.forEach(function (g, i) { g.items.forEach(function (e) { rank.set(e, marked.length ? 0 : i); }); });
         var out = [];

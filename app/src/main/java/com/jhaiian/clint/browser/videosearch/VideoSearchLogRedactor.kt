@@ -14,6 +14,8 @@ internal class VideoSearchLogRedactor(queries: List<String>, sources: List<Pair<
     private val aliases: List<Pair<Regex, String>>
     private val queryForms: List<String>
     private val cutQueries: List<Regex>
+    /** Nazwy z kilku słów z dowolnym zapisem odstępu, także zakodowanym w adresie kilka razy (`jan%252Bnowak`). */
+    private val spacedQueries: List<Regex>
 
     init {
         val list = ArrayList<Pair<Regex, String>>()
@@ -35,8 +37,11 @@ internal class VideoSearchLogRedactor(queries: List<String>, sources: List<Pair<
             listOf(q, plain) + listOf(q, plain).map { it.split(' ').filter { w -> w.isNotEmpty() }.reversed().joinToString(" ") }
         }.filter { it.length >= 2 }.distinct()
         queryForms = texts.flatMap { q ->
-            listOf(q, URLEncoder.encode(q, "UTF-8"), URLEncoder.encode(q, "UTF-8").replace("+", "%20"), q.replace(' ', '-'), q.replace(' ', '_'), q.replace(" ", ""))
+            listOf(q, URLEncoder.encode(q, "UTF-8"), URLEncoder.encode(q, "UTF-8").replace("+", "%20"), URLEncoder.encode(URLEncoder.encode(q, "UTF-8"), "UTF-8"), q.replace(' ', '-'), q.replace(' ', '_'), q.replace(" ", ""))
         }.distinct().sortedByDescending { it.length }
+        spacedQueries = texts.map { it.split(Regex("[\\s_+.\\-]+")).filter { w -> w.isNotEmpty() } }.filter { it.size > 1 }.distinct().map { w ->
+            Regex(w.joinToString(GAP) { Regex.escape(it) } + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+        }
         cutQueries = texts.mapNotNull { cutForm(it) }
     }
 
@@ -60,12 +65,14 @@ internal class VideoSearchLogRedactor(queries: List<String>, sources: List<Pair<
         out = URL.replace(out) { m -> m.groupValues[1] + "://xxx.com" }
         for ((re, alias) in aliases) out = re.replace(out, alias)
         out = DOMAIN.replace(out, "xxx.com")
+        for (form in spacedQueries) out = form.replace(out, "{q}")
         for (form in queryForms) out = out.replace(form, "{q}", ignoreCase = true)
         for (cut in cutQueries) out = cut.replace(out, "{q}")
         return out
     }
 
     companion object {
+        private const val GAP = "(?:[\\s_+.\\-]|%(?:25)*(?:20|2B|2D|5F))+"
         private val URL = Regex("(?i)\\b(https?|wss?)://[^/\\s'\"?#]+")
         private val DOMAIN = Regex(
             "(?i)(?<![\\p{L}\\p{N}@/.-])(?:www\\.)?(?:[a-z0-9-]+\\.)+(?:com|net|org|pl|eu|de|uk|ru|tv|io|me|to|cc|co|info|xxx|sex|porn|tube|video|biz|xyz|club|site|online|top|vip|fun|app)(?![\\p{L}\\p{N}-])"

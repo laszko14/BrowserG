@@ -48,7 +48,7 @@ internal class SiteTester(
     suspend fun run() {
         try {
             // Test ma znaleźć działy sam, tak jak przy pierwszym szukaniu.
-            SectionMemory.clear(source.id)
+            SectionMemory.retry(source.id)
             onStage(TestStage.SITE)
             settings()
             site()

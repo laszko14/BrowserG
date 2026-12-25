@@ -8,7 +8,16 @@ import org.json.JSONObject
  * albo dodatkowe zapytanie (`target` = [NO_TARGET]). [next] to adres następnej strony tej listy, null na końcu;
  * z listy [once] czytana jest tylko pierwsza strona.
  */
-internal class ExtraList(val label: String, val target: Int, val name: String, var next: String?, val template: String = "", val learned: Boolean = false, val once: Boolean = false) {
+internal class ExtraList(
+    val label: String, val target: Int, val name: String, var next: String?, val template: String = "", val learned: Boolean = false, val once: Boolean = false,
+    /** Nazwę działu potwierdza tekst linku albo spis strony, a nie sam adres. */
+    val named: Boolean = false,
+    /** Adres znaleziony przed chwilą na stronie: gdy zawiedzie, nie ma już czego szukać. */
+    val fresh: Boolean = false
+) {
+    val address: String = next.orEmpty()
+    /** Dział okazał się zły albo go nie ma i nie szukano jeszcze innego. */
+    var failed = false
     var page = 0
     /** Końcowy adres pierwszej strony listy. */
     var base = ""
@@ -21,12 +30,16 @@ internal class ExtraList(val label: String, val target: Int, val name: String, v
     }
 }
 
+/** Link do działu szukanej nazwy numer [target]; [named] jak w [ExtraList]. */
+internal class SectionLink(val target: Int, val url: String, val named: Boolean = false)
+
 /**
- * Adresy działów, których nie da się zbudować z nazwy (mają numer), i nazwy, których strona nie ma. Tylko w pamięci: zapis na
- * dysku zawierałby nazwiska, a ustawienia strony mają ich nie znać ([LearnedSection]).
+ * Adresy działów, których nie da się zbudować z nazwy (np. mają numer), i nazwy, których strona nie ma. Tylko w pamięci:
+ * ustawienia strony mają nie znać nazwisk ([LearnedSection]). Adresy ze stron filmów trzyma na dysku [FilmStore], razem z ich
+ * danymi, i podaje je tu po odczycie.
  */
 internal object SectionMemory {
-    private const val MAX = 200
+    private const val MAX = 4000
     private const val NONE = ""
     private val urls = LinkedHashMap<String, String>()
 
@@ -44,6 +57,12 @@ internal object SectionMemory {
         if (urls.size > MAX) urls.remove(urls.keys.first())
     }
 
+    /** Adres ze strony filmu: nie zastępuje sprawdzonego. */
+    @Synchronized fun offer(id: String, a: SectionAddress) { if (get(id, a.kind, a.name) == null) put(id, a.kind, a.name, a.url) }
+
+    /** Pozwala jeszcze raz poszukać nazw, których strona nie miała. */
+    @Synchronized fun retry(id: String) { urls.entries.removeAll { it.key.startsWith("$id|") && it.value == NONE } }
+
     @Synchronized fun forget(id: String, kind: SectionKind, name: String) { urls.remove(key(id, kind, name)) }
 
     @Synchronized fun clear(id: String? = null) { if (id == null) urls.clear() else urls.keys.removeAll { it.startsWith("$id|") } }
@@ -53,10 +72,10 @@ internal object SectionMemory {
 internal object ExtraLists {
     /**
      * Czy pobrana strona to naprawdę dział [name]: nazwa w końcowym adresie (albo adres dokładnie z [template]) oraz w nagłówku
-     * lub tytule. Liczba z adresu, która stoi też w nagłówku („Top 10”), należy do nazwy, więc to inny dział.
+     * lub tytule. [requested]: adres, którego dział potwierdził już tekst linku; wystarczy, że strona go nie zmieniła. Liczba z adresu, która stoi też w nagłówku („Top 10”), należy do nazwy, więc to inny dział.
      */
-    fun belongsTo(name: String, url: String, title: String, heading: String, template: String = ""): Boolean =
-        (SectionPatterns.names(url, name) || (template.isNotEmpty() && PagePatterns.canonical(url) == PagePatterns.canonical(SectionPatterns.urlFor(template, name)))) &&
+    fun belongsTo(name: String, url: String, title: String, heading: String, template: String = "", requested: String = ""): Boolean =
+        (SectionPatterns.names(url, name) || (requested.isNotEmpty() && PagePatterns.canonical(url) == PagePatterns.canonical(requested)) || (template.isNotEmpty() && PagePatterns.canonical(url) == PagePatterns.canonical(SectionPatterns.urlFor(template, name)))) &&
             listOf(title, heading).any { mentions(name, it) } && SectionPatterns.number(url, name).let { n -> n == null || listOf(title, heading).none { mentions("$name $n", it) || mentions("$n $name", it) } }
 
     private fun mentions(name: String, text: String): Boolean {

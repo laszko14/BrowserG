@@ -63,6 +63,33 @@ class SectionsTest {
         assertFalse("numer należy do nazwy", ExtraLists.belongsTo("Top", "https://a.com/tag/top-10", "Top 10 filmów", "Top 10"))
     }
 
+    @Test fun sectionProvenByLinkText() {
+        val url = "https://a.com/category/kr-pl/"
+        assertFalse(ExtraLists.belongsTo(k, url, k, k))
+        assertTrue(ExtraLists.belongsTo(k, url, k, "", requested = "https://a.com/category/kr-pl"))
+        assertFalse("przekierowanie", ExtraLists.belongsTo(k, "https://a.com/category/", k, "", requested = url))
+        assertFalse("inny nagłówek", ExtraLists.belongsTo(k, url, "Inne filmy", "", requested = url))
+    }
+
+    @Test fun otherKindOfSection() {
+        assertTrue(SectionPatterns.otherKind("https://a.com/actor/{name}/", SectionKind.STUDIO))
+        assertTrue(SectionPatterns.otherKind("https://a.com/studio/{name}/", SectionKind.TAG))
+        listOf("https://a.com/tag/{name}/", "https://a.com/inne/{name}/", "https://a.com/actor/{name}/").forEach { assertFalse(it, SectionPatterns.otherKind(it, SectionKind.PERSON)) }
+    }
+
+    @Test fun filmAddressDoesNotReplaceTheCheckedOne() {
+        SectionMemory.clear()
+        SectionMemory.put("s", SectionKind.TAG, "lato", null)
+        SectionMemory.offer("s", SectionAddress(SectionKind.TAG, "Lato", "https://a.com/category/lt/"))
+        SectionMemory.offer("s", SectionAddress(SectionKind.TAG, "lato", "https://a.com/tag/inne/"))
+        assertEquals("https://a.com/category/lt/", SectionMemory.get("s", SectionKind.TAG, "lato"))
+        SectionMemory.put("s", SectionKind.TAG, "zima", null)
+        SectionMemory.retry("s")
+        assertFalse(SectionMemory.missing("s", SectionKind.TAG, "zima"))
+        assertEquals("https://a.com/category/lt/", SectionMemory.get("s", SectionKind.TAG, "lato"))
+        SectionMemory.clear()
+    }
+
     @Test fun remembersSectionsOnlyByName() {
         SectionMemory.clear()
         SectionMemory.put("s", SectionKind.PERSON, "Ewka", "https://a.com/model/ewka-900")
