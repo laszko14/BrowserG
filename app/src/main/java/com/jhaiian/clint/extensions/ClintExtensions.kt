@@ -253,7 +253,7 @@ object ClintExtensions {
         extensions.toList().any { info ->
             info.status == ExtensionStatus.ON &&
                 (!isPrivate || info.allowedInPrivate) &&
-                "webRequestBlocking" in info.permissions
+                ContentBlockers.handlesPopups(info.id, info.permissions)
         }
 
     /** Pozwala dodatkom zamykać kartę tej sesji. Bez tego GeckoView odmawia każdemu `tabs.remove`. */

@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.88 (versionCode 97)
+
+- „Pozwól rozszerzeniom obsługiwać wyskakujące okna” działa tylko wtedy, gdy włączony jest prawdziwy bloker reklam, np. uBlock Origin, AdGuard albo Adblock Plus. Wcześniej za bloker uchodził też Violentmonkey, więc przy wyłączonym uBlock Origin obce okna otwierały się bez pytania. Teraz przeglądarka wtedy pyta.
+
 # 0.9.87 (versionCode 96)
 
 Szukaj wideo pokazuje kolory znaczników.
