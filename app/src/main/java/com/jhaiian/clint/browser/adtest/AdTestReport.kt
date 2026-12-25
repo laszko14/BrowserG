@@ -23,8 +23,8 @@ internal class AdTestReport(private val data: AdTestData) {
         }
     }
 
-    private val taps = data.notes.filter { it.type == "scroll" }.map { it.at to it.frame }.toSet().let { scrolls ->
-        data.notes.filter { it.type == "tap" && (it.at to it.frame) !in scrolls }
+    private val taps = data.notes.filter { it.type == "scroll" }.map { Triple(it.at, it.frame, it.source) }.toSet().let { scrolls ->
+        data.notes.filter { it.type == "tap" && Triple(it.at, it.frame, it.source) !in scrolls }
     }
     private val opens = data.notes.filter { it.type == "open" }
 
@@ -40,18 +40,17 @@ internal class AdTestReport(private val data: AdTestData) {
         .filter { it.engineSaysAd || it.videoAd || AdNetworks.of(it.host)?.kind?.ad == true }
         .sortedByDescending { it.all }
 
-    val visibleAds: List<PageNote> = data.notes.filter { it.type == "ad" && it.kind != "clear" && (it.width >= 50 && it.height >= 40) }
+    val visibleAds: List<PageNote> = data.notes.filter { it.source == 0 && it.type == "ad" && it.kind != "clear" && (it.width >= 50 && it.height >= 40) }
         .filterNot { it.kind == "frame" && AdNetworks.isLibrary(it.host) }
         .distinctBy { listOf(it.kind, it.element, it.host, it.width, it.height) }
 
-    val covers: List<PageNote> = data.notes.filter { it.type == "ad" && it.kind == "clear" }.distinctBy { it.element }
+    val covers: List<PageNote> = data.notes.filter { it.source == 0 && it.type == "ad" && it.kind == "clear" }.distinctBy { it.element }
 
     private fun explain(window: WindowEvent, free: MutableList<PageNote>): Finding {
-        val open = free.filter { it.host == window.host && window.at - it.at in -OPEN_AFTER_MS..OPEN_BEFORE_MS }.minByOrNull { kotlin.math.abs(window.at - it.at) }
+        val open = free.filter { it.source == window.source && it.host == window.host && window.at - it.at in -OPEN_AFTER_MS..OPEN_BEFORE_MS }.minByOrNull { kotlin.math.abs(window.at - it.at) }
         open?.let(free::remove)
-        // Okno z innego okna: dotknięć w nim test nie łączy ze stroną.
         val at = open?.at ?: window.at
-        val tap = if (window.fromPopup && open == null) null else taps.filter { at - it.at in -TAP_AFTER_MS..TAP_BEFORE_MS }
+        val tap = taps.filter { it.source == window.source && at - it.at in -TAP_AFTER_MS..TAP_BEFORE_MS }
             .let { near -> near.filter { it.frame == open?.frame }.ifEmpty { near } }.maxByOrNull { it.at }
         val touch = window.touch || open?.touch == true
         val ownLink = tap != null && tap.link.isNotEmpty() && AdNetworks.sameSite(tap.link, window.host)
@@ -59,7 +58,7 @@ internal class AdTestReport(private val data: AdTestData) {
             !touch -> Cause.ALONE
             tap == null -> if (open != null) Cause.STOLEN_TAP else Cause.UNKNOWN
             // Link pokazany na stronie, który otwiera dokładnie to, dokąd prowadzi, nie jest przejęciem dotknięcia.
-            ownLink && tap.layer.isEmpty() -> if (open != null && data.moves.any { it.app.isEmpty() && !it.touch && it.at - window.at in -OPEN_AFTER_MS..SWAP_MS }) Cause.SWAP else Cause.LINK
+            ownLink && tap.layer.isEmpty() -> if (open != null && data.moves.any { it.source == window.source && it.app.isEmpty() && (!it.touch || it.fate == MoveFate.STOPPED) && it.at - window.at in -OPEN_AFTER_MS..SWAP_MS }) Cause.SWAP else Cause.LINK
             tap.layer.isNotEmpty() -> Cause.COVER
             tap.link.isNotEmpty() -> Cause.STOLEN_LINK
             open != null -> Cause.STOLEN_TAP
@@ -69,7 +68,8 @@ internal class AdTestReport(private val data: AdTestData) {
     }
 
     /** Karta zmieniła stronę tuż obok otwarcia okna: reklama podmienia starą kartę, a film otwiera w nowej. */
-    private fun swapped(move: MoveEvent) = move.app.isEmpty() && !move.touch && data.windows.any { move.at - it.at in -OPEN_AFTER_MS..SWAP_MS }
+    private fun swapped(move: MoveEvent) = move.app.isEmpty() &&
+        (move.fate == MoveFate.STOPPED || !move.touch && data.windows.any { it.source == move.source && move.at - it.at in -OPEN_AFTER_MS..SWAP_MS })
 
     fun summary(): List<String> = buildList {
         val opened = findings.count { it.window.fate.opened }
@@ -131,31 +131,31 @@ internal class AdTestReport(private val data: AdTestData) {
         section("PODSUMOWANIE", summary().map { "- $it" })
         section("CO MOŻNA ZROBIĆ", advice())
         section("OKNA", findings.flatMapIndexed(::describe), "żadnych prób")
-        section("OKNA ZATRZYMANE PRZED PRZEGLĄDARKĄ (dodatek albo silnik)", stoppedEarly.map { "${time(it.at)}  ${it.host.ifEmpty { "bez adresu" }}, otwierał: ${scripts(it)}" })
+        section("OKNA ZATRZYMANE PRZED PRZEGLĄDARKĄ (dodatek albo silnik)", stoppedEarly.map { "${time(it.at)}  ${it.host.ifEmpty { "bez adresu" }}, otwierał: ${scripts(it)}${inWindow(it.source)}" })
         section("ZMIANY STRONY W KARCIE I INNE APLIKACJE", data.moves.map { move ->
             val what = if (move.app.isNotEmpty()) "próba otwarcia aplikacji (${move.app}:)" else "przejście na ${named(move.host)}"
-            "${time(move.at)}  $what, ${if (move.touch) "po dotknięciu" else "bez dotknięcia"}" + (if (swapped(move)) ", tuż po otwarciu okna: podmiana na reklamę" else "") + if (move.app.isEmpty()) "; ${move.fate.label}" else ""
+            "${time(move.at)}  $what${inWindow(move.source)}, ${if (move.touch) "po dotknięciu" else "bez dotknięcia"}" + (if (swapped(move)) ", tuż po otwarciu okna: podmiana na reklamę" else "") + if (move.app.isEmpty()) "; ${move.fate.label}" else ""
         })
         section("PYTANIA I ZGODY", data.notes.filter { it.type == "ask" }.map {
             val what = if (it.how == "notifications") "zgoda na powiadomienia" else "okienko strony (${it.how})"
-            "${time(it.at)}  $what, wywołał: ${scripts(it)}"
+            "${time(it.at)}  $what, wywołał: ${scripts(it)}${inWindow(it.source)}"
         })
         section("WIDOCZNE OBCE RAMKI, BANERY I PŁYWAJĄCE OKIENKA", visibleAds.map(::describeAd), "nie znaleziono")
         section("NIEWIDOCZNE NAKŁADKI (mogą być też częścią odtwarzacza)", covers.map { "${it.element}, ${it.width}x${it.height}" })
-        section("SKRYPTY, KTÓRE SŁUCHAJĄ DOTKNIĘĆ CAŁEJ STRONY", data.notes.filter { it.type == "hook" }.groupBy { it.scripts.firstOrNull().orEmpty() to it.frame }.map { (key, list) ->
+        section("SKRYPTY, KTÓRE SŁUCHAJĄ DOTKNIĘĆ CAŁEJ STRONY", data.notes.filter { it.source == 0 && it.type == "hook" }.groupBy { it.scripts.firstOrNull().orEmpty() to it.frame }.map { (key, list) ->
             scriptText(key.first) + ": " + list.map { it.how }.distinct().joinToString() + inFrame(key.second)
         })
         section("SERWERY REKLAM I ŚLEDZENIA", (adHosts + data.traffic.filter { AdNetworks.of(it.host)?.kind == AdKind.TRACKING }).map(::describeHost), "nie znaleziono")
         section("POZOSTAŁE OBCE SERWERY", data.traffic.filter { it !in adHosts && AdNetworks.of(it.host) == null }.sortedByDescending { it.all }.take(MAX_HOSTS).map(::describeHost))
         section("DOTKNIĘCIA", taps.take(MAX_TAPS).map { tap ->
-            "${time(tap.at)}  ${tap.element}" + (if (tap.link.isNotEmpty()) ", link do ${tap.link}" else "") + coverText(tap) + inFrame(tap.frame)
+            "${time(tap.at)}  ${tap.element}" + (if (tap.link.isNotEmpty()) ", link do ${tap.link}" else "") + coverText(tap) + inFrame(tap.frame) + inWindow(tap.source)
         })
     }
 
     private fun describe(index: Int, finding: Finding): List<String> = buildList {
         val window = finding.window
         val fate = if (window.fate == WindowFate.BLOCKED) "${window.fate.label} (${blockReason(window.blockReason)})" else window.fate.label
-        add("${index + 1}. ${time(window.at)}  $fate" + (if (window.closedByAddon) ", potem zamknięte przez dodatek" else "") + if (window.fromPopup) ", otwierało je inne okno" else "")
+        add("${index + 1}. ${time(window.at)}  $fate" + (if (window.closedByAddonAt > 0) ", zamknięte przez dodatek o ${time(window.closedByAddonAt)}" else "") + if (window.source > 0) ", otworzyło je okno ${window.source}" else "")
         add("   Dokąd: " + window.route.ifEmpty { listOf("bez adresu") }.joinToString(" -> ") { if (it == "bez adresu") it else named(it) })
         add("   Dlaczego: ${finding.cause.label}")
         finding.open?.let { add("   Kto: ${scripts(it)}, sposób: ${it.how}${inFrame(it.frame)}") }
@@ -195,6 +195,7 @@ internal class AdTestReport(private val data: AdTestData) {
     private fun coverText(tap: PageNote) =
         if (tap.layer.isEmpty()) "" else ", niewidoczna nakładka ${tap.layer} na ${tap.share}% ekranu" + if (tap.under.isEmpty()) "" else ", pod nią ${tap.under}"
 
+    private fun inWindow(source: Int) = if (source == 0) "" else ", w oknie $source"
     private fun inFrame(frame: String) = if (frame.isEmpty()) "" else ", w ramce $frame"
     private fun scripts(note: PageNote) = note.scripts.ifEmpty { listOf("") }.joinToString(" <- ", transform = ::scriptText)
     private fun named(host: String) = AdNetworks.of(host)?.let { "$host (${it.name})" } ?: host

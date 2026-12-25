@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.91 (versionCode 100)
+
+- Blokada podmiany karty pilnuje karty aż do następnego dotknięcia strony, a nie tylko 5 sekund. Skrypt reklamy bywa wstrzymany w tle i kończył sztuczkę dopiero po powrocie do karty.
+- Dotknięcie, którym strona otworzyła okno, nie usprawiedliwia już przejścia na reklamę.
+- Test reklam i okien opisuje też to, co dzieje się w otwartych oknach: dotknięcia, skrypty, podmiany i chwilę zamknięcia przez dodatek. Zatrzymana reklama nie jest już pokazywana jako odwiedzona strona.
+
 # 0.9.90 (versionCode 99)
 
 Reklama nie podmieni karty, z której otwierasz film.

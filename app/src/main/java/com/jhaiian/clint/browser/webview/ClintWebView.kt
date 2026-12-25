@@ -916,6 +916,7 @@ class ClintWebView(
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         updateWebPress(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) tabSwapGuard.onTouch(android.os.SystemClock.elapsedRealtime())
         val offsetBefore = containerOffsetY()
         touchObserver?.invoke(ev)
         trackDragScroll(ev)

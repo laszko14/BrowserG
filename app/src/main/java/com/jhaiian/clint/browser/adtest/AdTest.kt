@@ -106,15 +106,19 @@ internal object AdTest {
             finish(current)
             return
         }
-        fun mine(item: JSONObject) = viewOf(item.optInt("tab", -1)) === current.view
+        fun source(item: JSONObject): Int? = viewOf(item.optInt("tab", -1))?.let { sourceOf(current, it) }
         message.optJSONArray("notes").objects().forEach { item ->
-            if (current.notes.size < MAX_NOTES && mine(item)) current.notes += PageNote.parse(item)
+            if (current.notes.size < MAX_NOTES) source(item)?.let { current.notes += PageNote.parse(item, it) }
         }
         message.optJSONArray("net").objects().forEach { item ->
-            if (mine(item)) HostTraffic.parse(item).let { current.traffic[it.host] = it }
+            if (source(item) == 0) HostTraffic.parse(item).let { current.traffic[it.host] = it }
         }
         adCount = current.traffic.values.count { it.engineSaysAd || it.videoAd || AdNetworks.of(it.host)?.kind?.ad == true }
     }
+
+    /** 0 dla karty testu, numer okna z raportu dla okna, null dla obcej karty. */
+    private fun sourceOf(current: Run, view: ClintWebView): Int? =
+        if (view === current.view) 0 else current.popups[view.session]?.let { current.windows.indexOf(it) + 1 }
 
     private fun hostOf(uri: String) = Uri.parse(uri).host?.lowercase().orEmpty()
 
@@ -122,7 +126,7 @@ internal object AdTest {
     fun onLoadRequest(view: ClintWebView, request: GeckoSession.NavigationDelegate.LoadRequest, deny: Boolean, stopped: Boolean) {
         val current = run ?: return
         val popup = current.popups[view.session]
-        if (popup == null && view !== current.view) return
+        val source = sourceOf(current, view) ?: return
         val now = System.currentTimeMillis()
         if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
             current.lastTouch = Triple(request.uri, request.hasUserGesture, now)
@@ -131,28 +135,27 @@ internal object AdTest {
         val scheme = Uri.parse(request.uri).scheme?.lowercase().orEmpty()
         val web = scheme == "http" || scheme == "https"
         if (!web && scheme in INTERNAL) return
-        if (popup != null && web) {
-            visit(popup, request.uri)
-        } else if (popup == null && current.loaded && !request.isDirectNavigation && current.moves.size < MAX_EVENTS) {
-            val host = hostOf(request.uri)
-            if (!web) current.moves += MoveEvent(now, "", request.hasUserGesture, scheme)
+        val host = hostOf(request.uri)
+        // Okno z obcą stroną ma tylko trasę; podmianą jest dopiero ucieczka z badanej strony.
+        val onPage = popup == null || popup.route.lastOrNull()?.let { AdNetworks.sameSite(it, current.page) } == true
+        if (current.loaded && onPage && !request.isDirectNavigation && current.moves.size < MAX_EVENTS) {
+            if (!web) current.moves += MoveEvent(now, "", request.hasUserGesture, scheme, source)
             else if ((!deny || stopped) && !AdNetworks.sameSite(host, current.page)) {
-                current.moves += MoveEvent(now, host, request.hasUserGesture).apply { if (stopped) fate = MoveFate.STOPPED }
+                current.moves += MoveEvent(now, host, request.hasUserGesture, source = source).apply { if (stopped) fate = MoveFate.STOPPED }
             }
         }
+        if (popup != null && web && !deny) visit(popup, request.uri)
     }
 
     fun onLocation(view: ClintWebView, url: String) {
         val current = run ?: return
-        if (view === current.view) {
-            val fate = when {
-                url.startsWith("moz-extension:") -> MoveFate.ADDON
-                url.startsWith("http") && !AdNetworks.sameSite(hostOf(url), current.page) -> MoveFate.LOADED
-                else -> return
-            }
-            current.moves.lastOrNull { it.app.isEmpty() && it.fate == MoveFate.STAYED }?.fate = fate
-            return
+        val source = sourceOf(current, view) ?: return
+        val fate = when {
+            url.startsWith("moz-extension:") -> MoveFate.ADDON
+            url.startsWith("http") && !AdNetworks.sameSite(hostOf(url), current.page) -> MoveFate.LOADED
+            else -> null
         }
+        if (fate != null) current.moves.lastOrNull { it.source == source && it.app.isEmpty() && it.fate == MoveFate.STAYED }?.fate = fate
         val popup = current.popups[view.session] ?: return
         if (url.startsWith("http")) visit(popup, url)
     }
@@ -164,11 +167,11 @@ internal object AdTest {
 
     private fun window(view: ClintWebView, uri: String): WindowEvent? {
         val current = run ?: return null
-        val fromPopup = view.session in current.popups
-        if ((!fromPopup && view !== current.view) || current.onDone != null || current.windows.size >= MAX_EVENTS) return null
+        val source = sourceOf(current, view) ?: return null
+        if (current.onDone != null || current.windows.size >= MAX_EVENTS) return null
         val asked = current.lastTouch?.takeIf { it.first == uri && System.currentTimeMillis() - it.third < 3000L }
         current.lastTouch = null
-        val event = WindowEvent(asked?.third ?: System.currentTimeMillis(), hostOf(uri), touch = asked?.second ?: true, fromPopup = fromPopup)
+        val event = WindowEvent(asked?.third ?: System.currentTimeMillis(), hostOf(uri), touch = asked?.second ?: true, source = source)
         current.windows += event
         windowCount = current.windows.size
         return event
@@ -204,7 +207,7 @@ internal object AdTest {
     }
 
     fun onClosedByAddon(session: GeckoSession) {
-        popup(session)?.closedByAddon = true
+        popup(session)?.let { if (it.closedByAddonAt == 0L) it.closedByAddonAt = System.currentTimeMillis() }
     }
 
     private val INTERNAL = setOf("", "about", "data", "blob", "javascript", "resource", "moz-extension", "view-source")

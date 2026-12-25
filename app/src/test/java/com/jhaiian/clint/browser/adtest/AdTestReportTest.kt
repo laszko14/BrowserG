@@ -94,10 +94,23 @@ class AdTestReportTest {
     }
 
     @Test
+    fun `zdarzenia w oknie nie mieszaja sie z karta`() {
+        val windows = listOf(WindowEvent(5000, page, true), WindowEvent(9000, page, true, source = 1))
+        val inWindow = PageNote("tap", 8900, element = "a", link = page, source = 1)
+        val notes = listOf(tap(4900, link = page), inWindow, PageNote("open", 8990, host = page, scripts = listOf(page), how = "window.open", touch = true, source = 1))
+        val result = report(windows, notes, listOf(MoveEvent(9100, "s.pemsrv.com", true, source = 1).apply { fate = MoveFate.STOPPED }))
+        assertEquals(listOf(AdTestReport.Cause.LINK, AdTestReport.Cause.SWAP), result.findings.map { it.cause })
+        assertEquals(inWindow, result.findings[1].tap)
+        val text = result.text(emptyList())
+        assertTrue(text.contains("2. 0:09  otwarte bez pytania, bo to ta sama strona, otworzyło je okno 1"))
+        assertTrue(text.contains("przejście na s.pemsrv.com (ExoClick), w oknie 1, po dotknięciu, tuż po otwarciu okna: podmiana na reklamę; zatrzymane przez przeglądarkę"))
+    }
+
+    @Test
     fun `tresc raportu`() {
         val window = WindowEvent(12_000, "losowe.xyz", true).apply {
             fate = WindowFate.OPENED_FOR_ADDONS
-            closedByAddon = true
+            closedByAddonAt = 15_000
             route += "syndication.exoclick.com"
         }
         val blocked = WindowEvent(20_000, "", false).apply { fate = WindowFate.BLOCKED; blockReason = "NO_USER_GESTURE" }
@@ -110,7 +123,7 @@ class AdTestReportTest {
             ),
             listOf(MoveEvent(12_500, "podmiana.xyz", false), MoveEvent(30_000, "", true, app = "market"))
         ).text(listOf("nagłówek"))
-        assertTrue(text.contains("1. 0:12  otwarte bez pytania, potem zamknięte przez dodatek"))
+        assertTrue(text.contains("1. 0:12  otwarte bez pytania, zamknięte przez dodatek o 0:15"))
         assertTrue(text.contains("Dokąd: losowe.xyz -> syndication.exoclick.com (ExoClick)"))
         assertTrue(text.contains("Kto: cdn.popads.net/pop.js (PopAds) <- kod wpisany w samą stronę"))
         assertTrue(text.contains("2. 0:20  zablokowane przez przeglądarkę (strona nie czekała na dotknięcie)"))

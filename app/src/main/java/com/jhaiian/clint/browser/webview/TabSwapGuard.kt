@@ -6,17 +6,24 @@ import java.net.URISyntaxException
 
 /**
  * Pilnuje jednej karty przed sztuczką reklam: po dotknięciu strona otwiera film w nowym oknie, a starą kartę
- * zamienia na reklamę. Rozpoznaje ją po przejściu na obcą stronę bez dotknięcia, tuż po otwarciu okna.
+ * zamienia na reklamę. Rozpoznaje ją po przejściu na obcą stronę, zanim ktoś znów dotknie karty. Limitu czasu
+ * wtedy nie ma, bo karta w tle bywa uśpiona i skrypt kończy sztuczkę dopiero po powrocie do niej.
  * Czas [now] to zegar w ms, który nie cofa się. Bez Androida, żeby dało się to sprawdzić testem.
  */
 internal class TabSwapGuard {
     private var windowAt = NEVER
+    private var touchAt = NEVER
     private var lastWindow = ""
     private var lastWindowAt = NEVER
 
     /** Strona prosi o nowe okno, także takie, które potem zostanie odrzucone. */
     fun onWindowRequested(now: Long) {
         windowAt = now
+    }
+
+    /** Palec dotknął strony w tej karcie. */
+    fun onTouch(now: Long) {
+        touchAt = now
     }
 
     /** Użytkownik albo aplikacja sama zmienia stronę w karcie, więc następne przejścia nie są podmianą. */
@@ -26,11 +33,13 @@ internal class TabSwapGuard {
 
     /** Czy zatrzymać przejście karty ze strony [page] na [target]. */
     fun stopsNavigation(page: String?, target: String, touched: Boolean, direct: Boolean, now: Long): Boolean {
-        if (touched || direct) {
+        // Silnik przypisuje dotknięcie także przejściu, które skrypt robi dotknięciem zużytym już na okno.
+        val touchedSince = windowAt == NEVER || touchAt > windowAt
+        if (direct || (touched && touchedSince)) {
             onOwnNavigation()
             return false
         }
-        if (windowAt == NEVER || now - windowAt > WATCH_MS) return false
+        if (windowAt == NEVER || (touchedSince && now - windowAt > WATCH_MS)) return false
         val from = webHost(page) ?: return false
         val to = webHost(target) ?: return false
         return !AdNetworks.sameSite(from, to)

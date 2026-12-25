@@ -40,15 +40,42 @@ class TabSwapGuardTest {
         guard.onWindowRequested(1000)
         assertFalse("ta sama strona", guard.stops("https://www.example.com/", 1500))
         assertFalse("inna aplikacja ma własne pytanie", guard.stops("market://details?id=x", 1500))
-        assertFalse("po czasie", guard.stops(ad, 6001))
+        guard.onTouch(2000)
+        assertFalse("po czasie i nowym dotknięciu", guard.stops(ad, 6001))
     }
 
     @Test
     fun `po dotknieciu linku jego przekierowania przechodza`() {
         val guard = TabSwapGuard()
+        guard.onTouch(900)
         guard.onWindowRequested(1000)
+        guard.onTouch(1900)
         assertFalse(guard.stops("https://skrot.pl/a", 2000, touched = true))
         assertFalse(guard.stops("https://inna.pl/", 2100))
+    }
+
+    @Test
+    fun `dotkniecie zuzyte na okno nie usprawiedliwia podmiany`() {
+        val guard = TabSwapGuard()
+        guard.onTouch(900)
+        guard.onWindowRequested(1000)
+        assertTrue(guard.stops(ad, 1500, touched = true))
+    }
+
+    @Test
+    fun `uspiona karta konczy sztuczke po powrocie`() {
+        val guard = TabSwapGuard()
+        guard.onTouch(900)
+        guard.onWindowRequested(1000)
+        assertTrue(guard.stops(ad, 120_000))
+    }
+
+    @Test
+    fun `przewijanie tuz po otwarciu okna nie przepuszcza reklamy`() {
+        val guard = TabSwapGuard()
+        guard.onWindowRequested(1000)
+        guard.onTouch(1500)
+        assertTrue(guard.stops(ad, 2000))
     }
 
     @Test

@@ -23,10 +23,12 @@ internal class PageNote(
     val height: Int = 0,
     val touch: Boolean = false,
     val refused: Boolean = false,
-    val newWindow: Boolean = false
+    val newWindow: Boolean = false,
+    /** 0: karta testu, dalej numer okna z raportu. */
+    val source: Int = 0
 ) {
     companion object {
-        fun parse(item: JSONObject) = PageNote(
+        fun parse(item: JSONObject, source: Int) = PageNote(
             type = item.optString("t"),
             at = item.optLong("at"),
             frame = item.optString("frame"),
@@ -44,7 +46,8 @@ internal class PageNote(
             height = item.optInt("h"),
             touch = item.optBoolean("touch"),
             refused = item.optBoolean("refused"),
-            newWindow = item.optBoolean("blank")
+            newWindow = item.optBoolean("blank"),
+            source = source
         )
     }
 }
@@ -70,16 +73,18 @@ internal enum class WindowFate(val label: String, val opened: Boolean) {
     BLOCKED("zablokowane przez przeglądarkę", false)
 }
 
-internal class WindowEvent(val at: Long, val host: String, val touch: Boolean, val fromPopup: Boolean = false) {
+/** [source]: kto je otworzył, 0 to karta testu, dalej numer okna. */
+internal class WindowEvent(val at: Long, val host: String, val touch: Boolean, val source: Int = 0) {
     var fate = WindowFate.OPENED_SAME_SITE
     var blockReason = ""
-    var closedByAddon = false
+    /** Kiedy zamknął je dodatek; 0, gdy nie zamknął. */
+    var closedByAddonAt = 0L
     /** Kolejne serwery, przez które okno przeszło. */
     val route = mutableListOf<String>().apply { if (host.isNotEmpty()) add(host) }
 }
 
-/** Karta sama przeszła na inną stronę albo próbowała otworzyć aplikację ([app] to początek adresu, np. „market”). */
-internal class MoveEvent(val at: Long, val host: String, val touch: Boolean, val app: String = "") {
+/** Karta albo okno [source] samo przeszło na inną stronę albo próbowała otworzyć aplikację ([app] to początek adresu, np. „market”). */
+internal class MoveEvent(val at: Long, val host: String, val touch: Boolean, val app: String = "", val source: Int = 0) {
     var fate = MoveFate.STAYED
 }
 
