@@ -1,11 +1,20 @@
 package com.jhaiian.clint.browser.videosearch
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,13 +78,19 @@ internal fun markedTitle(title: String, request: SearchRequest): AnnotatedString
     }
 }
 
-/** Nagłówek zwijanej sekcji „Niepotwierdzone” albo „Ukryte”. */
+/** Nagłówek części listy: nazwa, liczba filmów i co w niej jest. Bez [open] część jest zawsze rozwinięta. */
 @Composable
-internal fun ResultSectionHeader(title: String, help: String, open: Boolean, onToggle: () -> Unit) {
+internal fun ResultSectionHeader(title: String, count: Int, help: String, open: Boolean? = null, onToggle: () -> Unit = {}) {
     val colors = LocalClintColors.current
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 8.dp)) {
-        Text(title + if (open) "  ▴" else "  ▾", color = colors.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        if (open) Text(help, color = colors.secondaryText, fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp))
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = colors.divider.copy(alpha = 0.5f))
+        Row(Modifier.fillMaxWidth().then(if (open == null) Modifier else Modifier.clickable(onClick = onToggle)).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(buildAnnotatedString { append(title); withStyle(SpanStyle(color = colors.secondaryText, fontWeight = FontWeight.Normal)) { append("  $count") } }, color = colors.onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                Text(help, color = colors.secondaryText, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (open != null) Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = colors.onSurface, modifier = Modifier.size(22.dp))
+        }
     }
 }
 

@@ -77,8 +77,8 @@ internal object VideoSearchThumbs {
     }
     private val loads = HashMap<String, Load>()
 
-    /** Miniatura na liście ma 120 dp szerokości, więc większa zajmowałaby tylko pamięć. */
-    private const val TARGET_WIDTH = 360
+    /** Największa miniatura na liście ma 136 dp szerokości ([ThumbSize]), więc szersza zajmowałaby tylko pamięć. */
+    private const val TARGET_WIDTH = 400
     private const val MAX_BYTES = 6 * 1024 * 1024
     /** Większy plik trafia na dysk zmniejszony. */
     private const val MAX_DISK_FILE = 150 * 1024

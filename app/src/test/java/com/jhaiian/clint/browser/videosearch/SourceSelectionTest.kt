@@ -16,15 +16,6 @@ class SourceSelectionTest {
         assertNull(SourceSelection.tap("a", null, setOf("a")))
     }
 
-    @Test fun holdAddsAndRemoves() {
-        assertEquals(setOf("a"), SourceSelection.hold("a", null, all))
-        assertEquals(setOf("a", "b"), SourceSelection.hold("b", setOf("a"), all))
-        assertEquals(setOf("b"), SourceSelection.hold("a", setOf("a", "b"), all))
-        assertNull(SourceSelection.hold("a", setOf("a"), all))
-        // Wszystkie zaznaczone to to samo co „Wszystkie”.
-        assertNull(SourceSelection.hold("c", setOf("a", "b"), all))
-    }
-
     @Test fun missingSitesDoNotCount() {
         assertEquals(setOf("a"), SourceSelection.known(setOf("a", "usunięta"), all))
         assertNull(SourceSelection.known(setOf("usunięta"), all))

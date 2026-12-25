@@ -11,14 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -31,9 +28,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -83,9 +83,7 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
     val colors = LocalClintColors.current
     val tints = partColors()
     val kind = c.kind
-    Text(stringResource(if (kind == null) R.string.video_search_question_all else R.string.video_search_question), color = colors.secondaryText, fontSize = 13.sp,
-        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PartKind.FILTERS.forEach { k -> KindButton(stringResource(kindLabel(k)), tints.getValue(k), k == kind) { c.chooseKind(k) } }
     }
     val tint = kind?.let { tints.getValue(it) } ?: colors.primary
@@ -95,17 +93,21 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
     LaunchedEffect(c.editing) { if (c.editing) runCatching { requester.requestFocus() } }
     // Przy dłuższym szukaniu widać koniec, czyli wpisywany tekst.
     LaunchedEffect(scroll) { snapshotFlow { scroll.maxValue }.collect { if (it != Int.MAX_VALUE) scroll.scrollTo(it) } }
-    SearchPill(tint, scroll, onTap = { runCatching { requester.requestFocus() }; keyboard?.show() }, action = {
-        RoundAction(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.video_search_button), onSubmit)
+    val empty = c.query.isEmpty() && c.chips.isEmpty()
+    val write = { runCatching { requester.requestFocus() }; keyboard?.show(); Unit }
+    SearchPill(if (empty && kind == null) colors.divider else tint, scroll, onTap = write, action = {
+        if (empty) IconButton(onClick = write, modifier = Modifier.size(38.dp)) { Icon(Icons.Filled.Search, stringResource(R.string.video_search_button), tint = colors.iconTint, modifier = Modifier.size(23.dp)) }
+        else RoundAction(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.video_search_button), onSubmit)
     }) {
         c.chips.forEach { ChipLabel(c, it, tints.getValue(it.kind)) }
         Box(Modifier.padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
-            if (c.query.isEmpty()) Text(stringResource(when (kind) {
+            // Po etykiecie tego samego rodzaju podpowiedź tylko by ją zasłaniała.
+            if (c.query.isEmpty() && c.chips.lastOrNull()?.kind != kind) Text(stringResource(when (kind) {
                 PartKind.PERSON -> R.string.video_search_hint_person
                 PartKind.TITLE -> R.string.video_search_hint_title
                 PartKind.TAG -> R.string.video_search_hint_tag
                 PartKind.STUDIO -> R.string.video_search_hint_studio
-                PartKind.EXCLUDED, null -> R.string.video_search_hint
+                PartKind.EXCLUDED, null -> R.string.video_search_hint_any
             }), color = colors.secondaryText, fontSize = 16.sp, maxLines = 1)
             BasicTextField(
                 value = c.typed, onValueChange = c::edit, singleLine = true,
@@ -121,9 +123,9 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
         }
     }
     if (c.chips.count { it.kind == PartKind.PERSON } > 1) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip(stringResource(R.string.video_search_people_all), !c.anyPerson) { c.anyPerson = false }
-            Chip(stringResource(R.string.video_search_people_any), c.anyPerson) { c.anyPerson = true }
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.video_search_people_title), color = colors.secondaryText, fontSize = 13.5.sp, modifier = Modifier.weight(1f).padding(end = 10.dp))
+            SheetSegments(listOf(false to stringResource(R.string.video_search_people_each), true to stringResource(R.string.video_search_people_some)), c.anyPerson, Modifier.weight(1.1f), colors.surface) { c.anyPerson = it }
         }
     }
 }
@@ -133,7 +135,7 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
 internal fun SearchedBar(c: VideoSearchController) {
     val colors = LocalClintColors.current
     val tints = partColors()
-    SearchPill(colors.divider, rememberScrollState(), onTap = { c.startEditing() }, action = {
+    SearchPill(Color.Transparent, rememberScrollState(), Modifier, onTap = { c.startEditing() }, action = {
         if (c.searching) RoundAction(Icons.Filled.Stop, stringResource(R.string.video_search_stop)) { c.stop() }
         else IconButton(onClick = { c.startAdding() }, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Filled.Add, stringResource(R.string.video_search_chip_add), tint = colors.primary, modifier = Modifier.size(24.dp))
@@ -141,36 +143,6 @@ internal fun SearchedBar(c: VideoSearchController) {
     }) {
         c.chips.forEach { ChipLabel(c, it, tints.getValue(it.kind)) }
         if (c.chips.isEmpty()) Text(c.query, color = colors.onSurface, fontSize = 16.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
-    }
-}
-
-/** Podpowiedzi pod polem, w kolorze rodzaju. */
-@Composable
-internal fun HintList(kind: PartKind?, hints: List<SearchChip>, found: List<TagCount>, onPick: (SearchChip) -> Unit, onPickFound: (TagCount) -> Unit) {
-    val colors = LocalClintColors.current
-    val tint = partColors().getValue(hints.firstOrNull()?.kind ?: kind ?: PartKind.TAG)
-    val studio = (hints.firstOrNull()?.kind ?: kind) == PartKind.STUDIO
-    LazyColumn(Modifier.fillMaxSize()) {
-        fun title(label: Int) = item(key = "title-$label") {
-            Text(stringResource(label), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
-        }
-        if (found.isNotEmpty()) {
-            title(if (studio) R.string.video_search_studios_found else R.string.video_search_tags_found)
-            items(found, key = { "found-" + it.name }) { t -> HintRow(t.name, tint, t.count) { onPickFound(t) } }
-        }
-        if (hints.isNotEmpty()) {
-            title(if (hints[0].kind == PartKind.PERSON) R.string.video_search_names_person else if (studio) (if (found.isEmpty()) R.string.video_search_names_studio else R.string.video_search_studios_other) else if (found.isEmpty()) R.string.video_search_names_tag else R.string.video_search_tags_other)
-            items(hints, key = { it.name }) { h -> HintRow(h.name, tint, null) { onPick(h) } }
-        }
-    }
-}
-
-@Composable
-private fun HintRow(name: String, tint: Color, count: Int?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(46.dp).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
-        Text(name, color = tint, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
-        if (count != null) Text(count.toString(), color = LocalClintColors.current.secondaryText, fontSize = 13.sp)
     }
 }
 
@@ -185,11 +157,11 @@ private fun RowScope.KindButton(text: String, tint: Color, selected: Boolean, on
 }
 
 @Composable
-private fun SearchPill(border: Color, scroll: ScrollState, onTap: () -> Unit, action: @Composable () -> Unit, content: @Composable RowScope.() -> Unit) {
+private fun SearchPill(border: Color, scroll: ScrollState, modifier: Modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp), onTap: () -> Unit, action: @Composable () -> Unit, content: @Composable RowScope.() -> Unit) {
     val colors = LocalClintColors.current
     val shape = RoundedCornerShape(24.dp)
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp).height(48.dp).clip(shape)
+        modifier.fillMaxWidth().height(48.dp).clip(shape)
             .background(colors.surface).border(1.dp, border, shape).padding(start = 10.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -203,7 +175,8 @@ private fun SearchPill(border: Color, scroll: ScrollState, onTap: () -> Unit, ac
 @Composable
 private fun RoundAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     val colors = LocalClintColors.current
-    IconButton(onClick = onClick, modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.primary)) {
+    // Nie IconButton: jego najmniejszy obszar dotyku rozpychał kółko na całą wysokość pola.
+    Box(Modifier.size(38.dp).clip(CircleShape).background(colors.primary).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = colors.onPrimary, modifier = Modifier.size(20.dp))
     }
 }
@@ -226,6 +199,7 @@ private fun ChipLabel(c: VideoSearchController, chip: SearchChip, tint: Color) {
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = colors.popupBackground) {
             if (!excluded) {
+                Text(stringResource(R.string.video_search_chip_is, chip.name), color = colors.secondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 6.dp))
                 val tints = partColors()
                 PartKind.FILTERS.forEach { k ->
                     DropdownMenuItem(
@@ -233,8 +207,12 @@ private fun ChipLabel(c: VideoSearchController, chip: SearchChip, tint: Color) {
                         trailingIcon = if (k == chip.kind) ({ Icon(Icons.Filled.Check, null, tint = tint, modifier = Modifier.size(18.dp)) }) else null
                     )
                 }
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.divider)
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.video_search_chip_edit), color = colors.popupText, fontSize = 15.sp) }, onClick = { menu = false; c.editChip(chip) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.video_search_chip_edit), color = colors.popupText, fontSize = 15.sp) }, onClick = { menu = false; c.editChip(chip) },
+                trailingIcon = { Icon(Icons.Filled.Edit, null, tint = colors.secondaryText, modifier = Modifier.size(17.dp)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.video_search_chip_delete), color = colors.popupText, fontSize = 15.sp) }, onClick = { menu = false; c.removeChip(chip) },
+                trailingIcon = { Icon(Icons.Filled.Close, null, tint = colors.secondaryText, modifier = Modifier.size(17.dp)) })
         }
     }
 }

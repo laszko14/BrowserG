@@ -70,7 +70,9 @@ internal class SiteCheckModel(
     }
 
     private fun nextInQueue(i: Int) {
-        val source = queue.getOrNull(i) ?: run { batch = null; queue = emptyList(); return }
+        val queued = queue.getOrNull(i) ?: run { batch = null; queue = emptyList(); return }
+        // W czasie sprawdzania stronę można usunąć albo zmienić jej adres.
+        val source = sources().firstOrNull { it.id == queued.id } ?: return nextInQueue(i + 1)
         batch = i + 1 to queue.size
         run(CheckTarget(source, SiteTemplates.origin(source.template).orEmpty())) { nextInQueue(i + 1) }
     }

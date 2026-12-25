@@ -4,6 +4,24 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.85 (versionCode 94)
+
+Szukaj wideo ma nowy wygląd całości.
+
+- Wyniki: strzałka i etykiety są w jednym wierszu, a pod nimi liczba filmów i trzy przyciski: „Filtry”, kolejność i strony. Włączone filtry widać pod przyciskami, a dotknięcie zdejmuje jeden z nich. Komunikaty zajmują jeden wiersz.
+- Trzy wielkości miniatur: małe, średnie i duże. Wybór jest pod przyciskiem kolejności i w ustawieniach.
+- Film z kilku stron ma „4 strony” do rozwinięcia, a po rozwinięciu ikony otwarcia i MPV przy każdej stronie.
+- „Filtry”, kolejność i strony otwierają się przy dolnej krawędzi. W filtrach są gotowe długości, najczęstsze tagi i wytwórnie, a „Pokaż N filmów” od razu podaje liczbę. Wszystkie tagi, słowa i wytwórnie mają pełny ekran z polem szukania.
+- Strony: zaznaczanie kilku naraz i stan każdej z nich, a przy błędzie powód, „Ponów” i „Otwórz stronę”. Nowo zaznaczone strony są przeszukiwane dopiero po „Szukaj na N stronach” albo po zamknięciu okna.
+- Wpisywanie: najpierw rodzaj, potem tekst. Ostatnio szukane są od razu pod polem, a wiersz „Szukam na” otwiera wybór stron. Dotknięcie etykiety pozwala zmienić jej rodzaj, poprawić ją albo usunąć. Pierwszą stronę można dodać wprost z tego ekranu.
+- Menu filmu: miniatura, opis, „MPV” i „Otwórz film” na górze, pod nimi grupy kart i kopiowanie adresu.
+- Brak wyników: podpowiedzi, bez której etykiety spróbować, i szukanie na wszystkich stronach. Gdy wszystko ukryły filtry, jest „Wyczyść filtry”.
+- Ustawienia podzielone na ekrany: Strony, Wyniki i dopasowanie, Łączenie tych samych filmów, Szybkość i dane filmów. Pod nazwą każdego widać jego obecny stan.
+- Każda strona ma własny ekran: wynik sprawdzenia z paskiem kroków, nazwa, adres, wskazywanie filmów, testy z logiem i ustawienia zaawansowane. Zmiany zapisują się od razu.
+- „Dodaj stronę”: adres, strona otwarta w przeglądarce albo ręcznie wpisany adres wyszukiwania.
+- „Wyczyść historię wyszukiwań” w ustawieniach pyta o zgodę i usuwa też zapamiętane nazwiska, tagi i opisy, tak jak na ekranie wpisywania. Log ostatniego szukania można skopiować także z ustawień.
+- „Sprawdź wszystkie” pomija strony usunięte w trakcie i bierze ich aktualny adres.
+
 # 0.9.84 (versionCode 93)
 
 - Szukaj wideo: sortowanie „Najnowsze” i „Najstarsze” według daty dodania filmu, w oknie sortowania i jako sortowanie domyślne w ustawieniach.

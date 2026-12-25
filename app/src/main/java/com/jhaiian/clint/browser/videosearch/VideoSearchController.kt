@@ -105,7 +105,67 @@ internal class VideoSearchController(
         private set
     var totalRows by mutableStateOf(0)
         private set
-    var filterDialog by mutableStateOf(false)
+    /** Otwarte okno nad wynikami. */
+    var panel by mutableStateOf(SearchPanel.NONE)
+        private set
+    private var filtersBefore: FilterState? = null
+
+    /** Wielkość miniatur na liście. */
+    var thumbSize by mutableStateOf(ThumbSize.load(prefs))
+        private set
+
+    fun changeThumbs(size: ThumbSize) {
+        ThumbSize.save(prefs, size)
+        thumbSize = size
+    }
+
+    fun openFilters() {
+        filtersBefore = FilterState(tagChoice, studioFilter, filter)
+        panel = SearchPanel.FILTERS
+    }
+
+    /** Pełna lista z okna filtrów; powrót do okna nie zmienia tego, co przywróci „Anuluj”. */
+    fun openAllTags(group: TagGroup) {
+        tagGroup = group
+        panel = SearchPanel.TAGS
+    }
+
+    fun backToFilters() { panel = SearchPanel.FILTERS }
+
+    fun openSort() { panel = SearchPanel.SORT }
+
+    fun openSites() { panel = SearchPanel.SITES }
+
+    fun closePanel() {
+        panel = SearchPanel.NONE
+        filtersBefore = null
+    }
+
+    /** „Anuluj”: filtry wracają do stanu sprzed otwarcia okna. */
+    fun cancelFilters() {
+        val before = filtersBefore
+        closePanel()
+        if (before == null || before == FilterState(tagChoice, studioFilter, filter)) return
+        filter = before.view
+        studioFilter = before.studios
+        chooseTags(before.tags)
+    }
+
+    /** Wszystko, co zawęża gotową listę, poza wyborem stron. */
+    val activeFilters: List<ActiveFilter> get() = ActiveFilter.of(studioFilter, tagFilter, wordFilter, tagExcluded, filter, mergeConfig.enabled)
+
+    fun dropFilter(f: ActiveFilter) = when (f) {
+        is ActiveFilter.Studio -> toggleStudio(f.name)
+        is ActiveFilter.Tag -> toggleTag(f.name)
+        is ActiveFilter.Word -> toggleWord(f.stored)
+        is ActiveFilter.HiddenTag -> excludeTag(f.name)
+        else -> applyFilter(ActiveFilter.without(filter, f))
+    }
+
+    fun clearFilters() {
+        filter = ViewFilter()
+        clearTags()
+    }
 
     /** Decyzje „to nie ten sam film”, zapamiętane na stałe. */
     private var notSame: NotSame = NotSame.EMPTY
@@ -199,8 +259,7 @@ internal class VideoSearchController(
     var untaggedRows by mutableStateOf<List<ResultRow>>(emptyList())
         private set
     var untaggedOpen by mutableStateOf(false)
-    var tagDialog by mutableStateOf(false)
-    /** Ostatnio używana grupa okna tagów. */
+    /** Ostatnio używana grupa ekranu tagów. */
     var tagGroup by mutableStateOf(TagGroup.TAGS)
     /** Etykiety w chwili otwarcia pola: dopóki są te same, wybór tagu z wyników zawęża gotową listę. */
     private var editedFrom by mutableStateOf<List<SearchChip>?>(null)
@@ -308,6 +367,10 @@ internal class VideoSearchController(
 
     fun clearPicks() { picked = emptyMap() }
 
+    /** Pozycja listy, w której jest film; null, gdy już jej nie ma. */
+    fun rowOf(film: SearchResult): ResultRow? =
+        sequenceOf(rows, untaggedRows, unsureRows, noWordsRows, otherRows).flatten().firstOrNull { r -> r.members.any { it.url == film.url } }
+
     /** Grupy kart do wyboru; bez działającej przeglądarki tylko „nowa grupa”. */
     fun groups(): FilmGroups {
         val g = VideoSearchBridge.tabs?.groups?.invoke() ?: return FilmGroups()
@@ -331,13 +394,13 @@ internal class VideoSearchController(
         Toast.makeText(context, if (group == null) context.getString(R.string.video_search_opened, done.count)
             else context.getString(R.string.video_search_opened_group, done.count, group.name), Toast.LENGTH_SHORT).show()
     }
-    var sortDialog by mutableStateOf(false)
     var clearHistoryDialog by mutableStateOf(false)
 
     fun load() {
         sources = VideoSearchPrefs.sources(prefs)
         selected = SourceSelection.known(VideoSearchPrefs.selectedIds(prefs), enabledIds)
         history = VideoSearchPrefs.history(prefs)
+        thumbSize = ThumbSize.load(prefs)
         // Także po powrocie z ustawień, gdzie „Sprawdź stronę” dopisuje nazwy ze spisów.
         scope.launch { known = withContext(Dispatchers.IO) { SearchNames.load(context) } }
         scope.launch {
@@ -377,10 +440,13 @@ internal class VideoSearchController(
     /** Dotknięcie strony: tylko ona, a ponownie: wszystkie. */
     fun tapSource(id: String) = select(SourceSelection.tap(id, selected, enabledIds))
 
-    /** Przytrzymanie strony: dołożenie jej do wybranych albo zdjęcie. */
-    fun holdSource(id: String) = select(SourceSelection.hold(id, selected, enabledIds))
+    /** Wybór z okna stron; komplet stron to „wszystkie”, więc obejmie też dodane później. */
+    fun selectSources(ids: Set<String>) = select(SourceSelection.of(ids, enabledIds))
 
-    fun selectAllSources() = select(null)
+    /** Ile z podanych stron nie było jeszcze przeszukanych dla bieżącego zapytania. */
+    fun notSearched(ids: Set<String>): Int = if (!searched) 0 else covered().let { known -> ids.count { it !in known } }
+
+    private fun covered(): Set<String> = progress.keys + results.mapTo(HashSet()) { it.sourceId }
 
     private fun select(next: Set<String>?) {
         if (next == chosenIds) return
@@ -398,8 +464,8 @@ internal class VideoSearchController(
         expanded = emptySet()
         recompute()
         if (!searched || lastQuery.isEmpty() || engine == null) return
-        val covered = progress.keys + results.mapTo(HashSet()) { it.sourceId }
-        val missing = chosenSources().filter { it.id !in covered }
+        val known = covered()
+        val missing = chosenSources().filter { it.id !in known }
         // Od razu na liście postępu: szybkie przełączanie nie może uruchomić tej samej strony drugi raz.
         progress = progress + missing.associate { it.id to SourceProgress() }
         missing.forEach { retry(it.id) }
@@ -651,6 +717,7 @@ internal class VideoSearchController(
         }
         val engine = engine ?: return
         clearPicks()
+        closePanel()
         listToTop()
         interrupted = emptySet()
         if (refill) fill(wantedForm)

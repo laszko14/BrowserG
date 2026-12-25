@@ -68,7 +68,7 @@ internal class VideoSearchActivity : ClintActivity(), VideoSearchController.Scre
                         ) {
                             VideoSearchContent(c, onBack = { finish() }, onSettings = {
                                 startActivity(Intent(this@VideoSearchActivity, VideoSearchSettingsActivity::class.java))
-                            })
+                            }, onSites = { startActivity(VideoSearchSettingsActivity.sites(this@VideoSearchActivity)) }, onAdd = { startActivity(VideoSearchSettingsActivity.adding(this@VideoSearchActivity, it)) })
                         }
                     }
                 }

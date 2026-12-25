@@ -1,5 +1,7 @@
 package com.jhaiian.clint.browser.videosearch
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -49,7 +51,8 @@ internal class VideoSearchSettingsActivity : ClintActivity() {
                         Box(
                             Modifier.widthIn(max = maxWidth ?: androidx.compose.ui.unit.Dp.Unspecified)
                                 .fillMaxWidth().fillMaxHeight().safeTopBarPadding().navigationBarsPadding()
-                        ) { VideoSearchSettingsContent(prefs, onBack = { finish() }, tester = engine) }
+                        ) { VideoSearchSettingsContent(prefs, onBack = { finish() }, tester = engine, adding = intent.getStringExtra(EXTRA_ADD),
+                            start = if (intent.hasExtra(EXTRA_ADD) || intent.getBooleanExtra(EXTRA_SITES, false)) SettingsPage.SITES else SettingsPage.MAIN) }
                     }
                 }
             }
@@ -64,5 +67,16 @@ internal class VideoSearchSettingsActivity : ClintActivity() {
         tester?.release()
         tester = null
         super.onDestroy()
+    }
+
+    companion object {
+        private const val EXTRA_ADD = "add"
+        private const val EXTRA_SITES = "sites"
+
+        /** Ustawienia otwarte od razu na liście stron. */
+        fun sites(context: Context): Intent = Intent(context, VideoSearchSettingsActivity::class.java).putExtra(EXTRA_SITES, true)
+
+        /** Ustawienia od razu z dodawaniem strony; pusty [address] oznacza stronę otwartą w przeglądarce. */
+        fun adding(context: Context, address: String): Intent = Intent(context, VideoSearchSettingsActivity::class.java).putExtra(EXTRA_ADD, address)
     }
 }

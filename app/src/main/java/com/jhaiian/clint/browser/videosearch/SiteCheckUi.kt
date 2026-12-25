@@ -9,28 +9,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,30 +35,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
-/** Krótki ślad sprawdzenia w wierszu strony: „6 z 8, 2 godz. temu” albo zachęta do ponownego sprawdzenia. */
-@Composable
-internal fun CheckTrace(profile: SiteProfile, modifier: Modifier = Modifier) {
-    val colors = LocalClintColors.current
-    val score = CheckScore.of(profile.results)
-    Text(
-        if (profile.suspect) stringResource(R.string.video_search_check_suspect) else stringResource(R.string.video_search_check_trace, score.ok, score.of, ago(profile.at)),
-        color = if (profile.suspect) colors.colorError else colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier
-    )
-}
-
-private fun ago(at: Long): String = DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+internal fun ago(at: Long): String = DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
 /** Pełny ekran sprawdzania jednej strony: wyniki na bieżąco, dowód po dotknięciu i sposoby naprawy. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SiteCheckScreen(m: SiteCheckModel, prefs: android.content.SharedPreferences, onTest: (SearchSource) -> Unit, onManual: (String) -> Unit) {
     val target = m.open ?: return
@@ -78,46 +66,31 @@ internal fun SiteCheckScreen(m: SiteCheckModel, prefs: android.content.SharedPre
     val visit = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == android.app.Activity.RESULT_OK) m.start() }
     fun open(pick: Boolean) = visit.launch(SitePickActivity.intent(context, id, if (pick && !target.isNew) target.source.urlFor(m.word.ifBlank { "video" }, 1) else target.origin + "/", pick))
 
-    Column(Modifier.fillMaxSize().background(colors.background)) {
-        Row(Modifier.fillMaxWidth().height(52.dp).background(colors.surface).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { m.close() }, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colors.onSurface) }
-            Text(target.source.name.ifEmpty { target.origin.substringAfter("://") }, color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 4.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = { if (running) m.stop() else m.start() }) {
-                Text(stringResource(if (running) R.string.video_search_stop else if (done) R.string.video_search_check_again else R.string.video_search_check_start), color = colors.primary)
+    SettingsScreen(target.source.name.ifEmpty { target.origin.substringAfter("://") }, { m.close() }, trailing = {
+        if (running) SheetLink(stringResource(R.string.video_search_stop)) { m.stop() }
+        else if (results.isNotEmpty()) SheetLink(stringResource(R.string.video_search_check_again)) { m.start() }
+    }) {
+        if (running) LinearProgressIndicator({ results.count { it.status != CheckStatus.WAITING && it.status != CheckStatus.RUNNING }.toFloat() / results.size.coerceAtLeast(1) },
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 10.dp), color = colors.primary, trackColor = colors.divider, drawStopIndicator = {})
+        if (results.isEmpty()) Text(stringResource(R.string.video_search_check_intro), color = colors.secondaryText, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        if (done) Summary(results, profile)
+        // Najpierw to, na co trzeba odpowiedzieć, a dopiero pod tym lista kroków.
+        if (done && target.isNew) Answer(stringResource(R.string.video_search_check_not_added), R.string.video_search_check_manual, warn = true) { onManual(target.origin) }
+        if (done) m.proposal(id)?.let { template -> Answer(stringResource(R.string.video_search_check_proposal, template), R.string.video_search_check_accept) { m.accept(id) } }
+        if (done && profile?.before != null) Answer(stringResource(R.string.video_search_check_changed), R.string.video_search_check_undo) { m.undo(id) }
+        results.forEach { r -> StepRow(r, onVisit = { open(false) }) }
+        if (!running) {
+            if (results.isNotEmpty()) SettingsDivider()
+            SettingsGroup(stringResource(R.string.video_search_check_word))
+            EditBox(m.word, "", stringResource(R.string.video_search_check_word), Modifier.padding(horizontal = 18.dp)) { m.word = it.take(40) }
+            FieldNote(stringResource(R.string.video_search_check_word_help))
+            SheetButton(stringResource(if (done) R.string.video_search_check_again else R.string.video_search_check_start), strong = !done, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) { m.start() }
+            if (!target.isNew) {
+                SettingLink(stringResource(R.string.video_search_site_point), stringResource(R.string.video_search_site_point_summary)) { open(true) }
+                if (hinted) SettingLine(stringResource(R.string.video_search_pick_forget)) { m.clearHints(id) }
+                SettingLink(stringResource(R.string.video_search_check_own_test), stringResource(R.string.video_search_site_own_test_summary)) { onTest(target.source) }
             }
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (results.isEmpty()) Text(stringResource(R.string.video_search_check_intro), color = colors.secondaryText, fontSize = 14.sp)
-            if (done) Summary(results, profile)
-            results.forEach { r -> StepRow(r, onVisit = { open(false) }) }
-            if (done) {
-                if (target.isNew) {
-                    Text(stringResource(R.string.video_search_check_not_added), color = colors.colorError, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    Action(R.string.video_search_check_manual) { onManual(target.origin) }
-                }
-                m.proposal(id)?.let { template ->
-                    Text(stringResource(R.string.video_search_check_proposal, template), color = colors.onSurface, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    Action(R.string.video_search_check_accept) { m.accept(id) }
-                }
-                if (profile?.before != null) {
-                    Text(stringResource(R.string.video_search_check_changed), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    Action(R.string.video_search_check_undo) { m.undo(id) }
-                }
-            }
-            if (!running) {
-                OutlinedTextField(value = m.word, onValueChange = { m.word = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    label = { Text(stringResource(R.string.video_search_check_word)) })
-                Text(stringResource(R.string.video_search_check_word_help), color = colors.secondaryText, fontSize = 12.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    if (!target.isNew) {
-                        Action(R.string.video_search_pick_title) { open(true) }
-                        if (hinted) Action(R.string.video_search_pick_forget) { m.clearHints(id) }
-                        Action(R.string.video_search_check_own_test) { onTest(target.source) }
-                    }
-                    if (m.hasLog(id)) Action(R.string.video_search_copy_log) { copyCheckLog(context, m.log(id)) }
-                }
-            }
+            if (m.hasLog(id)) SettingLine(stringResource(R.string.video_search_site_log), stringResource(R.string.video_search_memory_log_summary)) { copyCheckLog(context, m.log(id)) }
         }
     }
 }
@@ -127,21 +100,27 @@ internal fun copyCheckLog(context: Context, text: String) {
     Toast.makeText(context, R.string.video_search_log_copied, Toast.LENGTH_SHORT).show()
 }
 
+/** Wiadomość po sprawdzeniu, z przyciskiem. */
 @Composable
-private fun Action(label: Int, onClick: () -> Unit) {
-    Text(stringResource(label), color = LocalClintColors.current.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onClick).padding(vertical = 8.dp))
+private fun Answer(text: String, action: Int, warn: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalClintColors.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp)).background(colors.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(text, color = if (warn) colors.colorError else colors.onSurface, fontSize = 14.5.sp, lineHeight = 20.sp)
+        SheetButton(stringResource(action), strong = false, modifier = Modifier.fillMaxWidth(), onClick = onClick)
+    }
 }
 
 @Composable
 private fun Summary(results: List<CheckResult>, profile: SiteProfile?) {
     val colors = LocalClintColors.current
     val score = CheckScore.of(results)
-    Text(stringResource(R.string.video_search_check_score, score.ok, score.of), color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-    if (profile != null) Text(if (profile.suspect) stringResource(R.string.video_search_check_suspect) else ago(profile.at),
-        color = if (profile.suspect) colors.colorError else colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-    // Wynik z wersji, która nie sprawdzała jeszcze daty dodania.
-    if (profile != null && results.none { it.step == CheckStep.DATE })
-        Text(stringResource(R.string.video_search_check_outdated), color = colors.primary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.video_search_check_score, score.ok, score.of), color = colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        if (profile != null) Text(if (profile.suspect) stringResource(R.string.video_search_check_suspect) else stringResource(R.string.video_search_site_checked, ago(profile.at)),
+            color = if (profile.suspect) colors.colorError else colors.secondaryText, fontSize = 13.5.sp)
+        // Wynik z wersji, która nie sprawdzała jeszcze daty dodania.
+        if (profile != null && results.none { it.step == CheckStep.DATE }) Text(stringResource(R.string.video_search_check_outdated), color = colors.primary, fontSize = 13.5.sp)
+    }
 }
 
 @Composable
@@ -150,28 +129,47 @@ private fun StepRow(r: CheckResult, onVisit: () -> Unit) {
     val trouble = r.status == CheckStatus.FAIL || r.status == CheckStatus.PART || r.status == CheckStatus.UNCHECKED
     var expanded by remember(r.step) { mutableStateOf(false) }
     val visit = r.notes.any { it.id == CheckNote.AGE || it.id == CheckNote.BLOCKED || it.id == CheckNote.CONSENT || it.id == CheckNote.NO_ANSWER }
-    Row(Modifier.fillMaxWidth().clickable(enabled = r.notes.size > 1) { expanded = !expanded }.padding(vertical = 6.dp)) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (r.status == CheckStatus.RUNNING) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = colors.primary)
-            else Text(
-                when (r.status) { CheckStatus.OK -> "✓"; CheckStatus.PART -> "◐"; CheckStatus.FAIL -> "✕"; CheckStatus.NONE -> "–"; CheckStatus.UNCHECKED -> "?"; else -> "·" },
-                color = when (r.status) { CheckStatus.OK -> colors.primary; CheckStatus.FAIL -> colors.colorError; else -> colors.secondaryText }, fontSize = 17.sp, fontWeight = FontWeight.Medium
-            )
-        }
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(stepLabel(r.step)), color = colors.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                statusLabel(r.status)?.let { Text(stringResource(it), color = if (r.status == CheckStatus.FAIL) colors.colorError else colors.secondaryText, fontSize = 12.sp) }
-            }
+    val state = statusLabel(r.status)?.let { stringResource(it) }
+    Row(Modifier.fillMaxWidth().clickable(enabled = r.notes.size > 1 && !trouble) { expanded = !expanded }.padding(horizontal = 18.dp, vertical = 9.dp).semantics { if (state != null) stateDescription = state }) {
+        StepMark(r.status)
+        Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(stepLabel(r.step)), color = if (r.status == CheckStatus.WAITING) colors.secondaryText else colors.onSurface, fontSize = 16.sp, lineHeight = 21.sp)
+            if (r.status == CheckStatus.RUNNING) StepNote(stringResource(R.string.video_search_check_running))
+            if (r.notes.isEmpty() && r.status == CheckStatus.NONE && state != null) StepNote(state.replaceFirstChar { it.uppercase() })
             // Przy kłopocie widać wszystko od razu, przy powodzeniu wystarczy główny dowód.
-            (if (expanded || trouble) r.notes else r.notes.take(1)).forEach { n -> Text(noteText(n), color = colors.secondaryText, fontSize = 13.sp) }
-            if (visit) Text(stringResource(R.string.video_search_open_page), color = colors.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(onClick = onVisit).padding(vertical = 5.dp))
+            (if (expanded || trouble) r.notes else r.notes.take(1)).forEach { n -> StepNote(noteText(n)) }
+            if (visit) Text(stringResource(R.string.video_search_open_page), color = colors.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onVisit).padding(vertical = 9.dp))
         }
     }
 }
 
-private fun stepLabel(step: CheckStep): Int = when (step) {
+@Composable
+private fun StepNote(text: String) = Text(text, color = LocalClintColors.current.secondaryText, fontSize = 13.5.sp, lineHeight = 18.sp)
+
+/** Znak wyniku w kółku: pełne, gdy krok się powiódł, puste, gdy jeszcze czeka. */
+@Composable
+private fun StepMark(status: CheckStatus) {
+    val colors = LocalClintColors.current
+    val tint = checkColor(status)
+    Box(Modifier.padding(top = 1.dp).size(24.dp), contentAlignment = Alignment.Center) {
+        when (status) {
+            CheckStatus.RUNNING -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.primary)
+            CheckStatus.WAITING -> Box(Modifier.size(22.dp).border(1.5.dp, tint, CircleShape))
+            CheckStatus.NONE, CheckStatus.UNCHECKED -> {
+                Box(Modifier.size(22.dp).border(1.5.dp, tint, CircleShape))
+                if (status == CheckStatus.NONE) Icon(Icons.Filled.Remove, null, tint = colors.secondaryText, modifier = Modifier.size(14.dp))
+                else Text("?", color = colors.secondaryText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            else -> {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(tint))
+                Icon(if (status == CheckStatus.OK) Icons.Filled.Check else if (status == CheckStatus.PART) Icons.Filled.Remove else Icons.Filled.Close, null, tint = colors.background, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+internal fun stepLabel(step: CheckStep): Int = when (step) {
     CheckStep.ENTRY -> R.string.video_search_step_entry
     CheckStep.SEARCH -> R.string.video_search_step_search
     CheckStep.FILMS -> R.string.video_search_step_films

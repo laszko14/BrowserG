@@ -2,25 +2,18 @@ package com.jhaiian.clint.browser.videosearch
 
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,8 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
@@ -121,47 +113,36 @@ internal fun SiteTestScreen(m: SiteTestModel) {
     val context = LocalContext.current
     BackHandler { m.close() }
     val running = m.stage != null
-    Column(Modifier.fillMaxSize().background(colors.background)) {
-        Row(Modifier.fillMaxWidth().height(52.dp).background(colors.surface).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { m.close() }, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colors.onSurface) }
-            Text(stringResource(R.string.site_test_title, source.name), color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 4.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = { if (running) m.stop() else m.start() }) { Text(stringResource(if (running) R.string.video_search_stop else R.string.site_test_start), color = colors.primary) }
+    SettingsScreen(stringResource(R.string.site_test_title, source.name), { m.close() }, trailing = { if (running) SheetLink(stringResource(R.string.video_search_stop)) { m.stop() } }) {
+        Text(stringResource(R.string.site_test_intro), color = colors.secondaryText, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        Field(R.string.site_test_person, m.input.person, !running) { m.input = m.input.copy(person = it.take(60)) }
+        Field(R.string.site_test_tag, m.input.tag, !running) { m.input = m.input.copy(tag = it.take(60)) }
+        Field(R.string.site_test_film, m.input.film, !running, KeyboardType.Uri) { m.input = m.input.copy(film = it.take(500)) }
+        val stage = m.stage
+        if (stage == null) SheetButton(stringResource(R.string.site_test_start), strong = m.results.isEmpty(), modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) { m.start() }
+        else Row(Modifier.heightIn(min = 76.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.primary)
+            Text(stringResource(stageLabel(stage)), color = colors.onSurface, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.site_test_intro), color = colors.secondaryText, fontSize = 13.sp)
-            Field(R.string.site_test_person, m.input.person, !running) { m.input = m.input.copy(person = it.take(60)) }
-            Field(R.string.site_test_tag, m.input.tag, !running) { m.input = m.input.copy(tag = it.take(60)) }
-            Field(R.string.site_test_film, m.input.film, !running) { m.input = m.input.copy(film = it.take(500)) }
-            m.stage?.let { stage ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.primary)
-                    Text(stringResource(stageLabel(stage)), color = colors.onSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+        listOf(SectionKind.PERSON, SectionKind.TAG, null).forEach { kind ->
+            val own = m.results.filter { it.name == kind }
+            if (own.isEmpty()) return@forEach
+            SettingsGroup(stringResource(when (kind) { SectionKind.PERSON -> R.string.site_test_group_person; SectionKind.TAG -> R.string.site_test_group_tag; else -> R.string.site_test_group_both }))
+            own.forEach { r ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                    Icon(if (r.finding.good) Icons.Filled.Check else Icons.Filled.Close, null, tint = checkColor(if (r.finding.good) CheckStatus.OK else CheckStatus.FAIL), modifier = Modifier.size(20.dp))
+                    Text(findingText(r), color = colors.onSurface, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 12.dp))
                 }
             }
-            listOf(SectionKind.PERSON, SectionKind.TAG, null).forEach { kind ->
-                val own = m.results.filter { it.name == kind }
-                if (own.isEmpty()) return@forEach
-                Text(stringResource(when (kind) { SectionKind.PERSON -> R.string.site_test_group_person; SectionKind.TAG -> R.string.site_test_group_tag; else -> R.string.site_test_group_both }),
-                    color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
-                own.forEach { r ->
-                    Row {
-                        Text(if (r.finding.good) "✓" else "✕", color = if (r.finding.good) colors.primary else colors.colorError, fontSize = 14.sp)
-                        Text(findingText(r), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-            if (!running && m.hasLog) {
-                Text(stringResource(R.string.site_test_log_help), color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                TextButton(onClick = { copyCheckLog(context, m.log()) }) { Text(stringResource(R.string.video_search_copy_log), color = colors.primary, fontSize = 15.sp) }
-            }
         }
+        if (!running && m.hasLog) SettingLine(stringResource(R.string.video_search_copy_log), stringResource(R.string.site_test_log_help), Icons.Filled.ContentCopy) { copyCheckLog(context, m.log()) }
     }
 }
 
 @Composable
-private fun Field(label: Int, value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    OutlinedTextField(value = value, onValueChange = onChange, enabled = enabled, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(label), fontSize = 12.sp) })
+private fun Field(label: Int, value: String, enabled: Boolean, keyboard: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
+    SettingsGroup(stringResource(label))
+    EditBox(value, "", stringResource(label), Modifier.padding(horizontal = 18.dp), enabled = enabled, keyboard = keyboard, onChange = onChange)
 }
 
 private fun stageLabel(stage: TestStage): Int = when (stage) {
