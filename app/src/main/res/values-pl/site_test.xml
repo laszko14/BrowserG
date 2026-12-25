@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_test_title">Test: %1$s</string>
+    <string name="site_test_open">Dokładny test strony</string>
+    <string name="site_test_start">Uruchom test</string>
+    <string name="site_test_intro">Wpisz aktorkę i tag, które na pewno są na tej stronie. Test pokaże, w którym miejscu wyszukiwarka je gubi, i zbierze log do przesłania. Trwa zwykle 1–3 minuty i nie zmienia ustawień.</string>
+    <string name="site_test_person">Aktorka, która jest na stronie</string>
+    <string name="site_test_tag">Tag, który jest na stronie</string>
+    <string name="site_test_film">Adres filmu, przy którym je widać (opcjonalnie)</string>
+    <string name="site_test_stage_site">Sprawdzam budowę strony…</string>
+    <string name="site_test_stage_person">Szukam aktorki…</string>
+    <string name="site_test_stage_tag">Szukam tagu…</string>
+    <string name="site_test_stage_both">Aktorka razem z tagiem…</string>
+    <string name="site_test_group_person">Aktorka</string>
+    <string name="site_test_group_tag">Tag</string>
+    <string name="site_test_group_both">Razem i cała strona</string>
+    <string name="site_test_log_help">Log ukrywa adresy, nazwy stron i wpisane nazwy. Zostaje w nim budowa strony.</string>
+    <string name="site_test_blocked">Strona odmówiła dalszych odpowiedzi, więc test się zatrzymał.</string>
+    <string name="site_test_no_name">Nie wpisano nazwy, a na stronie nie udało się żadnej znaleźć.</string>
+    <string name="site_test_search_ok">Szukanie potwierdza filmy: %1$s</string>
+    <string name="site_test_search_unsure">Szukanie znajduje filmy (%1$s), ale nie potwierdza przy nich tej nazwy.</string>
+    <string name="site_test_search_none">Szukanie nie znajduje żadnego pasującego filmu.</string>
+    <string name="site_test_section_ok">Dział z tą nazwą działa.</string>
+    <string name="site_test_section_unconfirmed">Dział się otwiera, ale nie udało się potwierdzić jego filmów.</string>
+    <string name="site_test_section_none">Nie znaleziono działu z tą nazwą.</string>
+    <string name="site_test_film_read">Nazwa jest odczytywana ze strony filmu.</string>
+    <string name="site_test_film_no_answer">Nie udało się pobrać kodu strony filmu.</string>
+    <string name="site_test_film_other_page">Strona filmu ma inny tytuł niż na liście, więc jej dane są pomijane.</string>
+    <string name="site_test_film_without_name">Sprawdzony film nie ma tej nazwy. Podaj adres filmu, przy którym ją widać.</string>
+    <string name="site_test_only_script">Nazwa pojawia się dopiero po działaniu skryptów, a szukanie czyta sam kod strony.</string>
+    <string name="site_test_cut_off">Nazwa jest w kodzie dalej, niż sięga odczyt.</string>
+    <string name="site_test_unknown_section">Nazwa prowadzi do działu, którego aplikacja nie zna: %1$s</string>
+    <string name="site_test_wrong_kind">Strona trzyma tę nazwę w dziale innego rodzaju. %1$s</string>
+    <string name="site_test_not_a_link">Nazwa na stronie filmu to sam tekst, bez linku do działu.</string>
+    <string name="site_test_not_read">Nazwa jest w znanym dziale, ale nie została odczytana: %1$s</string>
+    <string name="site_test_skipped_field">Aplikacja zapamiętała, że strona tego nie podaje, i to pomija. Uruchom ponownie „Sprawdź stronę”.</string>
+    <string name="site_test_section_paused">Po nieudanej próbie wyszukiwarka przez dobę nie szuka działów na tej stronie.</string>
+    <string name="site_test_both_ok">Aktorka z tagiem: od razu %1$s filmów.</string>
+    <string name="site_test_both_after_pages">Aktorka z tagiem: potwierdzone dopiero po otwarciu stron filmów (%1$s).</string>
+    <string name="site_test_both_none">Aktorka z tagiem: żadnego potwierdzonego filmu.</string>
+</resources>

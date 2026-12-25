@@ -423,12 +423,13 @@ private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<Result
         val title = markedTitle(row.primary.title, c.request)
         val picked = if (picking) FilmPicks.has(c.picked, row) else null
         val onPick = { c.togglePick(row) }
+        val tags = c.matchedTags[row.key].orEmpty()
         if (row.sources == 1) {
-            ResultItem(row.primary, title, badge = 0, proof = proof, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick)
+            ResultItem(row.primary, title, badge = 0, proof = proof, tags = tags, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick)
         } else {
             // Scalona pozycja działa jak jej pierwszy film; pozostałe strony rozwija strzałka.
             val open = row.key in c.expanded
-            ResultItem(row.primary, title, badge = row.sources, proof = proof, sites = row.sites, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick, open = open, onToggle = { c.toggleExpanded(row.key) })
+            ResultItem(row.primary, title, badge = row.sources, proof = proof, tags = tags, sites = row.sites, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick, open = open, onToggle = { c.toggleExpanded(row.key) })
             if (open) GroupSources(c, row, picking)
         }
     }
@@ -470,7 +471,7 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow, picking: Bool
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null, picked: Boolean? = null, open: Boolean = false, onToggle: (() -> Unit)? = null) {
+private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null, tags: List<String> = emptyList(), picked: Boolean? = null, open: Boolean = false, onToggle: (() -> Unit)? = null) {
     val colors = LocalClintColors.current
     Row(
         Modifier.fillMaxWidth().background(if (picked == true) colors.primary.copy(alpha = 0.14f) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -500,6 +501,8 @@ private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onCl
                 (if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName) + (if (proof != null) " · $proof" else "") + if (unknownDuration) " · " + stringResource(R.string.video_search_filter_unknown) else "",
                 color = colors.secondaryText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
             )
+            // Które z wybranych tagów ma ten film.
+            if (tags.isNotEmpty()) Text(tags.joinToString(", "), color = partColors().getValue(PartKind.TAG), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
         if (onToggle != null) {
             IconButton(onClick = onToggle, modifier = Modifier.align(Alignment.CenterVertically).size(44.dp)) {

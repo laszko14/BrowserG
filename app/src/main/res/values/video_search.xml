@@ -333,6 +333,8 @@
     <string name="video_search_chip_edit">Edit text</string>
     <string name="video_search_chips_limit">At most %1$d names of one kind</string>
     <string name="video_search_tags_title">Studios and tags of found videos</string>
+    <string name="video_search_tag_exclude">Exclude the tag %1$s</string>
+    <string name="video_search_tags_any">A video needs just one of the chosen tags. The × next to a tag hides its videos.</string>
     <string name="video_search_tags_search">Find a studio or tag</string>
     <string name="video_search_tags_progress">Checking video pages: %1$d of %2$d</string>
     <string name="video_search_tags_check">Check more videos (%1$d)</string>

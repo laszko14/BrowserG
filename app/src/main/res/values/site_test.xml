@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_test_title">Test: %1$s</string>
+    <string name="site_test_open">Detailed site test</string>
+    <string name="site_test_start">Start test</string>
+    <string name="site_test_intro">Enter an actress and a tag that you know are on this site. The test shows where the search loses them and collects a log to send for a fix. It takes 1–3 minutes and changes no settings.</string>
+    <string name="site_test_person">Actress on this site</string>
+    <string name="site_test_tag">Tag on this site</string>
+    <string name="site_test_film">Address of a video that has both (optional)</string>
+    <string name="site_test_stage_site">Checking how the site is built…</string>
+    <string name="site_test_stage_person">Looking for the actress…</string>
+    <string name="site_test_stage_tag">Looking for the tag…</string>
+    <string name="site_test_stage_both">Actress with the tag…</string>
+    <string name="site_test_group_person">Actress</string>
+    <string name="site_test_group_tag">Tag</string>
+    <string name="site_test_group_both">Together and the whole site</string>
+    <string name="site_test_log_help">The log hides addresses, site names and the names you typed. It keeps how the site is built.</string>
+    <string name="site_test_blocked">The site refused further requests, so the test stopped.</string>
+    <string name="site_test_no_name">No name was given and none was found on the site.</string>
+    <string name="site_test_search_ok">Search confirms videos: %1$s</string>
+    <string name="site_test_search_unsure">Search finds videos (%1$s) but cannot confirm the name.</string>
+    <string name="site_test_search_none">Search finds no matching video.</string>
+    <string name="site_test_section_ok">The section page of this name works.</string>
+    <string name="site_test_section_unconfirmed">The section opens, but its videos could not be confirmed.</string>
+    <string name="site_test_section_none">No section page was found for this name.</string>
+    <string name="site_test_film_read">The name is read from the video page.</string>
+    <string name="site_test_film_no_answer">The code of the video page could not be fetched.</string>
+    <string name="site_test_film_other_page">The video page has a different title than the list, so its data is dropped.</string>
+    <string name="site_test_film_without_name">The checked video does not have this name. Give the address of one that does.</string>
+    <string name="site_test_only_script">The name appears only after scripts run, and the search reads the plain code.</string>
+    <string name="site_test_cut_off">The name is further in the code than the search reads.</string>
+    <string name="site_test_unknown_section">The name links to a section the app does not know: %1$s</string>
+    <string name="site_test_wrong_kind">The site keeps this name under another kind of section. %1$s</string>
+    <string name="site_test_not_a_link">The name on the video page is plain text without a section link.</string>
+    <string name="site_test_not_read">The name is in a known section, but was not read: %1$s</string>
+    <string name="site_test_skipped_field">The app remembered that the site does not give this, so it skips it. Run the site check again.</string>
+    <string name="site_test_section_paused">After a failed try the search does not look for sections for a day.</string>
+    <string name="site_test_both_ok">Actress with the tag: %1$s videos right away.</string>
+    <string name="site_test_both_after_pages">Actress with the tag: confirmed only after opening video pages (%1$s).</string>
+    <string name="site_test_both_none">Actress with the tag: no confirmed video.</string>
+</resources>

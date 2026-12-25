@@ -89,11 +89,17 @@ internal object TagIndex {
     }
 
     /** Tag rozłożony raz, a porównywany ze wszystkimi pozycjami. */
-    class Wanted(name: String) {
+    class Wanted(val name: String) {
         val words: List<String> = stems(name)
         val key: String = words.joinToString("")
         val phrase: String = " ${words.joinToString(" ")} "
     }
+
+    /** Które z wybranych tagów ma pozycja. Na liście wystarczy jeden, więc każdy wybrany tag dokłada swoje filmy. */
+    fun matched(row: Prepared, wanted: List<Wanted>): List<String> = wanted.filter { row.fits(it) }.map { it.name }
+
+    /** Pozycje z większą liczbą wybranych tagów wyżej; przy tej samej liczbie zostaje dotychczasowa kolejność. */
+    fun mostFirst(rows: List<ResultRow>, matched: Map<String, List<String>>): List<ResultRow> = rows.sortedByDescending { matched[it.key]?.size ?: 0 }
 
     /** Tagi pozycji [rows], od najczęstszych, a na końcu te, które mają wszystkie pozycje, bo niczego nie zawężą; bez nazw z [skip] (np. szukana osoba) i bez osób podanych przy filmach. */
     fun count(rows: List<Prepared>, skip: List<String>): List<TagCount> {

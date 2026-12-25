@@ -31,6 +31,14 @@ class VideoTagsTest {
         assertTrue(listOf("bea", "live", "party time").none { row.fits(it) })
     }
 
+    @Test fun oneOfTheChosenTagsIsEnough() {
+        val list = rows(film(1, listOf("Lato")), film(2, listOf("Zima", "Koncert plenerowy")), film(3, listOf("Jesień")))
+        val chosen = listOf("lato", "zima", "koncert").map { TagIndex.Wanted(it) }
+        assertEquals(listOf(listOf("lato"), listOf("zima", "koncert"), emptyList()), list.map { TagIndex.matched(it, chosen) })
+        val order = TagIndex.mostFirst(list.map { it.row }, list.associate { it.row.key to TagIndex.matched(it, chosen) })
+        assertEquals(listOf("Film 2", "Film 1", "Film 3"), order.map { it.primary.title })
+    }
+
     @Test fun countsMatchTheFilteredList() {
         val list = rows(film(1, listOf("Koncert", "Lato")), film(2, listOf("koncerty", "koncert", "zima")), film(3, listOf("koncert plenerowy", "Jan Nowak"), people = listOf("Jan Nowak")), film(4, name = "Koncert w parku"))
         val counts = TagIndex.count(list, listOf("lato"))

@@ -84,6 +84,7 @@ class StudiosTest {
         mapOf("PERSON" to SectionPatterns.PERSON, "TAG" to SectionPatterns.TAG, "STUDIO" to SectionPatterns.STUDIO, "CHANNEL" to SectionPatterns.CHANNEL).forEach { (name, kotlin) ->
             assertEquals(name, kotlin.pattern, list(extract, "${name}_SECTION"))
             assertEquals(name, kotlin.pattern, list(site, name))
+            assertEquals(name, kotlin.pattern, list("JavaScript/video_search_probe.js", name))
         }
         assertEquals(SectionKind.STUDIO, SectionPatterns.kindOf("Wytwórnie"))
         assertNull(SectionPatterns.kindOf("channels"))

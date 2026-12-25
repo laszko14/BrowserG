@@ -4,6 +4,16 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.75 (versionCode 84)
+
+- Szukaj wideo, tagi: po wybraniu kilku tagów lista pokazuje filmy, które mają choć jeden z nich. Wcześniej film musiał mieć wszystkie naraz. Tak samo działają tagi dopisane w polu do aktorki lub wytwórni.
+- Pod tytułem filmu widać, które z wybranych tagów ma, a przy wybranym tagu liczbę jego filmów. Pozostałe tagi nie znikają po wybraniu pierwszego.
+- Po wybraniu tagu wyszukiwarka sama sprawdza tagi dalszych filmów, najwyżej 20 z jednej strony i 100 łącznie (gdy włączone jest „Sprawdzaj dane filmów”).
+- Przy sortowaniu według trafności filmy z największą liczbą wybranych tagów są na górze.
+- Małe „×” obok tagu ukrywa filmy, które go mają. Wykluczony tag jest przekreślony, a dotknięcie cofa wykluczenie.
+- Wybrane i wykluczone tagi są zapamiętywane dla szukanej aktorki i wracają przy następnym szukaniu. Znikają razem z historią wyszukiwania.
+- Ustawienia wyszukiwarki, lista stron: nowa ikona „Dokładny test strony”. Dla podanej aktorki i tagu pokazuje, gdzie wyszukiwarka je gubi (lista wyników, dział, strona filmu, odczyt), i zbiera log z budową strony, bez adresów i nazwisk. Nie zmienia ustawień strony.
+
 # 0.9.74 (versionCode 83)
 
 - Szukaj wideo, zaznaczanie: przytrzymanie filmu zaznacza go, a kolejne dotknięcia dokładają następne. Zaznaczone filmy można otworzyć w obecnej, nowej albo innej grupie kart. Otwierają się w tle, a wyszukiwarka zostaje na ekranie. Nowa grupa dostaje nazwę od szukanego tekstu.

@@ -392,7 +392,7 @@ internal object VideoSearchPrefs {
         writeHistory(prefs, history(prefs).filterNot { it.query == query })
 
     fun clearHistory(prefs: SharedPreferences) {
-        prefs.edit().remove(PREF_HISTORY).apply()
+        prefs.edit().remove(PREF_HISTORY).remove(TagChoices.PREF).apply()
     }
 
     /** Ostatnie wyniki (zapisane w pliku, żeby nie rozdymać preferencji). Wywołuj poza głównym wątkiem. */

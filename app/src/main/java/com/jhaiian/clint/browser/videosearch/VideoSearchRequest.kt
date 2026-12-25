@@ -111,7 +111,7 @@ internal class SearchRequest(val form: SearchForm) {
         SearchMode.TITLE -> form.tagNames
         SearchMode.ALL -> emptyList()
     }
-    /** Tagi wymagane dodatkowo w trybie osoby i wytwórni (`#tag`). */
+    /** Tagi dodane do osoby lub wytwórni (`#tag`); wystarczy jeden z nich. */
     val tags: List<String> = if (mode == SearchMode.PERSON || mode == SearchMode.STUDIO) form.tagNames else emptyList()
     /** Wytwórnie wymagane dodatkowo w pozostałych trybach (`@nazwa`); wystarczy jedna z nich, bo film zwykle ma jedną. */
     val studios: List<String> = if (mode == SearchMode.STUDIO) emptyList() else form.studioNames
@@ -150,8 +150,10 @@ internal class SearchRequest(val form: SearchForm) {
     fun judge(title: String, people: List<String>, labels: List<String>, sections: Set<Int>, side: Boolean, studios: List<String> = emptyList(), description: String = ""): Judged? {
         val each = targets.indices.map { i -> if (i in sections) Proof.SECTION else judgeOne(i, title, people, labels, studios, description) }
         var proof = if (each.isEmpty()) Proof.NONE else if (anyTarget) each.minBy { rank(it) } else each.maxBy { rank(it) }
-        val more = tags.map { tagProof(it, title, labels, description) } +
-            listOfNotNull(this.studios.map { studioProof(it, title, studios, labels, description) }.minByOrNull { rank(it) })
+        val more = listOfNotNull(
+            tags.map { tagProof(it, title, labels, description) }.minByOrNull { rank(it) },
+            this.studios.map { studioProof(it, title, studios, labels, description) }.minByOrNull { rank(it) }
+        )
         val weakest = more.maxByOrNull { rank(it) }
         if (weakest != null && rank(weakest) > maxOf(rank(proof), 0)) proof = weakest
         if (words.text.isNotBlank() && !VideoSearchMatcher.hasAll(words.text, title)) {

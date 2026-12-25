@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
@@ -108,7 +109,12 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     fun persist(list: List<SearchSource>) { sources = list; VideoSearchPrefs.saveSources(prefs, list) }
 
     val check = remember(tester) { tester?.let { SiteCheckModel(context, it, prefs, { sources }, ::persist) } }
+    val test = remember(tester) { tester?.let { SiteTestModel(it, prefs) { sources } } }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    if (test?.open != null) {
+        SiteTestScreen(test)
+        return
+    }
     if (check?.open != null) {
         SiteCheckScreen(check, prefs, onTest = { check.stop(); testTarget = it }, onManual = { origin ->
             check.close()
@@ -177,14 +183,19 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                     }
                     Switch(checked = s.enabled, onCheckedChange = { on -> persist(sources.map { if (it.id == s.id) it.copy(enabled = on) else it }) })
                     if (check != null) {
-                        IconButton(onClick = { check.show(s) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { check.show(s) }, modifier = Modifier.size(36.dp)) {
                             Icon(Icons.Filled.PlayArrow, stringResource(R.string.video_search_check_title), tint = colors.iconTint, modifier = Modifier.size(20.dp))
                         }
                     }
-                    IconButton(onClick = { draft = SourceDraft(s, isNew = false) }, modifier = Modifier.size(40.dp)) {
+                    if (test != null) {
+                        IconButton(onClick = { check?.stop(); test.show(s) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.BugReport, stringResource(R.string.site_test_open), tint = colors.iconTint, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    IconButton(onClick = { draft = SourceDraft(s, isNew = false) }, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Filled.Edit, stringResource(R.string.video_search_source_edit), tint = colors.iconTint, modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = { deleteTarget = s }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { deleteTarget = s }, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Filled.Delete, stringResource(R.string.video_search_source_delete), tint = colors.colorError, modifier = Modifier.size(20.dp))
                     }
                 }

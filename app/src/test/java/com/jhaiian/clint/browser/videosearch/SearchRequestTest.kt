@@ -114,4 +114,14 @@ class SearchRequestTest {
         val out = redactor.redact("Łucja Żółćmała | lucja-zolcmala | Żółćmała Łucja | zolcmala_lucja | lucjazolcmala | %C5%81ucja+%C5%BB%C3%B3%C5%82%C4%87ma%C5%82a | jan-nowakowski/ | koncertowo | sekretny").lowercase()
         listOf("ucja", "zolc", "żółć", "nowakow", "koncert", "sekret", "%c5").forEach { assertFalse("$it w: $out", it in out) }
     }
+
+    @Test fun oneOfTheTagsAddedToAPersonIsEnough() {
+        val r = person("Krzysztof Krawczyk", "#lata80 #plaża")
+        fun proof(vararg tags: String) = r.judge("Krzysztof Krawczyk - występ", emptyList(), tags.toList(), emptySet(), false)!!.proof
+        assertTrue(proof("plaża").confirmed)
+        assertTrue(proof("lata80", "plaża").confirmed)
+        assertEquals(Proof.UNSURE, proof("zima"))
+        // Sam tag bez osoby nie wystarcza.
+        assertFalse(r.judge("Anna Nowak - występ", listOf("Anna Nowak"), listOf("plaża"), emptySet(), false)!!.proof.confirmed)
+    }
 }
