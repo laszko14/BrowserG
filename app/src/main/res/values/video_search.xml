@@ -29,7 +29,7 @@
     <string name="video_search_sort_relevance">Best match</string>
     <string name="video_search_sort_longest">Longest first</string>
     <string name="video_search_sort_shortest">Shortest first</string>
-    <string name="video_search_menu_open">Open in new tab</string>
+    <string name="video_search_menu_open">Open and go to the video</string>
     <string name="video_search_menu_mpv">Send to MPV</string>
     <string name="video_search_menu_mark">Mark with color and tags</string>
     <string name="video_search_menu_marked">Change mark</string>
@@ -367,4 +367,18 @@
     <string name="video_search_pick_help_studio">Tap a link with a studio name.</string>
     <string name="video_search_pick_help_description">Open a video and tap its description.</string>
     <string name="video_search_pick_found_description">The video description is marked.</string>
+    <string name="video_search_picked">Selected: %1$d</string>
+    <string name="video_search_pick_clear">Clear selection</string>
+    <string name="video_search_pick_on">Selected</string>
+    <string name="video_search_open_current_group">Open in current group</string>
+    <string name="video_search_open_current_group_named">Open in current group (%1$s)</string>
+    <string name="video_search_open_new_group">Open in new group</string>
+    <string name="video_search_open_other_group">Open in another group…</string>
+    <string name="video_search_open_loose">Open in background</string>
+    <string name="video_search_open_loose_note">current tab has no group</string>
+    <string name="video_search_group_picker_title">Choose a group</string>
+    <string name="video_search_opened">Tabs opened: %1$d</string>
+    <string name="video_search_opened_group">Tabs opened in “%2$s”: %1$d</string>
+    <string name="video_search_group_show">Show merged sites</string>
+    <string name="video_search_group_hide">Hide merged sites</string>
 </resources>

@@ -68,7 +68,7 @@ internal class SearchListener(
  * Stan czytania jednej strony w bieżącym wyszukiwaniu; zostaje po zakończeniu, żeby „Załaduj więcej” mogło dociągnąć
  * kolejną stronę wyników od miejsca, w którym skończono.
  */
-private class SourceCursor(val source: SearchSource, val request: SearchRequest) {
+internal class SourceCursor(val source: SearchSource, val request: SearchRequest) {
     val query: String = request.siteText
     /** Klucze ([PagePatterns.canonical]) wszystkich już widzianych pozycji i odwiedzonych adresów. */
     val seen = HashSet<String>()
@@ -133,7 +133,7 @@ private class Tab(val cursor: SourceCursor) {
 }
 
 /** Film oceniony w trybie osoby lub tagu: [sections] to numery szukanych nazw, w których działach go widziano. */
-private class KnownVideo(var result: SearchResult, val side: Boolean, var shown: Boolean) {
+internal class KnownVideo(var result: SearchResult, val side: Boolean, var shown: Boolean) {
     val sections = HashSet<Int>()
 }
 
@@ -196,6 +196,12 @@ internal class VideoSearchEngine(
         cancel()
         cursors.clear()
     }
+
+    /** Miejsca, w których skończono czytać strony. Nie trzymają ekranu, więc mogą czekać na następny ([resumeFrom]). */
+    fun places(): Map<String, SourceCursor> = LinkedHashMap(cursors)
+
+    /** Przejmuje miejsca po poprzednim ekranie, żeby „Załaduj więcej” działało też po powrocie. */
+    fun resumeFrom(places: Map<String, SourceCursor>) { cursors.putAll(places) }
 
     /** Czy któraś strona z ostatniego wyszukiwania ma jeszcze kolejne strony wyników do dociągnięcia. */
     fun hasMore(): Boolean = cursors.values.any { !it.exhausted && it.page > 0 }

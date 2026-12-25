@@ -167,6 +167,7 @@ internal object VideoSearchPrefs {
     const val PREF_READ_TAGS = "video_search_read_tags"
     const val PREF_NEEDS_IMAGES = "video_search_needs_images"
     private const val LAST_FILE = "video_search_last.json"
+    private const val PLACE_FILE = "video_search_place.json"
     private const val NOT_SAME_FILE = "video_search_not_same.json"
 
     const val DEFAULT_LIMIT = 30
@@ -439,5 +440,13 @@ internal object VideoSearchPrefs {
 
     fun clearLast(context: Context) {
         runCatching { File(context.filesDir, LAST_FILE).delete() }
+        runCatching { File(context.filesDir, PLACE_FILE).delete() }
     }
+
+    /** Miejsce na liście ostatnich wyników, na wypadek zamknięcia aplikacji przez system. */
+    fun savePlace(context: Context, place: ListPlace) {
+        runCatching { File(context.filesDir, PLACE_FILE).writeText(place.toJson()) }
+    }
+
+    fun loadPlace(context: Context): ListPlace? = runCatching { File(context.filesDir, PLACE_FILE).readText() }.getOrNull()?.let { ListPlace.parse(it) }
 }

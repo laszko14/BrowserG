@@ -66,9 +66,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** Daje ekranowi ustawień dostęp do aktualnie otwartej karty przeglądarki (dla „Dodaj bieżącą stronę”). Ustawia MainActivity. */
+/** Daje wyszukiwarce dostęp do otwartej karty przeglądarki (dla „Dodaj bieżącą stronę”) i do otwierania filmów w tle. Ustawia MainActivity. */
 internal object VideoSearchBridge {
     @Volatile var activeView: (() -> ClintWebView?)? = null
+    @Volatile var tabs: FilmTabs? = null
 }
 
 /** Edytowana strona: [source] z id ustawionym na pusty ciąg oznacza nową. */

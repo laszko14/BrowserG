@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -24,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.base.ClintActivity
 import com.jhaiian.clint.ui.safeTopBarPadding
+import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.customtab.CustomTabActivity
 import com.jhaiian.clint.profiles.ActiveProfile
@@ -33,9 +32,10 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 
 /**
  * „Szukaj wideo” (akcja dolnego paska): wpisujesz tekst, aplikacja szuka filmów na wybranych stronach i pokazuje listę miniatur.
- * Ukryte karty wyszukiwania żyją w [HiddenHost] pod interfejsem tego ekranu i znikają razem z nim.
+ * Ukryte karty wyszukiwania żyją w [HiddenHost] pod interfejsem tego ekranu i znikają razem z nim,
+ * a wyniki i miejsce na liście czekają w [VideoSearchKeep].
  */
-internal class VideoSearchActivity : ClintActivity() {
+internal class VideoSearchActivity : ClintActivity(), VideoSearchController.Screen {
 
     private var controller: VideoSearchController? = null
     private var engine: VideoSearchEngine? = null
@@ -49,19 +49,18 @@ internal class VideoSearchActivity : ClintActivity() {
         val profile = ActiveProfile.id(this)
         val theme = prefs.getString("app_theme", "system") ?: "system"
 
+        val c = VideoSearchKeep.controller?.takeIf { it.profile == profile } ?: VideoSearchController(applicationContext, prefs, profile)
+        VideoSearchKeep.controller = c
+        controller = c
+
         val hidden = HiddenHost(this)
+        // Przed pierwszym rysowaniem, żeby lista od razu pokazała się w zapamiętanym miejscu.
+        engine = VideoSearchEngine(this, hidden, prefs, lifecycleScope).also { c.attach(this, it) }
         val compose = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 ClintComposeTheme(theme = theme) {
                     val maxWidth = rememberMaxContentWidth(this@VideoSearchActivity)
-                    val scope = rememberCoroutineScope()
-                    val c = remember {
-                        VideoSearchController(
-                            context = applicationContext, scope = scope, prefs = prefs, profile = profile,
-                            onOpen = { url -> openInBrowser(url) }, onOpenPage = { url -> openPage(url) }
-                        ).also { controller = it; it.engine = engine; it.load() }
-                    }
                     Box(Modifier.fillMaxSize().background(LocalClintColors.current.background), contentAlignment = Alignment.TopCenter) {
                         Box(
                             Modifier.widthIn(max = maxWidth ?: androidx.compose.ui.unit.Dp.Unspecified)
@@ -80,8 +79,6 @@ internal class VideoSearchActivity : ClintActivity() {
         root.addView(hidden, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
-        engine = VideoSearchEngine(this, hidden, prefs, lifecycleScope)
-        controller?.engine = engine
     }
 
     override fun onResume() {
@@ -97,23 +94,31 @@ internal class VideoSearchActivity : ClintActivity() {
     }
 
     override fun onStop() {
+        controller?.savePlace()
         LightWork.setVisible(false)
         super.onStop()
     }
 
     override fun onDestroy() {
+        controller?.screenGone(this)
         engine?.release()
         engine = null
         super.onDestroy()
     }
 
     /** Strona wyszukiwania w zwykłym oknie nad tym ekranem: te same ciasteczka co ukryte karty, więc zgoda lub wiek zostają. */
-    private fun openPage(url: String) =
+    override fun openPage(url: String) =
         startActivity(Intent(this, CustomTabActivity::class.java).setData(Uri.parse(url)))
 
-    private fun openInBrowser(url: String) {
-        engine?.cancel()
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName))
+    override fun openFilm(url: String) = goToBrowser(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName))
+
+    override fun openFilms(urls: List<String>) =
+        goToBrowser(Intent(this, MainActivity::class.java).putStringArrayListExtra(MainActivity.EXTRA_OPEN_URLS_IN_GROUP, ArrayList(urls)))
+
+    private fun goToBrowser(intent: Intent) {
+        controller?.savePlace()
+        controller?.detach(this)
+        startActivity(intent)
         finish()
     }
 }

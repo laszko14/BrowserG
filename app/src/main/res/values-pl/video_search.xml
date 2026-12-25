@@ -29,7 +29,7 @@
     <string name="video_search_sort_relevance">Najlepsze dopasowanie</string>
     <string name="video_search_sort_longest">Od najdłuższych</string>
     <string name="video_search_sort_shortest">Od najkrótszych</string>
-    <string name="video_search_menu_open">Otwórz w nowej karcie</string>
+    <string name="video_search_menu_open">Otwórz i przejdź do filmu</string>
     <string name="video_search_menu_mpv">Wyślij do MPV</string>
     <string name="video_search_menu_mark">Oznacz kolorem i tagami</string>
     <string name="video_search_menu_marked">Zmień znacznik</string>
@@ -367,4 +367,18 @@
     <string name="video_search_pick_help_studio">Dotknij linku z nazwą wytwórni.</string>
     <string name="video_search_pick_help_description">Otwórz film i dotknij jego opisu.</string>
     <string name="video_search_pick_found_description">Zaznaczony opis filmu.</string>
+    <string name="video_search_picked">Zaznaczone: %1$d</string>
+    <string name="video_search_pick_clear">Odznacz wszystkie</string>
+    <string name="video_search_pick_on">Zaznaczony</string>
+    <string name="video_search_open_current_group">Otwórz w obecnej grupie</string>
+    <string name="video_search_open_current_group_named">Otwórz w obecnej grupie (%1$s)</string>
+    <string name="video_search_open_new_group">Otwórz w nowej grupie</string>
+    <string name="video_search_open_other_group">Otwórz w innej grupie…</string>
+    <string name="video_search_open_loose">Otwórz w tle</string>
+    <string name="video_search_open_loose_note">obecna karta nie ma grupy</string>
+    <string name="video_search_group_picker_title">Wybierz grupę</string>
+    <string name="video_search_opened">Otwarte karty: %1$d</string>
+    <string name="video_search_opened_group">Otwarte w grupie „%2$s”: %1$d</string>
+    <string name="video_search_group_show">Pokaż scalone strony</string>
+    <string name="video_search_group_hide">Zwiń scalone strony</string>
 </resources>

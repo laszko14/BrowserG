@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.widget.Toast
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,10 +14,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.jhaiian.clint.BuildConfig
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.markers.sendPageUrlToMpv
+import com.jhaiian.clint.tabs.TAB_GROUP_NAME_MAX_LENGTH
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -30,13 +33,14 @@ import java.io.File
 /** Stan ekranu „Szukaj wideo” i jego akcje. Silnik ([VideoSearchEngine]) podpina ekran po utworzeniu ukrytego kontenera kart. */
 internal class VideoSearchController(
     private val context: Context,
-    private val scope: CoroutineScope,
     val prefs: SharedPreferences,
-    private val profile: String,
-    private val onOpen: (String) -> Unit,
-    private val onOpenPage: (String) -> Unit
+    val profile: String
 ) {
-    var engine: VideoSearchEngine? = null
+    /** Żyje dłużej niż ekran: zapisy i przeliczenia kończą się także po otwarciu filmu. */
+    private val scope: CoroutineScope = MainScope()
+    /** Ekran, który teraz pokazuje ten stan; null, gdy wyszukiwarka czeka na powrót. */
+    private var screen: Screen? = null
+    private var engine: VideoSearchEngine? = null
 
     /** Pole szukania: gotowe etykiety, a za nimi wpisywany właśnie tekst wybranego rodzaju (null: szukanie we wszystkim). */
     var chips by mutableStateOf<List<SearchChip>>(emptyList())
@@ -164,6 +168,128 @@ internal class VideoSearchController(
     private var editedFrom by mutableStateOf<List<SearchChip>?>(null)
 
     var menuTarget by mutableStateOf<SearchResult?>(null)
+    /** Filmy zaznaczone po przytrzymaniu ([FilmPicks]); niepuste oznacza tryb zaznaczania. */
+    var picked by mutableStateOf<Map<String, SearchResult>>(emptyMap())
+        private set
+    /** Lista innych grup kart: filmy, dla których ją otwarto. */
+    var groupPicker by mutableStateOf<List<SearchResult>?>(null)
+    /** Ostatnio użyta grupa jest pierwsza na liście innych grup. */
+    private var lastGroupId: String? = null
+
+    /** Przewinięcie listy; trzymane tutaj, więc zostaje po edycji pola, historii i powrocie z filmu. */
+    var listState by mutableStateOf(LazyListState())
+        private set
+    /** Miejsce odczytane z dysku, do którego lista przewinie się, gdy wiersze będą gotowe. */
+    var placeToRestore by mutableStateOf<ListPlace?>(null)
+        private set
+    /** Strony, których czytanie przerwało otwarcie filmu, i czy trwało wtedy sprawdzanie filmów. */
+    private var interrupted: Set<String> = emptySet()
+    private var filmsInterrupted = false
+    /** Gdzie skończono czytać strony, na czas bez ekranu. */
+    private var readPlaces: Map<String, SourceCursor> = emptyMap()
+
+    /** Podpina ekran: przejmuje wyniki zostawione przez poprzedni i kończy to, co przerwało wyjście. */
+    fun attach(next: Screen, nextEngine: VideoSearchEngine) {
+        screen?.let { detach(it) }
+        screen = next
+        nextEngine.resumeFrom(readPlaces)
+        readPlaces = emptyMap()
+        engine = nextEngine
+        renewList()
+        // Ustawienia mogły się zmienić, gdy ekranu nie było.
+        mergeConfig = VideoSearchPrefs.mergeConfig(prefs)
+        load()
+        if (!searched) return
+        recompute()
+        val left = interrupted
+        interrupted = emptySet()
+        val films = filmsInterrupted
+        filmsInterrupted = false
+        left.forEach { retry(it) }
+        // Po dokończonym szukaniu filmy sprawdza [runFinished].
+        if (searching) return
+        moreAvailable = nextEngine.hasMore()
+        if (films) { fillDurations(); readFilms(auto = true) }
+    }
+
+    /** Odpina ekran, który znika. Stan zostaje; ukryte karty i praca w tle nie. */
+    fun detach(from: Screen) {
+        if (screen !== from) return
+        screen = null
+        menuTarget = null
+        groupPicker = null
+        filmsInterrupted = tagJob?.isActive == true || fillJob?.isActive == true
+        fillJob?.cancel()
+        stopTags()
+        // Przerwane porównania trzeba będzie powtórzyć.
+        if (hashJob?.isActive == true) hashAttempted.retainAll(hashes.keys)
+        stopHashes()
+        engine?.let { it.cancel(); readPlaces = it.places() }
+        engine = null
+        if (searching) {
+            interrupted = progress.filterValues { it.status == SourceStatus.WAITING || it.status == SourceStatus.LOADING }.keys
+            filmsInterrupted = true
+            searchId++
+            activeRuns = 0
+            searching = false
+            if (results.isNotEmpty()) save(lastInput, results)
+        }
+    }
+
+    /** Wołane przy niszczeniu ekranu: stan listy trzyma jego widoki, więc zostaje samo miejsce. */
+    fun screenGone(from: Screen) {
+        detach(from)
+        if (screen == null) renewList()
+    }
+
+    private fun renewList() {
+        listState = LazyListState(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    }
+
+    /** Zapisuje miejsce na liście, żeby przetrwało też zamknięcie aplikacji przez system. */
+    fun savePlace() {
+        if (!searched || placeToRestore != null) return
+        val top = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key as? String
+        val place = ListPlace(top?.takeIf { it.startsWith("http") }.orEmpty(), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        scope.launch(saver) { VideoSearchPrefs.savePlace(context, place) }
+    }
+
+    fun placeRestored() { placeToRestore = null }
+
+    private fun listToTop() {
+        placeToRestore = null
+        listState = LazyListState()
+    }
+
+    fun togglePick(row: ResultRow) { picked = FilmPicks.toggle(picked, row) }
+
+    fun togglePick(film: SearchResult) { picked = FilmPicks.toggle(picked, film) }
+
+    fun clearPicks() { picked = emptyMap() }
+
+    /** Grupy kart do wyboru; bez działającej przeglądarki tylko „nowa grupa”. */
+    fun groups(): FilmGroups {
+        val g = VideoSearchBridge.tabs?.groups?.invoke() ?: return FilmGroups()
+        return g.copy(others = g.others.sortedByDescending { it.id == lastGroupId })
+    }
+
+    fun openInNewGroup(films: List<SearchResult>) = openFilms(films, FilmTarget.NewGroup(FilmPicks.groupName(request.form, TAB_GROUP_NAME_MAX_LENGTH)))
+
+    /** Otwiera filmy w tle, a wyszukiwarka zostaje na ekranie. */
+    fun openFilms(films: List<SearchResult>, target: FilmTarget) {
+        if (films.isEmpty()) return
+        val done = VideoSearchBridge.tabs?.open?.invoke(films, target)
+        picked = emptyMap()
+        if (done == null) {
+            // System zamknął przeglądarkę pod spodem: trzeba ją otworzyć, a miejsce na liście i tak zostaje.
+            screen?.openFilms(films.map { it.url })
+            return
+        }
+        val group = done.group
+        if (group != null) lastGroupId = group.id
+        Toast.makeText(context, if (group == null) context.getString(R.string.video_search_opened, done.count)
+            else context.getString(R.string.video_search_opened_group, done.count, group.name), Toast.LENGTH_SHORT).show()
+    }
     var sortDialog by mutableStateOf(false)
     var clearHistoryDialog by mutableStateOf(false)
 
@@ -182,10 +308,11 @@ internal class VideoSearchController(
         }
         if (!searched && results.isEmpty()) {
             scope.launch {
-                val last = withContext(Dispatchers.IO) { VideoSearchPrefs.loadLast(context) }
+                val (last, place) = withContext(Dispatchers.IO) { VideoSearchPrefs.loadLast(context) to VideoSearchPrefs.loadPlace(context) }
                 if (last != null && results.isEmpty() && !searching) {
                     if (query.isEmpty() && chips.isEmpty()) { fill(SearchForm.parse(last.first)); editing = false } else editing = true
                     rememberQuery(last.first)
+                    placeToRestore = place
                     results = last.second
                     searched = true
                     recompute()
@@ -452,6 +579,9 @@ internal class VideoSearchController(
             return
         }
         val engine = engine ?: return
+        clearPicks()
+        listToTop()
+        interrupted = emptySet()
         if (refill) fill(wantedForm)
         if (q != lastInput) { tagFilter = emptyList(); studioFilter = emptyList() }
         filmFiller = FilmFiller(filmStore)
@@ -580,7 +710,7 @@ internal class VideoSearchController(
         if (lastQuery.isEmpty()) return
         openedSourceId = id
         VideoSearchPrefs.saveCooldown(prefs, id, null)
-        onOpenPage(source.urlFor(lastQuery, 1))
+        screen?.openPage(source.urlFor(lastQuery, 1))
     }
 
     /** Powrót na ekran po [openSourcePage]. */
@@ -1000,7 +1130,8 @@ internal class VideoSearchController(
         recompute()
     }
 
-    fun open(result: SearchResult) = onOpen(result.url)
+    /** Otwiera film i przechodzi do niego. */
+    fun open(result: SearchResult) { screen?.openFilm(result.url) }
 
     fun copy(result: SearchResult) {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
@@ -1032,6 +1163,8 @@ internal class VideoSearchController(
         fillJob?.cancel()
         stopTags()
         scope.launch(saver) { VideoSearchPrefs.clearLast(context) }
+        clearPicks()
+        listToTop()
         results = emptyList()
         detached = emptySet()
         hashes = emptyMap()
@@ -1050,6 +1183,15 @@ internal class VideoSearchController(
 
     fun toggleExpanded(url: String) {
         expanded = if (url in expanded) expanded - url else expanded + url
+    }
+
+    /** To, co robi za wyszukiwarkę jej ekran. */
+    interface Screen {
+        /** Otwiera film w przeglądarce i przechodzi do niego. */
+        fun openFilm(url: String)
+        fun openFilms(urls: List<String>)
+        /** Otwiera stronę wyszukiwania nad tym ekranem. */
+        fun openPage(url: String)
     }
 
     /** Gotowy podział listy: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. */

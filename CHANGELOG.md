@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.74 (versionCode 83)
+
+- Szukaj wideo, zaznaczanie: przytrzymanie filmu zaznacza go, a kolejne dotknięcia dokładają następne. Zaznaczone filmy można otworzyć w obecnej, nowej albo innej grupie kart. Otwierają się w tle, a wyszukiwarka zostaje na ekranie. Nowa grupa dostaje nazwę od szukanego tekstu.
+- Szukaj wideo, jeden film: dotknięcie pokazuje menu z przejściem do filmu, otwarciem w obecnej, nowej lub innej grupie, wysłaniem do MPV i kopiowaniem adresu.
+- Szukaj wideo, scalone pozycje: dotknięcie i zaznaczenie dotyczą pierwszego filmu z grupy, a pozostałe strony rozwija strzałka po prawej.
+- Szukaj wideo, powrót: po obejrzeniu filmu lista wraca w to samo miejsce, z tymi samymi wynikami, filtrami i rozwinięciami. Szukanie przerwane otwarciem filmu jest dokańczane.
+
 # 0.9.73 (versionCode 82)
 
 - Pływający guzik odtwarzania jest małym kółkiem z licznikiem filmów. Dotknięcie odtwarza film, przytrzymanie rozwija listę multimediów i zakładkę, a przytrzymanie i przeciągnięcie przesuwa guzik. Menu zamyka dotknięcie obok albo „Wstecz”. Kółko oznaczonej strony ma obwódkę w kolorze znacznika.

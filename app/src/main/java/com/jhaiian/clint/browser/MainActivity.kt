@@ -438,6 +438,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         }
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         com.jhaiian.clint.browser.videosearch.VideoSearchBridge.activeView = { tabManager.activeTab?.webView }
+        com.jhaiian.clint.browser.videosearch.VideoSearchBridge.tabs = filmTabs()
         com.jhaiian.clint.media.MediaPlaybackController.tabIdResolver = { view -> tabManager.tabs.firstOrNull { it.webView === view }?.id }
         com.jhaiian.clint.media.MediaPlaybackController.onPlaybackChanged = { onVideoPlaybackChanged() }
         com.jhaiian.clint.media.MediaPlaybackController.pauseHandler = { view -> pauseVideoTakeover(view) }
@@ -829,6 +830,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     override fun onDestroy() {
         com.jhaiian.clint.browser.videosearch.VideoSearchBridge.activeView = null
+        com.jhaiian.clint.browser.videosearch.VideoSearchBridge.tabs = null
         resetSideDrawer()
         com.jhaiian.clint.remotevideo.RemoteVideoHub.end()
         markersSafely { markersTestLab.destroy() }

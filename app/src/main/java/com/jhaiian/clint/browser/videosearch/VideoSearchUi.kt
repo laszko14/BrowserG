@@ -31,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LinkOff
@@ -75,8 +77,10 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
     val colors = LocalClintColors.current
     val focus = LocalFocusManager.current
     var showHistory by remember { mutableStateOf(false) }
+    val picking = c.picked.isNotEmpty() && c.searched && !c.editing && !showHistory
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        Row(Modifier.fillMaxWidth().height(48.dp).background(colors.surface).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (picking) PickBar(c)
+        else Row(Modifier.fillMaxWidth().height(48.dp).background(colors.surface).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (c.canCancelEditing) { focus.clearFocus(); showHistory = false; c.cancelEditing() } else onBack() }, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colors.onSurface) }
             Text(stringResource(R.string.video_search_title), color = colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -110,11 +114,16 @@ internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, on
             hints.isNotEmpty() || found.isNotEmpty() -> HintList(c.kind, hints, found, { c.pickHint(it) }) { focus.clearFocus(); c.pickResultTag(it.name) }
             editing -> if (!c.searched) CenterText(stringResource(R.string.video_search_intro))
             c.results.isEmpty() && !c.searching -> CenterText(stringResource(R.string.video_search_no_results))
-            else -> ResultList(c)
+            else -> {
+                Box(Modifier.weight(1f)) { ResultList(c, picking) }
+                if (picking) PickActions(c)
+            }
         }
     }
     BackHandler(enabled = c.canCancelEditing && !showHistory) { focus.clearFocus(); c.cancelEditing() }
+    BackHandler(enabled = picking) { c.clearPicks() }
     VideoSearchDialogs(c)
+    GroupPickerDialog(c)
     ResultFilterDialog(c)
     ResultTagsDialog(c)
 }
@@ -318,11 +327,20 @@ private fun HistoryList(c: VideoSearchController, onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun ResultList(c: VideoSearchController) {
+private fun ResultList(c: VideoSearchController, picking: Boolean) {
     val colors = LocalClintColors.current
     val rows = c.rows
-    val list = rememberLazyListState()
+    val list = c.listState
     PrefetchThumbnails(list, rows)
+    val place = c.placeToRestore
+    if (place != null) {
+        val ready = rows.isNotEmpty() || c.unsureRows.isNotEmpty() || c.noWordsRows.isNotEmpty() || c.otherRows.isNotEmpty()
+        LaunchedEffect(place, ready) {
+            if (!ready) return@LaunchedEffect
+            list.scrollToItem(place.find(rows, ROWS_BEFORE_RESULTS), place.offset)
+            c.placeRestored()
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "count") {
             val groups = rows.count { it.sources > 1 }
@@ -349,12 +367,13 @@ private fun ResultList(c: VideoSearchController) {
         }
         item(key = "tags") { ResultTagsRow(c) }
         item(key = "filter") { FilterSummary(c) }
-        resultRows(c, rows)
+        // Ile pozycji jest wyżej, mówi [ROWS_BEFORE_RESULTS].
+        resultRows(c, rows, picking)
         if (c.untaggedRows.isNotEmpty()) {
             item(key = "untagged") {
                 ResultSectionHeader(stringResource(R.string.video_search_untagged, c.untaggedRows.size), stringResource(R.string.video_search_untagged_help), c.untaggedOpen) { c.untaggedOpen = !c.untaggedOpen }
             }
-            if (c.untaggedOpen) resultRows(c, c.untaggedRows)
+            if (c.untaggedOpen) resultRows(c, c.untaggedRows, picking)
         }
         if (rows.isEmpty() && !c.searching && c.unsureRows.size + c.noWordsRows.size + c.otherRows.size > 0) {
             item(key = "none-confirmed") {
@@ -367,19 +386,19 @@ private fun ResultList(c: VideoSearchController) {
             item(key = "unsure") {
                 ResultSectionHeader(stringResource(R.string.video_search_unsure, c.unsureRows.size), stringResource(R.string.video_search_unsure_help), open) { c.unsureOpen = !open }
             }
-            if (open) resultRows(c, c.unsureRows)
+            if (open) resultRows(c, c.unsureRows, picking)
         }
         if (c.noWordsRows.isNotEmpty()) {
             item(key = "no-words") {
                 ResultSectionHeader(stringResource(R.string.video_search_no_words, c.noWordsRows.size), stringResource(R.string.video_search_no_words_help), c.noWordsOpen) { c.noWordsOpen = !c.noWordsOpen }
             }
-            if (c.noWordsOpen) resultRows(c, c.noWordsRows)
+            if (c.noWordsOpen) resultRows(c, c.noWordsRows, picking)
         }
         if (c.otherRows.isNotEmpty()) {
             item(key = "other") {
                 ResultSectionHeader(stringResource(R.string.video_search_other_person, c.otherRows.size), stringResource(R.string.video_search_other_person_help), c.otherOpen) { c.otherOpen = !c.otherOpen }
             }
-            if (c.otherOpen) resultRows(c, c.otherRows)
+            if (c.otherOpen) resultRows(c, c.otherRows, picking)
         }
         if (c.moreAvailable && !c.searching) {
             item(key = "load-more") {
@@ -393,34 +412,45 @@ private fun ResultList(c: VideoSearchController) {
     }
 }
 
-private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<ResultRow>) {
+/** Liczba, tagi i filtr: tyle pozycji listy jest nad pierwszym filmem. */
+private const val ROWS_BEFORE_RESULTS = 3
+
+private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<ResultRow>, picking: Boolean) {
     items(rows, key = { it.key }, contentType = { if (it.sources == 1) "video" else "group" }) { row ->
         // Przy filtrze długości film bez podanego czasu zostaje, ale jest to widoczne.
         val unknown = c.filter.byDuration && row.members.none { it.durationSec > 0 }
         val proof = proofLabel(row.proof, c.request.mode)
         val title = markedTitle(row.primary.title, c.request)
+        val picked = if (picking) FilmPicks.has(c.picked, row) else null
+        val onPick = { c.togglePick(row) }
         if (row.sources == 1) {
-            ResultItem(row.primary, title, badge = 0, proof = proof, unknownDuration = unknown, onClick = { c.open(row.primary) }, onLongClick = { c.menuTarget = row.primary })
+            ResultItem(row.primary, title, badge = 0, proof = proof, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick)
         } else {
+            // Scalona pozycja działa jak jej pierwszy film; pozostałe strony rozwija strzałka.
             val open = row.key in c.expanded
-            ResultItem(row.primary, title, badge = row.sources, proof = proof, sites = row.sites, unknownDuration = unknown, onClick = { c.toggleExpanded(row.key) }, onLongClick = { c.menuTarget = row.primary })
-            if (open) GroupSources(c, row)
+            ResultItem(row.primary, title, badge = row.sources, proof = proof, sites = row.sites, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick, open = open, onToggle = { c.toggleExpanded(row.key) })
+            if (open) GroupSources(c, row, picking)
         }
     }
 }
 
-/** Rozwinięta grupa: każda strona z własnym tytułem i czasem oraz akcjami „Otwórz” i „Wyślij do MPV”. */
+/** Rozwinięta grupa: każda strona z własnym tytułem i czasem oraz akcjami „Otwórz” i „Wyślij do MPV”; dotknięcie tytułu daje pełne menu. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GroupSources(c: VideoSearchController, row: ResultRow) {
+private fun GroupSources(c: VideoSearchController, row: ResultRow, picking: Boolean) {
     val colors = LocalClintColors.current
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 6.dp)
         .background(colors.surface, RoundedCornerShape(8.dp)).padding(vertical = 4.dp)) {
         row.members.forEach { m ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).combinedClickable(onLongClick = { c.togglePick(m) }) { if (picking) c.togglePick(m) else c.menuTarget = m }) {
                     Text(m.sourceName + if (m.durationSec > 0) " · " + formatDuration(m.durationSec) else "", color = colors.primary, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(markedTitle(m.title, c.request), color = colors.onSurface, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (picking) {
+                    PickMark(m.url in c.picked, Modifier.padding(horizontal = 8.dp))
+                    return@Row
                 }
                 if (row.sources > 2) {
                     IconButton(onClick = { c.separate(row, m) }, modifier = Modifier.size(32.dp)) {
@@ -440,10 +470,10 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null) {
+private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null, picked: Boolean? = null, open: Boolean = false, onToggle: (() -> Unit)? = null) {
     val colors = LocalClintColors.current
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        Modifier.fillMaxWidth().background(if (picked == true) colors.primary.copy(alpha = 0.14f) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
     ) {
         Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(10.dp)).background(colors.surface)) {
@@ -455,6 +485,7 @@ private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onCl
                         .background(Color(0xB3000000)).padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
+            if (picked != null) PickMark(picked, Modifier.align(Alignment.TopEnd).padding(4.dp))
             if (badge > 1) {
                 Text(
                     "×$badge", color = colors.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium,
@@ -469,6 +500,11 @@ private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onCl
                 (if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName) + (if (proof != null) " · $proof" else "") + if (unknownDuration) " · " + stringResource(R.string.video_search_filter_unknown) else "",
                 color = colors.secondaryText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
             )
+        }
+        if (onToggle != null) {
+            IconButton(onClick = onToggle, modifier = Modifier.align(Alignment.CenterVertically).size(44.dp)) {
+                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, stringResource(if (open) R.string.video_search_group_hide else R.string.video_search_group_show), tint = colors.iconTint)
+            }
         }
     }
 }
@@ -501,6 +537,7 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
             text = {
                 Column {
                     MenuItem(R.string.video_search_menu_open) { c.menuTarget = null; c.open(target) }
+                    FilmTargetItems(c, listOf(target)) { c.menuTarget = null }
                     MenuItem(R.string.video_search_menu_mpv) { c.menuTarget = null; c.sendToMpv(target) }
                     MenuItem(R.string.video_search_menu_copy) { c.menuTarget = null; c.copy(target) }
                     if (c.chosenIds != setOf(target.sourceId) && c.sources.count { it.enabled } > 1 && c.sources.any { it.enabled && it.id == target.sourceId })
@@ -567,7 +604,10 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
 }
 
 @Composable
-private fun MenuItem(label: Int, onClick: () -> Unit) {
+private fun MenuItem(label: Int, onClick: () -> Unit) = MenuItem(stringResource(label), onClick)
+
+@Composable
+internal fun MenuItem(label: String, onClick: () -> Unit) {
     val colors = LocalClintColors.current
-    Text(stringResource(label), color = colors.popupText, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
+    Text(label, color = colors.popupText, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
 }
