@@ -2,14 +2,14 @@ package com.jhaiian.clint.browser.videosearch
 
 import java.util.Locale
 
-/** Opis jednego filmu przygotowany do wielu porównań. */
+/** Opis albo tytuł jednego filmu przygotowany do wielu porównań. */
 internal class DescriptionText(val text: String) {
     // Liczone dopiero przy pierwszym porównaniu, czasem z dwóch wątków naraz.
     val plain: String by lazy(LazyThreadSafetyMode.PUBLICATION) { " ${VideoSearchMatcher.normalize(text)} " }
 }
 
 /**
- * Słowo z opisu wybrane do zawężania listy. [stored]: „hamulec” to dokładnie to słowo, a „ham*” każde, które ma w sobie te litery, także w środku („łyżkahamłyżka”).
+ * Słowo z tytułu lub opisu wybrane do zawężania listy. [stored]: „hamulec” to dokładnie to słowo, a „ham*” każde, które ma w sobie te litery, także w środku („łyżkahamłyżka”).
  * Kilka słów musi stać obok siebie. Bez zależności od Androida.
  */
 internal class WordPick(val stored: String) {
@@ -48,14 +48,14 @@ internal class WordPick(val stored: String) {
     }
 }
 
-/** Słowa z opisów znalezionych filmów. Bez zależności od Androida. */
+/** Słowa z tytułów i opisów znalezionych filmów. Bez zależności od Androida. */
 internal object WordIndex {
     private val BETWEEN = Regex("[^\\p{L}\\p{M}\\p{N}]+")
     private const val MAX = 100
 
     fun words(text: String): List<String> = text.lowercase(Locale.ROOT).split(BETWEEN).filter { it.isNotEmpty() }
 
-    /** Słowa z wpisanymi literami [typed] i liczbą pozycji listy: najpierw te, które się od nich zaczynają, potem od najczęstszych. [rows]: opisy każdej pozycji. */
+    /** Słowa z wpisanymi literami [typed] i liczbą pozycji listy: najpierw te, które się od nich zaczynają, potem od najczęstszych. [rows]: tytuły i opisy każdej pozycji. */
     fun find(rows: List<List<DescriptionText>>, typed: WordPick): List<TagCount> {
         val names = HashMap<String, HashMap<String, Int>>()
         rows.forEach { row ->

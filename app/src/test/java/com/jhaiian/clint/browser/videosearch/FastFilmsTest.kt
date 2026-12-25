@@ -35,6 +35,13 @@ class FastFilmsTest {
         Run(done, most, asked, log, filler)
     }
 
+    @Test fun deadSiteDoesNotHoldTheRest() {
+        val r = run((1..30).map { film(it) }) { _, _ -> throw IOException("lost") }
+        // Kilka pobrań mogło już trwać, gdy uzbierało się tyle błędów.
+        assertTrue(r.asked.size in FilmFiller.MAX_BROKEN..FilmFiller.MAX_BROKEN + SourcePace.MAX)
+        assertTrue("gave up" in r.log && r.filler.refused.isEmpty())
+    }
+
     @Test fun paceGrowsAndBacksOff() {
         val p = SourcePace()
         assertEquals(2, p.parallel)

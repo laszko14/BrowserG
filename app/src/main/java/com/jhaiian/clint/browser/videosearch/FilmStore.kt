@@ -225,7 +225,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         const val OLD_FILE = "video_search_tags.txt"
         private const val LINE = '\u0001'
         private const val KEEP_MS = 90L * 24 * 60 * 60 * 1000
-        private const val MAX_FILMS = 2000
+        private const val MAX_FILMS = 4000
         private const val MIN_PAGES = 4
         private const val MAX_SECTIONS = 500
         private const val SAMPLE = 40
@@ -258,10 +258,6 @@ internal object FilmJudge {
 
 /** Które strony filmów warto otworzyć. Bez zależności od Androida. */
 internal object FilmQueue {
-    /** Strony, które na liście prawie nigdy nie podają tagów, więc tagi są najwyżej na stronach filmów. [read]: filmy już odczytane, które mają tagi stamtąd. */
-    fun withoutTags(rows: List<ResultRow>, read: (SearchResult) -> Boolean): Set<String> =
-        rows.flatMap { it.members }.filterNot(read).groupBy { it.sourceId }.filterValues { l -> l.count { it.tags.isEmpty() } * 10 >= l.size * 8 }.keys
-
     /** Czego brakuje do oceny pozycji [row] w szukaniu [request]; potwierdzonej brakuje najwyżej tagów. [descriptions]: potrzebny jest też opis każdego filmu. */
     fun needs(row: ResultRow, request: SearchRequest, descriptions: Boolean = false): Set<FilmField> {
         val out = HashSet<FilmField>()
@@ -303,17 +299,14 @@ internal object FilmQueue {
      * Po jednym filmie na pozycję, której czegoś brakuje: najpierw te, których ocena może się zmienić (na początku filmy z zapytania z tagiem), potem reszta w kolejności
      * listy, najwyżej [perSource] z jednej strony. [useful]: czy strona tego filmu może dać brakujące dane i nie była czytana.
      */
-    fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: Int, total: Int, descriptions: Boolean = false, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> =
-        missing(rows, request, skipSources, { perSource }, total, descriptions, useful)
-
-    fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: (String) -> Int, total: Int, descriptions: Boolean = false, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> {
+    fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: Int, total: Int, descriptions: Boolean = false, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> {
         val used = HashMap<String, Int>()
         val out = ArrayList<SearchResult>()
         for (row in rows.sortedBy { row -> if (row.proof.confirmed) 2 else if (row.members.any { it.hinted }) 0 else 1 }) {
             if (out.size >= total) break
             val needs = needs(row, request, descriptions)
             if (needs.isEmpty()) continue
-            val r = row.members.firstOrNull { it.sourceId !in skipSources && (used[it.sourceId] ?: 0) < perSource(it.sourceId) && useful(it, needs) } ?: continue
+            val r = row.members.firstOrNull { it.sourceId !in skipSources && (used[it.sourceId] ?: 0) < perSource && useful(it, needs) } ?: continue
             used.merge(r.sourceId, 1, Int::plus)
             out += r
         }
@@ -321,7 +314,7 @@ internal object FilmQueue {
         // Opisy z pozostałych stron tej samej pozycji na końcu: słowa mają być jak najszybciej z jak największej liczby pozycji.
         if (descriptions) for (row in rows) if (row.proof != Proof.OTHER) for (m in row.members) {
             if (out.size >= total) break
-            if (m in taken || m.sourceId in skipSources || (used[m.sourceId] ?: 0) >= perSource(m.sourceId) || !useful(m, setOf(FilmField.DESCRIPTION))) continue
+            if (m in taken || m.sourceId in skipSources || (used[m.sourceId] ?: 0) >= perSource || !useful(m, setOf(FilmField.DESCRIPTION))) continue
             used.merge(m.sourceId, 1, Int::plus)
             out += m
         }
@@ -374,6 +367,8 @@ internal class FilmFiller(
         var resumeAt = 0L
         var most = 1
         var skipped = 0
+        // Serwis, który przestał odpowiadać, zostawiamy; jego filmy dalej czekają na wczytanie.
+        var brokenInRow = 0
         var wordPress: String? = null
         var first: Pair<SearchResult, FilmInfo>? = null
 
@@ -391,6 +386,7 @@ internal class FilmFiller(
                     return
                 }
                 if (answer.code in REFUSALS) refused += source
+                if (answer.code < 500) brokenInRow = 0
                 if (answer.code !in 200..299) { retry = answer.code >= 500; "http ${answer.code}" } else {
                     val (info, root) = LightWork.read { LightWork.text(answer).let { read(store, r, it, pick) to WordPressFilms.root(it, r.url) } }
                     if (info == null) "other page" else {
@@ -410,6 +406,7 @@ internal class FilmFiller(
             }
             if (retry && source !in refused) {
                 pace.failed(lost)
+                if (++brokenInRow == MAX_BROKEN) notes["gave up"] = 1
                 if (task.tries++ == 0) { notes.merge("retry", 1, Int::plus); queue.addLast(task); return }
             }
             notes.merge(note, 1, Int::plus)
@@ -433,7 +430,7 @@ internal class FilmFiller(
             while (true) {
                 while (finished.tryReceive().isSuccess) running--
                 if (queue.isNotEmpty() && now() < resumeAt) delay(resumeAt - now())
-                val task = if (source !in refused && running < pace.parallel) queue.removeFirstOrNull() else null
+                val task = if (source !in refused && brokenInRow < MAX_BROKEN && running < pace.parallel) queue.removeFirstOrNull() else null
                 if (task != null) {
                     if (!mayGive(source, needs(task.film))) { skipped++; continue }
                     running++
@@ -504,6 +501,8 @@ internal class FilmFiller(
         private const val SAMPLE = 6
         /** Od tylu filmów opłaca się pytać WordPressa o wszystkie naraz. */
         private const val MIN_BATCH = 4
+        /** Po tylu błędach z rzędu nie otwieramy dalszych filmów serwisu. */
+        const val MAX_BROKEN = 8
         private const val REST_MS = 10_000L
         private val BUSY = setOf(429, 503)
         private fun now() = System.nanoTime() / 1_000_000

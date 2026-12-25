@@ -77,7 +77,10 @@ internal object TagIndex {
     fun covers(wanted: Wanted, tag: String): Boolean = stems(tag).let { t -> wanted.words.isNotEmpty() && (t.joinToString("") == wanted.key || (t.size > wanted.words.size && t.containsAll(wanted.words))) }
 
     /** Tagi i tytuły jednej pozycji przygotowane do wielu porównań. */
-    class Prepared(val row: ResultRow, val descriptions: List<DescriptionText> = emptyList()) {
+    class Prepared(val row: ResultRow, val descriptions: List<DescriptionText> = emptyList(), titleTexts: List<DescriptionText> = emptyList()) {
+        /** Tu szukane są słowa z opisu: w tytułach i opisach ze wszystkich stron filmu. */
+        val texts: List<DescriptionText> = titleTexts + descriptions
+
         // Liczone dopiero przy porównaniu: podczas szukania nikt o to nie pyta.
         private val tags by lazy(LazyThreadSafetyMode.NONE) { row.members.flatMap { it.tags }.map { stems(it) } }
         private val keys by lazy(LazyThreadSafetyMode.NONE) { tags.mapTo(HashSet()) { it.joinToString("") } }
@@ -87,7 +90,7 @@ internal object TagIndex {
         /** Ten sam tag, dłuższy tag z tymi słowami („plaża” i „plaża nocą”) albo te słowa w tytule. */
         fun fits(tag: String): Boolean = fits(Wanted(tag))
 
-        fun fits(word: WordPick): Boolean = descriptions.any { word.fits(it) }
+        fun fits(word: WordPick): Boolean = texts.any { word.fits(it) }
 
         fun fits(tag: Wanted): Boolean =
             tag.words.isEmpty() || tag.key in keys || tags.any { it.size > tag.words.size && it.containsAll(tag.words) } || titles.any { tag.phrase in it }

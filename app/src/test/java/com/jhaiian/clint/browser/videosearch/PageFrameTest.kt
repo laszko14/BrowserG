@@ -85,15 +85,6 @@ class PageFrameTest {
         file.delete()
     }
 
-    @Test fun sitesWithoutTagsOnTheList() {
-        fun row(r: SearchResult) = ResultRow(r)
-        val rows = (1..5).map { film(it) }.map { row(it) } + (6..10).map { film(it).copy(sourceId = "z", tags = listOf("lato")) }.map { row(it) }
-        assertEquals(setOf("s"), FilmQueue.withoutTags(rows) { false })
-        // Tagi odczytane ze stron filmów nie znaczą, że podaje je lista.
-        val mixed = rows.take(5).mapIndexed { i, x -> if (i < 3) row(x.members[0].copy(tags = listOf("lato"))) else x }
-        assertEquals(setOf("s"), FilmQueue.withoutTags(mixed) { it.tags.isNotEmpty() })
-    }
-
     @Test fun oldListsWithFooterAreReadAgain() {
         val file = File.createTempFile("films", ".txt").apply { delete() }
         FilmStore(file).apply {

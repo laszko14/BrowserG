@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.videosearch
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +52,6 @@ private const val ROW_STUDIOS = 6
 private const val ROW_CHOSEN = 12
 private const val WORDS_DELAY_MS = 150L
 /** Opisy wczytują się dopiero po chwili bez pisania. */
-private const val READ_DELAY_MS = 700L
 
 /** Wytwórnie i tagi znalezionych filmów nad listą: dotknięcie zostawia na liście tylko pasujące. */
 @Composable
@@ -155,22 +159,21 @@ internal fun ResultTagsDialog(c: VideoSearchController) {
     val violet = tints.getValue(PartKind.STUDIO)
     var text by remember { mutableStateOf("") }
     val used = c.tagFilter.mapTo(HashSet()) { TagIndex.key(it) }
+    val group = c.tagGroup
     val typed = VideoSearchMatcher.normalize(text)
     val studios = c.studioCounts.filter { s -> c.studioFilter.none { StudioNames.same(it, s.name) } && (typed.isEmpty() || typed in VideoSearchMatcher.normalize(s.name)) }
     val start = remember(text) { WordPick.part(text) }
     var words by remember { mutableStateOf<List<TagCount>>(emptyList()) }
-    LaunchedEffect(start, c.described) {
+    LaunchedEffect(start, c.wordTexts) {
         if (start == null) { words = emptyList(); return@LaunchedEffect }
         delay(WORDS_DELAY_MS)
         words = c.wordsLike(start)
     }
-    LaunchedEffect(start) { if (start != null) { delay(READ_DELAY_MS); c.wordTyped() } }
     val chosenWords = c.wordFilter.map { WordPick(it) }
     val freeWords = if (start == null) emptyList() else words.filter { w -> WordPick(w.name).let { p -> start.covers(p) && chosenWords.none { it.key == p.key || it.covers(p) } } }
     // „Odznacz wszystko” dotyczy tylko tego, co pasuje do wpisanego tekstu.
     val typedTags = if (typed.isEmpty()) emptyList() else c.tagFilter.filter { typed in VideoSearchMatcher.normalize(it) }
     val typedStudios = if (typed.isEmpty()) emptyList() else c.studioFilter.filter { typed in VideoSearchMatcher.normalize(it) }
-    val both = c.studioCounts.isNotEmpty() || c.studioFilter.isNotEmpty()
     val shown = c.tagCounts.filter { it.key !in used && (typed.isEmpty() || typed in VideoSearchMatcher.normalize(it.name)) }
     AlertDialog(
         onDismissRequest = { c.tagDialog = false },
@@ -185,32 +188,40 @@ internal fun ResultTagsDialog(c: VideoSearchController) {
                     colors = OutlinedTextFieldDefaults.colors(focusedTextColor = colors.popupText, unfocusedTextColor = colors.popupText, cursorColor = colors.primary,
                         focusedBorderColor = colors.primary, unfocusedBorderColor = colors.divider, focusedLabelColor = colors.primary, unfocusedLabelColor = colors.secondaryText)
                 )
-                LazyColumn(Modifier.heightIn(max = 340.dp).padding(top = 6.dp)) {
-                    if (c.studioFilter.isNotEmpty() || studios.isNotEmpty()) {
-                        item(key = "studios") {
-                            GroupTitle(stringResource(R.string.video_search_names_studio), typed.isNotEmpty() && studios.isNotEmpty(), typedStudios.isNotEmpty() && studios.isEmpty(),
-                                { c.chooseStudios(studios.map { it.name }) }) { c.dropStudios(typedStudios) }
+                GroupSwitch(c, group, listOf(shown.size, if (start == null) null else freeWords.size, studios.size), listOf(c.tagFilter.size + c.tagExcluded.size, chosenWords.size, c.studioFilter.size))
+                // Po zmianie grupy lista zaczyna się od góry.
+                key(group) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 320.dp)) {
+                        val empty = when (group) {
+                            TagGroup.TAGS -> {
+                                if (typed.isNotEmpty() && (shown.isNotEmpty() || typedTags.isNotEmpty())) item(key = "all") { AllLine("", shown.isNotEmpty(), shown.isEmpty(), { c.chooseTags(shown.map { it.name }) }) { c.dropTags(typedTags) } }
+                                items(c.tagFilter, key = { "+$it" }) { t -> TagLine("$t  ×", c.tagCounts.firstOrNull { it.key == TagIndex.key(t) }?.count, tint, true) { c.toggleTag(t) } }
+                                items(c.tagExcluded, key = { "x$it" }) { t -> TagLine(t, null, tints.getValue(PartKind.EXCLUDED), false, struck = true) { c.excludeTag(t) } }
+                                items(shown, key = { "t-" + it.key }) { t -> TagLine(t.name, t.count, colors.popupText, false, onExclude = { c.excludeTag(t.name) }) { c.toggleTag(t.name) } }
+                                shown.isEmpty() && c.tagFilter.isEmpty() && c.tagExcluded.isEmpty()
+                            }
+                            TagGroup.WORDS -> {
+                                // Wszystkie znalezione słowa to po prostu wpisane litery, więc obejmą też filmy wczytane później.
+                                if (c.describable > 0) item(key = "all") { AllLine(stringResource(R.string.video_search_words_known, c.described.size, c.describable), freeWords.isNotEmpty(), false, { start?.let { c.toggleWord(it.stored) } }) {} }
+                                items(chosenWords, key = { "w+" + it.key }) { w -> TagLine(w.label + "  ×", null, tint, true) { c.toggleWord(w.stored) } }
+                                items(freeWords, key = { "w-" + it.name }) { w -> TagLine(w.name, w.count, colors.popupText, false) { c.toggleWord(w.name) } }
+                                freeWords.isEmpty() && (start == null || chosenWords.isEmpty())
+                            }
+                            TagGroup.STUDIOS -> {
+                                if (typed.isNotEmpty() && (studios.isNotEmpty() || typedStudios.isNotEmpty())) item(key = "all") { AllLine("", studios.isNotEmpty(), studios.isEmpty(), { c.chooseStudios(studios.map { it.name }) }) { c.dropStudios(typedStudios) } }
+                                items(c.studioFilter, key = { "s+$it" }) { s -> TagLine("$s  ×", null, violet, true) { c.toggleStudio(s) } }
+                                items(studios, key = { "s-" + it.name }) { s -> TagLine(s.name, s.count, violet, false) { c.toggleStudio(s.name) } }
+                                studios.isEmpty() && c.studioFilter.isEmpty()
+                            }
                         }
-                        items(c.studioFilter, key = { "s+$it" }) { s -> TagLine("$s  ×", null, violet, true) { c.toggleStudio(s) } }
-                        items(studios, key = { "s-" + it.name }) { s -> TagLine(s.name, s.count, violet, false) { c.toggleStudio(s.name) } }
+                        if (empty) item(key = "empty") {
+                            Text(stringResource(if (group == TagGroup.WORDS && start == null) R.string.video_search_words_type else if (typed.isNotEmpty()) R.string.video_search_tags_no_match else if (group == TagGroup.STUDIOS) R.string.video_search_studios_none else R.string.video_search_tags_none),
+                                color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+                        }
                     }
-                    if ((both || typed.isNotEmpty() || c.wordFilter.isNotEmpty()) && (c.tagFilter.isNotEmpty() || c.tagExcluded.isNotEmpty() || shown.isNotEmpty())) item(key = "tags") {
-                        GroupTitle(stringResource(R.string.video_search_names_tag), typed.isNotEmpty() && shown.isNotEmpty(), typedTags.isNotEmpty() && shown.isEmpty(), { c.chooseTags(shown.map { it.name }) }) { c.dropTags(typedTags) }
-                    }
-                    items(c.tagFilter, key = { "+$it" }) { t -> TagLine("$t  ×", c.tagCounts.firstOrNull { it.key == TagIndex.key(t) }?.count, tint, true) { c.toggleTag(t) } }
-                    items(c.tagExcluded, key = { "x$it" }) { t -> TagLine(t, null, tints.getValue(PartKind.EXCLUDED), false, struck = true) { c.excludeTag(t) } }
-                    items(shown, key = { "t-" + it.key }) { t -> TagLine(t.name, t.count, colors.popupText, false, onExclude = { c.excludeTag(t.name) }) { c.toggleTag(t.name) } }
-                    if (c.wordFilter.isNotEmpty() || (start != null && c.describable > 0)) {
-                        // Wszystkie znalezione słowa to po prostu wpisane litery, więc obejmą też filmy wczytane później.
-                        item(key = "words") { GroupTitle(stringResource(R.string.video_search_names_words, c.described.size, c.describable), freeWords.isNotEmpty(), false, { start?.let { c.toggleWord(it.stored) } }) {} }
-                        items(chosenWords, key = { "w+" + it.key }) { w -> TagLine(w.label + "  ×", null, tint, true) { c.toggleWord(w.stored) } }
-                        items(freeWords, key = { "w-" + it.name }) { w -> TagLine(w.name, w.count, colors.popupText, false) { c.toggleWord(w.name) } }
-                    }
-                    if (shown.isEmpty() && studios.isEmpty() && freeWords.isEmpty() && c.tagFilter.isEmpty() && c.tagExcluded.isEmpty() && c.studioFilter.isEmpty() && c.wordFilter.isEmpty()) item { Text(stringResource(if (typed.isEmpty()) R.string.video_search_tags_none else R.string.video_search_tags_no_match), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)) }
                 }
                 val checking = c.tagProgress
                 if (checking != null) ReadingLine(c, checking)
-                else if (start != null && c.descriptionsLeft > 0) LoadLine(stringResource(R.string.video_search_words_check, c.descriptionsLeft)) { c.readDescriptions() }
                 else if (c.tagsLeft > 0) CheckMore(c)
             }
         },
@@ -221,9 +232,34 @@ internal fun ResultTagsDialog(c: VideoSearchController) {
     )
 }
 
-/** Nazwa grupy, a obok „Zaznacz wszystko” ([all]) albo „Odznacz wszystko” ([none]). */
+/** Grupy w oknie tagów; na raz widać jedną, żeby nie przewijać całej listy tagów. */
+internal enum class TagGroup(val label: Int) {
+    TAGS(R.string.video_search_names_tag), WORDS(R.string.video_search_names_words), STUDIOS(R.string.video_search_names_studio)
+}
+
+/** Przełącznik grup: pod nazwą liczba pozycji do wyboru ([found], null: jeszcze nie szukano), a po „✓” liczba wybranych ([chosen]). */
 @Composable
-private fun GroupTitle(label: String, all: Boolean, none: Boolean, onAll: () -> Unit, onNone: () -> Unit) {
+private fun GroupSwitch(c: VideoSearchController, group: TagGroup, found: List<Int?>, chosen: List<Int>) {
+    val colors = LocalClintColors.current
+    val shape = RoundedCornerShape(10.dp)
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).clip(shape).border(1.dp, colors.divider, shape)) {
+        TagGroup.entries.forEachIndexed { i, g ->
+            val on = g == group
+            Column(
+                Modifier.weight(1f).background(if (on) colors.primary.copy(alpha = 0.18f) else Color.Transparent)
+                    .selectable(selected = on, role = Role.Tab) { c.tagGroup = g }.padding(horizontal = 2.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(stringResource(g.label), color = if (on) colors.primary else colors.popupText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(listOfNotNull(found[i]?.toString(), chosen[i].takeIf { it > 0 }?.let { "✓ $it" }).joinToString(" · ").ifEmpty { "–" }, color = if (on) colors.primary else colors.secondaryText, fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Opis nad listą, a obok „Zaznacz wszystko” ([all]) albo „Odznacz wszystko” ([none]). */
+@Composable
+private fun AllLine(label: String, all: Boolean, none: Boolean, onAll: () -> Unit, onNone: () -> Unit) {
     val colors = LocalClintColors.current
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(vertical = 4.dp))

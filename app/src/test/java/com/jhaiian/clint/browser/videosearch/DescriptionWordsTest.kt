@@ -41,6 +41,17 @@ class DescriptionWordsTest {
         assertTrue(WordPick("ham*").covers(WordPick("łyżkahamłyżka")))
     }
 
+    @Test fun titleWordsCountToo() {
+        val row = ResultRow(film(1))
+        val title = DescriptionText("Nocny Hamulec")
+        val both = TagIndex.Prepared(row, listOf(DescriptionText("Rower i hamulec")), listOf(title))
+        assertEquals(listOf(true, true, false), listOf("nocny", "rower", "auto").map { both.fits(WordPick(it)) })
+        // Słowo z tytułu i opisu tego samego filmu to nadal jeden film.
+        assertEquals(listOf(TagCount("hamulec", 1)), WordIndex.find(listOf(both.texts), WordPick.part("ham")!!))
+        val untold = TagIndex.Prepared(row, titleTexts = listOf(title))
+        assertTrue(untold.fits(WordPick("ham*")) && untold.descriptions.isEmpty())
+    }
+
     @Test fun everySiteOfTheFilmGivesItsDescription() {
         val a = ResultRow(film(1, listOf("lato")), listOf(film(2, listOf("lato"))))
         val b = ResultRow(film(3, listOf("lato")))
