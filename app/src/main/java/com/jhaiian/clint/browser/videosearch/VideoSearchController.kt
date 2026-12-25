@@ -519,8 +519,8 @@ internal class VideoSearchController(
 
     fun toggleWord(stored: String) = chooseTags(tagChoice.toggledWord(stored))
 
-    /** Słowa z opisów zaczynające się od [start]. */
-    suspend fun wordsLike(start: WordPick): List<TagCount> = described.let { rows -> withContext(Dispatchers.Default) { WordIndex.find(rows, start) } }
+    /** Słowa z opisów, które mają w sobie wpisane litery. */
+    suspend fun wordsLike(typed: WordPick): List<TagCount> = described.let { rows -> withContext(Dispatchers.Default) { WordIndex.find(rows, typed) } }
 
     /** Wpisano słowo w oknie tagów: brakujące opisy wczytują się same, na tych samych zasadach co po wybraniu tagu. */
     fun wordTyped() {
@@ -1011,7 +1011,7 @@ internal class VideoSearchController(
             val needs = withContext(Dispatchers.Default) { FilmQueue.needsByFilm(list, asked, about) }
             val (films, start) = withContext(Dispatchers.Default) {
                 val missing = FilmQueue.missing(list, asked, skip, Int.MAX_VALUE, Int.MAX_VALUE, about, useful())
-                val total = FilmQueue.total(list, skip)
+                val total = FilmQueue.total(list, skip, about)
                 val start = (total - missing.size) to total
                 if (whole) return@withContext missing to start
                 // Gdzie lista nie podaje tagów, sześć filmów to za mało, żeby było z czego wybierać.
@@ -1188,7 +1188,7 @@ internal class VideoSearchController(
                         }.map { it.row }
                         // Każda sekcja osobno: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. W zwykłym szukaniu jest tylko pierwsza.
                         val matched = if (live || (labels.isEmpty() && words.isEmpty())) emptyMap() else labels.map { TagIndex.Wanted(it) }.let { w ->
-                            // Przy słowie z opisu widać, jakie dokładnie słowo pasuje, np. „hamulec” przy „ham…”.
+                            // Przy słowie z opisu widać, jakie dokładnie słowo pasuje, np. „hamulec” przy „…ham…”.
                             fitting.associate { p -> p.row.key to TagIndex.matched(p, w) + chosenWords.mapNotNull { x -> p.descriptions.firstNotNullOfOrNull { x.found(it).firstOrNull() } }.distinct() }
                         }
                         // Sortowanie według długości albo strony użytkownik wybrał sam, więc tagi go nie zmieniają.

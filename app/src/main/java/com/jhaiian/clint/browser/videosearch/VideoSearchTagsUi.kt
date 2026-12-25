@@ -157,7 +157,7 @@ internal fun ResultTagsDialog(c: VideoSearchController) {
     val used = c.tagFilter.mapTo(HashSet()) { TagIndex.key(it) }
     val typed = VideoSearchMatcher.normalize(text)
     val studios = c.studioCounts.filter { s -> c.studioFilter.none { StudioNames.same(it, s.name) } && (typed.isEmpty() || typed in VideoSearchMatcher.normalize(s.name)) }
-    val start = remember(text) { WordPick.starting(text) }
+    val start = remember(text) { WordPick.part(text) }
     var words by remember { mutableStateOf<List<TagCount>>(emptyList()) }
     LaunchedEffect(start, c.described) {
         if (start == null) { words = emptyList(); return@LaunchedEffect }
@@ -201,7 +201,7 @@ internal fun ResultTagsDialog(c: VideoSearchController) {
                     items(c.tagExcluded, key = { "x$it" }) { t -> TagLine(t, null, tints.getValue(PartKind.EXCLUDED), false, struck = true) { c.excludeTag(t) } }
                     items(shown, key = { "t-" + it.key }) { t -> TagLine(t.name, t.count, colors.popupText, false, onExclude = { c.excludeTag(t.name) }) { c.toggleTag(t.name) } }
                     if (c.wordFilter.isNotEmpty() || (start != null && c.describable > 0)) {
-                        // Wszystkie znalezione słowa to po prostu początek słowa, więc obejmą też filmy wczytane później.
+                        // Wszystkie znalezione słowa to po prostu wpisane litery, więc obejmą też filmy wczytane później.
                         item(key = "words") { GroupTitle(stringResource(R.string.video_search_names_words, c.described.size, c.describable), freeWords.isNotEmpty(), false, { start?.let { c.toggleWord(it.stored) } }) {} }
                         items(chosenWords, key = { "w+" + it.key }) { w -> TagLine(w.label + "  ×", null, tint, true) { c.toggleWord(w.stored) } }
                         items(freeWords, key = { "w-" + it.name }) { w -> TagLine(w.name, w.count, colors.popupText, false) { c.toggleWord(w.name) } }

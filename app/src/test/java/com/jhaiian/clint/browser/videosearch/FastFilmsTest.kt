@@ -50,6 +50,15 @@ class FastFilmsTest {
         assertEquals(1 to SourcePace.SAFE_GAP_MS / 2, p.parallel to p.gapMs)
     }
 
+    @Test fun oneLostConnectionSlowsOnlyALittle() {
+        val p = SourcePace()
+        repeat(30) { p.ok(200) }
+        p.failed(lost = true)
+        assertEquals(2 to SourcePace.LOST_GAP_MS, p.parallel to p.gapMs)
+        p.failed(lost = true)
+        assertEquals(1 to SourcePace.SAFE_GAP_MS, p.parallel to p.gapMs)
+    }
+
     @Test fun readsSeveralFilmsAtOnce() {
         val films = (1..24).map { film(it) }
         val r = run(films) { f, _ -> delay(700); html(f) }

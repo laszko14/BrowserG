@@ -242,7 +242,7 @@ internal class SiteTester(
         val code = code(url, label)
         val trail = withContext(Dispatchers.Default) {
             // Tytuł innego filmu z tą nazwą nic nie mówi o tym filmie.
-            val own = places.filter { it.optString("w") == "text" && !it.optBoolean("m") && (it.optString("f").isEmpty() || it.optString("k").isNotEmpty() || it.optBoolean("e")) }
+            val own = places.filter { it.optString("w") == "text" && !it.optBoolean("m") && (it.optString("f").isEmpty() || it.optString("k").trim('-').isNotEmpty() || it.optBoolean("e")) }
             // Link z samą nazwą mówi więcej niż tytuł innego filmu, w którym ona też jest.
             val link = own.filter { it.optString("f").let { f -> f.isNotEmpty() && f != "other-host" } }.sortedByDescending { it.optBoolean("e") }.firstOrNull { it.optBoolean("e") || "{name" in it.optString("f") }
             val info = code?.let { FilmReader.read(it.read, title, source.name, source.host, pick()) }

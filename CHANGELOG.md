@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.82 (versionCode 91)
+
+- Szukaj wideo, słowa z opisów: wpisane litery mogą być w środku słowa, więc „ham” znajduje też „łyżkahamłyżka”. Słowa zaczynające się od wpisanych liter są wyżej.
+- Opisy wszystkich stron tego samego filmu wczytują się za jednym razem, bez ponownego dotykania „Wczytaj opisy pozostałych filmów”.
+- Jedno zerwane połączenie nie spowalnia już wczytywania do jednej strony co ponad sekundę, a kolejne partie zaczynają od wypracowanego tempa.
+- Dokładny test strony nie bierze już tytułu innego filmu za nieznany dział.
+
 # 0.9.81 (versionCode 90)
 
 - Szukaj wideo, słowa z opisów: po wpisaniu dwóch liter brakujące opisy wczytują się same, a nagłówek grupy pokazuje, z ilu filmów opis jest już znany.

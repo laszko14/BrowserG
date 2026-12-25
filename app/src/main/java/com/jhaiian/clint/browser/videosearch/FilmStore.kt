@@ -295,8 +295,9 @@ internal object FilmQueue {
     fun needsByFilm(rows: List<ResultRow>, request: SearchRequest, descriptions: Boolean = false): Map<String, Set<FilmField>> =
         rows.flatMap { row -> needs(row, request, descriptions).let { n -> row.members.map { it.url to n } } }.toMap()
 
-    /** Ile pozycji listy może mieć dane ze stron filmów; bez filmów o kimś innym i ze stron [skipSources]. */
-    fun total(rows: List<ResultRow>, skipSources: Set<String>): Int = rows.count { row -> row.proof != Proof.OTHER && row.members.any { it.sourceId !in skipSources } }
+    /** Ile pozycji listy może mieć dane ze stron filmów; bez filmów o kimś innym i ze stron [skipSources]. Przy [descriptions] liczy się każdy film pozycji, bo każda strona ma własny opis. */
+    fun total(rows: List<ResultRow>, skipSources: Set<String>, descriptions: Boolean = false): Int = rows.filter { it.proof != Proof.OTHER }
+        .sumOf { row -> row.members.count { it.sourceId !in skipSources }.let { if (descriptions) it else minOf(it, 1) } }
 
     /**
      * Po jednym filmie na pozycję, której czegoś brakuje: najpierw te, których ocena może się zmienić (na początku filmy z zapytania z tagiem), potem reszta w kolejności
@@ -316,6 +317,14 @@ internal object FilmQueue {
             used.merge(r.sourceId, 1, Int::plus)
             out += r
         }
+        val taken = out.toHashSet()
+        // Opisy z pozostałych stron tej samej pozycji na końcu: słowa mają być jak najszybciej z jak największej liczby pozycji.
+        if (descriptions) for (row in rows) if (row.proof != Proof.OTHER) for (m in row.members) {
+            if (out.size >= total) break
+            if (m in taken || m.sourceId in skipSources || (used[m.sourceId] ?: 0) >= perSource(m.sourceId) || !useful(m, setOf(FilmField.DESCRIPTION))) continue
+            used.merge(m.sourceId, 1, Int::plus)
+            out += m
+        }
         return out
     }
 }
@@ -334,6 +343,9 @@ internal class FilmFiller(
     val refused = HashSet<String>()
     /** Ile stron filmów serwisu odczytano i ile z nich podało dane pole. */
     private val given = ConcurrentHashMap<String, FieldCounts>()
+
+    /** Tempo zostaje na kolejne partie tego szukania. */
+    private val paces = ConcurrentHashMap<String, SourcePace>()
 
     private class FieldCounts { @Volatile var pages = 0; val fields = ConcurrentHashMap<FilmField, Int>() }
 
@@ -355,7 +367,7 @@ internal class FilmFiller(
         val from = System.nanoTime()
         val notes = LinkedHashMap<String, Int>()
         val counts = given.getOrPut(source) { FieldCounts() }
-        val pace = SourcePace()
+        val pace = paces.getOrPut(source) { SourcePace() }
         val times = ArrayList<Long>()
         val queue = ArrayDeque(list.map { Task(it) })
         // Prośba serwera o przerwę: raz czekamy i próbujemy dalej w wolnym tempie, przy następnej kończymy.
@@ -369,6 +381,7 @@ internal class FilmFiller(
             val r = task.film
             var duration: Int? = null
             var retry = false
+            var lost = false
             val note = try {
                 val answer = page(r) { times += it; pace.ok(it) }
                 if (answer.code in BUSY && (resumeAt == 0L || now() < resumeAt)) {
@@ -392,10 +405,11 @@ internal class FilmFiller(
                 throw e
             } catch (e: Throwable) {
                 retry = true
+                lost = true
                 e.message?.take(20) ?: "error"
             }
             if (retry && source !in refused) {
-                pace.failed()
+                pace.failed(lost)
                 if (task.tries++ == 0) { notes.merge("retry", 1, Int::plus); queue.addLast(task); return }
             }
             notes.merge(note, 1, Int::plus)

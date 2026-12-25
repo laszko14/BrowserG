@@ -11,24 +11,44 @@ class DescriptionWordsTest {
     private fun film(i: Int, tags: List<String> = emptyList()) = SearchResult("https://a.pl/film-$i/", "Spacer numer $i", "", 0, "a", "a.pl", 0.5f, tags = tags, proof = Proof.TITLE)
     private val texts = listOf("Stary Hamulec i rower.", "Hamulcowy sprawdza hamulec, a hamulec działa.", "Hamulec ręczny w aucie", "Miasto Birmingham nocą").map { DescriptionText(it) }
 
-    @Test fun findsWordsByTheirBeginning() {
-        val found = WordIndex.find(texts.map { listOf(it) }, WordPick.starting("Ham")!!)
-        assertEquals(listOf(TagCount("hamulec", 3), TagCount("hamulcowy", 1)), found)
-        assertEquals(listOf(TagCount("hamulec ręczny", 1)), WordIndex.find(texts.map { listOf(it) }, WordPick.starting("ham recz")!!))
+    @Test fun findsWordsByTheirPart() {
+        val found = WordIndex.find(texts.map { listOf(it) }, WordPick.part("Ham")!!)
+        assertEquals(listOf(TagCount("hamulec", 3), TagCount("hamulcowy", 1), TagCount("birmingham", 1)), found)
+        assertEquals(listOf(TagCount("hamulec ręczny", 1)), WordIndex.find(texts.map { listOf(it) }, WordPick.part("ham recz")!!))
         // Kilka stron tego samego filmu to jedna pozycja listy.
-        assertEquals(listOf(TagCount("hamulec", 1), TagCount("hamulcowy", 1)).toSet(), WordIndex.find(listOf(texts.take(2)), WordPick.starting("ham")!!).toSet())
-        assertNull(WordPick.starting("h"))
-        assertNull(WordPick.starting(" . "))
-        assertEquals("ham…", WordPick.starting(" Ham! ")!!.label)
+        assertEquals(listOf(TagCount("hamulec", 1), TagCount("hamulcowy", 1)).toSet(), WordIndex.find(listOf(texts.take(2)), WordPick.part("ham")!!).toSet())
+        assertNull(WordPick.part("h"))
+        assertNull(WordPick.part(" . "))
+        assertEquals("…ham…", WordPick.part(" Ham! ")!!.label)
     }
 
     @Test fun pickFitsWholeWordOrBeginning() {
         fun fits(stored: String) = texts.map { WordPick(stored).fits(it) }
-        assertEquals(listOf(true, true, true, false), fits("ham*"))
+        assertEquals(listOf(true, true, true, true), fits("ham*"))
         assertEquals(listOf(false, true, false, false), fits("hamulcowy"))
         assertEquals(listOf(false, false, false, false), fits("ham"))
         assertEquals(listOf(false, false, true, false), fits("hamulec ręczny"))
         assertEquals("hamulcowy", WordPick("ham*").found(texts[1]).first())
+    }
+
+    @Test fun lettersInsideWordCount() {
+        val about = DescriptionText("Długa łyżkahamłyżka na stole")
+        assertEquals(listOf("łyżkahamłyżka"), WordPick("ham*").found(about).toList())
+        assertEquals(listOf("łyżkahamłyżka na"), WordPick("ham na*").found(about).toList())
+        // Litery z dwóch sąsiednich słów to nie jedno słowo.
+        assertFalse(WordPick("gałyż*").fits(about))
+        assertFalse(WordPick("ham").fits(about))
+        assertTrue(WordPick("ham*").covers(WordPick("łyżkahamłyżka")))
+    }
+
+    @Test fun everySiteOfTheFilmGivesItsDescription() {
+        val a = ResultRow(film(1, listOf("lato")), listOf(film(2, listOf("lato"))))
+        val b = ResultRow(film(3, listOf("lato")))
+        val request = SearchRequest(SearchForm.parse("spacer"))
+        fun urls(total: Int) = FilmQueue.missing(listOf(a, b), request, emptySet(), 9, total, descriptions = true) { _, _ -> true }.map { it.url.takeLast(2).take(1) }
+        assertEquals(listOf("1", "3", "2"), urls(9))
+        assertEquals(listOf("1", "3"), urls(2))
+        assertEquals(3 to 2, FilmQueue.total(listOf(a, b), emptySet(), true) to FilmQueue.total(listOf(a, b), emptySet()))
     }
 
     @Test fun choiceKeepsWordsAndTagsApart() {
