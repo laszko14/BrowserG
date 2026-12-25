@@ -48,6 +48,7 @@ import java.util.Locale
 /** Ekran „Szukaj wideo”: wpisywanie z podpowiedziami i historią albo lista wyników, a nad nimi okna. [onAdd]: dodanie strony, patrz [FirstSite]. */
 @Composable
 internal fun VideoSearchContent(c: VideoSearchController, onBack: () -> Unit, onSettings: () -> Unit, onSites: () -> Unit, onAdd: (String) -> Unit) {
+    KeepFilmMarks(c, LocalContext.current)
     if (c.panel == SearchPanel.TAGS) { ResultTagsScreen(c); return }
     val colors = LocalClintColors.current
     val focus = LocalFocusManager.current
@@ -263,7 +264,8 @@ private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<Result
         ResultItem(
             row.primary, markedTitle(row.primary.title, c.request), c.thumbSize, dateLabel(FilmDates.of(row, c.dateOfShown)),
             onClick = { if (picking) c.togglePick(row) else c.menuTarget = row.primary }, onLongClick = { c.togglePick(row) },
-            sites = if (group) row.sites else 0, open = open, onToggle = { c.toggleExpanded(row.key) }, tags = c.matchedTags[row.key].orEmpty(), extra = extra, picked = picked
+            sites = if (group) row.sites else 0, open = open, onToggle = { c.toggleExpanded(row.key) }, tags = c.matchedTags[row.key].orEmpty(), extra = extra, picked = picked,
+            mark = c.marks.of(row), markWidth = c.marks.width
         )
         if (open) GroupSources(c, row, picking)
     }

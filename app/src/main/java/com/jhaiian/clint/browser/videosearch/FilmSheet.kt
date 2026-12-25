@@ -59,6 +59,7 @@ internal fun FilmSheet(c: VideoSearchController) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.width(136.dp).height(77.dp).clip(RoundedCornerShape(10.dp)).background(colors.background)) {
                 RemoteThumbnail(film.thumbUrl, film.url, Modifier.fillMaxSize())
+                (c.marks.colors[film.url] ?: c.rowOf(film)?.let { c.marks.of(it) })?.let { MarkFrame(it, c.marks.width, 10.dp, Modifier.fillMaxSize()) }
                 if (film.durationSec > 0) Text(formatDuration(film.durationSec), color = Color.White, fontSize = 11.5.sp, lineHeight = 14.sp,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xB3000000)).padding(horizontal = 5.dp, vertical = 1.dp))
             }

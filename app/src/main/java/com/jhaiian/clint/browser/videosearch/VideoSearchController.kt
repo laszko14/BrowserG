@@ -64,6 +64,8 @@ internal class VideoSearchController(
     var selected by mutableStateOf<Set<String>?>(null)
     var progress by mutableStateOf<Map<String, SourceProgress>>(emptyMap())
     var results by mutableStateOf<List<SearchResult>>(emptyList())
+    /** Kolory znaczników filmów z listy; uzupełnia je [KeepFilmMarks]. */
+    var marks by mutableStateOf(FilmMarks())
     var searching by mutableStateOf(false)
     var searched by mutableStateOf(false)
     var sort by mutableStateOf(VideoSearchPrefs.defaultSort(prefs))

@@ -43,12 +43,14 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 /**
  * Film na liście: miniatura, tytuł, a pod nim strona (albo „4 strony” do rozwinięcia) i data. [sites] większe od zera
  * oznacza film z kilku stron. [extra] to dopisek pod spodem, a [tags] pasujące tagi.
+ * [mark] to kolor znacznika filmu, pokazany jako ramka miniatury.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ResultItem(
     r: SearchResult, title: AnnotatedString, size: ThumbSize, date: String?, onClick: () -> Unit, onLongClick: () -> Unit,
-    sites: Int = 0, open: Boolean = false, onToggle: () -> Unit = {}, tags: List<String> = emptyList(), extra: String? = null, picked: Boolean? = null
+    sites: Int = 0, open: Boolean = false, onToggle: () -> Unit = {}, tags: List<String> = emptyList(), extra: String? = null, picked: Boolean? = null,
+    mark: Color? = null, markWidth: Int = 0
 ) {
     val colors = LocalClintColors.current
     Row(
@@ -58,6 +60,8 @@ internal fun ResultItem(
     ) {
         Box(Modifier.width(size.width.dp).height(size.height.dp).clip(RoundedCornerShape(10.dp)).background(colors.surface)) {
             RemoteThumbnail(r.thumbUrl, r.url, Modifier.fillMaxSize())
+            // Pod czasem i zaznaczeniem, żeby gruba ramka ich nie zasłaniała.
+            if (mark != null) MarkFrame(mark, markWidth, 10.dp, Modifier.fillMaxSize())
             if (r.durationSec > 0) {
                 Text(
                     formatDuration(r.durationSec), color = Color.White, fontSize = 11.5.sp, lineHeight = 14.sp,

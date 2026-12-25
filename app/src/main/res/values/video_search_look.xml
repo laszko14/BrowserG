@@ -169,4 +169,5 @@
         <item quantity="one">%1$d site at a time</item>
         <item quantity="other">%1$d sites at once</item>
     </plurals>
+    <string name="video_search_marked">Marked video</string>
 </resources>

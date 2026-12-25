@@ -185,4 +185,5 @@
         <item quantity="many">%1$d stron naraz</item>
         <item quantity="other">%1$d strony naraz</item>
     </plurals>
+    <string name="video_search_marked">Oznaczony film</string>
 </resources>

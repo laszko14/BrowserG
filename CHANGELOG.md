@@ -4,6 +4,14 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.87 (versionCode 96)
+
+Szukaj wideo pokazuje kolory znaczników.
+
+- Oznaczony film ma na miniaturze ramkę w kolorze swojego znacznika, na liście wyników i w menu filmu. Kolory i grubość ramki są te same co na stronach.
+- Film z kilku stron ma ramkę, gdy oznaczono go na którejkolwiek z nich.
+- To tylko podgląd: w wyszukiwarce nie można oznaczać. Kolory odświeżają się po powrocie na ten ekran.
+
 # 0.9.86 (versionCode 95)
 
 - Dodatki mogą zamykać karty. Wcześniej przeglądarka odmawiała każdej takiej prośbie, więc okno z reklamą rozpoznane przez uBlock Origin zostawało otwarte. Teraz znika, a przeglądarka wraca do strony, z której się otworzyło.
