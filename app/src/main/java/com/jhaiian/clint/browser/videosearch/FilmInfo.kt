@@ -22,7 +22,7 @@ internal data class FilmInfo(
 
 /** Czyszczenie opisu filmu. Bez zależności od Androida. */
 internal object Descriptions {
-    private const val MAX_STORED = 500
+    private const val MAX_STORED = 1500
     private const val MAX_SHOWN = 500
     private val SKIP = Regex("<(script|style|noscript|button|form)\\b.*?</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val BREAK = Regex("<(?:br|/p|/div|/li|/h\\d)\\b[^>]*>", RegexOption.IGNORE_CASE)
@@ -65,9 +65,14 @@ internal object Descriptions {
     }
 
     /** Opis do pokazania i porównań, bez zdań z [common]; pusty, gdy zostaje mniej niż trzy słowa. */
-    fun finish(stored: String, common: Set<String>): String {
+    fun finish(stored: String, common: Set<String>): String = shown(whole(stored, common))
+
+    fun shown(text: String): String = cut(text, MAX_SHOWN)
+
+    /** Cały zapamiętany opis, do szukania w nim słów. */
+    fun whole(stored: String, common: Set<String>): String {
         val text = sentences(stored).filter { VideoSearchMatcher.normalize(it) !in common }.joinToString(" ")
-        return if (VideoSearchMatcher.tokens(text).size < 3) "" else cut(text, MAX_SHOWN)
+        return if (VideoSearchMatcher.tokens(text).size < 3) "" else text
     }
 
     private fun cut(text: String, max: Int): String = if (text.length <= max) text else text.take(max - 1).let { t -> t.substringBeforeLast(' ', t) } + "…"

@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.80 (versionCode 89)
+
+- Szukaj wideo, okno wytwórni i tagów: po wpisaniu co najmniej dwóch liter pokazuje też słowa z opisów filmów, które się tak zaczynają, np. „ham” znajduje „hamulec” i „hamulcowy”. Wybrane słowo działa jak wybrany tag: wystarczy, że film ma jeden tag albo jedno słowo.
+- „Zaznacz wszystko” obok wyszukanych tagów, wytwórni i słów. Przy słowach zaznacza cały początek („ham…”), więc obejmuje też filmy wczytane później.
+- „Wczytaj opisy pozostałych filmów” w tym samym oknie otwiera strony filmów, których opisu jeszcze nie znamy.
+- Z opisu filmu zapamiętywane jest do 1500 znaków zamiast 500.
+
 # 0.9.79 (versionCode 88)
 
 - Szukaj wideo, szybsze tagi: strony filmów jednego serwisu są czytane po 2–4 naraz zamiast po jednej z przerwą. Gdy serwer zwalnia lub zgłasza błąd, wyszukiwarka sama wraca do wolnego tempa, a film, którego strona się nie otworzyła, dostaje drugą próbę.

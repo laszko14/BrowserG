@@ -156,7 +156,18 @@ internal class VideoSearchController(
     val tagFilter: List<String> get() = tagChoice.wanted
     /** Filmów z tymi tagami nie ma na liście. */
     val tagExcluded: List<String> get() = tagChoice.excluded
-    /** Wybrane tagi, które ma pozycja o danym kluczu; podpis pod tytułem. */
+    /** Wybrane słowa z opisu ([WordPick]); liczą się tak jak wybrane tagi, więc wystarczy jeden tag albo jedno słowo. */
+    val wordFilter: List<String> get() = tagChoice.words
+    /** Opisy filmów z listy, według [keyOf], i opisy pozycji, z których podpowiadane są słowa. */
+    private var descriptions: Map<String, DescriptionText> = emptyMap()
+    var described by mutableStateOf<List<List<DescriptionText>>>(emptyList())
+        private set
+    /** Ile pozycji czeka na opis; same tagi i osoby go nie potrzebują, więc czytamy je dopiero na życzenie albo po wybraniu słowa. */
+    var descriptionsLeft by mutableStateOf(0)
+        private set
+    private var descriptionsAsked = false
+    private val wantDescriptions: Boolean get() = descriptionsAsked || tagChoice.words.isNotEmpty()
+    /** Wybrane tagi i słowa, które ma pozycja o danym kluczu; podpis pod tytułem. */
     var matchedTags by mutableStateOf<Map<String, List<String>>>(emptyMap())
         private set
     /** Wszystkie pozycje w kolejności listy, także te poza wybranymi tagami: z nich wybierane są strony filmów do sprawdzenia. */
@@ -499,7 +510,24 @@ internal class VideoSearchController(
 
     fun excludeTag(name: String) = chooseTags(tagChoice.excluding(name))
 
+    fun chooseTags(names: List<String>) = chooseTags(tagChoice.adding(names))
+
+    fun dropTags(names: List<String>) = chooseTags(tagChoice.dropping(names))
+
+    fun toggleWord(stored: String) = chooseTags(tagChoice.toggledWord(stored))
+
+    /** Słowa z opisów zaczynające się od [start]. */
+    suspend fun wordsLike(start: WordPick): List<TagCount> = described.let { rows -> withContext(Dispatchers.Default) { WordIndex.find(rows, start) } }
+
+    /** Otwiera strony wszystkich filmów, których opisu jeszcze nie znamy. */
+    fun readDescriptions() {
+        descriptionsAsked = true
+        readMoreFilms()
+    }
+
     private fun chooseTags(choice: TagChoice) {
+        // Filmy sprawdzone dla tagów trzeba jeszcze raz przejrzeć pod kątem opisów.
+        if (choice.words.isNotEmpty() && !wantDescriptions) moreChecked = false
         tagChoice = choice
         TagChoices.save(prefs, request.form, choice)
         recompute()
@@ -508,6 +536,16 @@ internal class VideoSearchController(
 
     fun toggleStudio(name: String) {
         studioFilter = if (studioFilter.any { StudioNames.same(it, name) }) studioFilter.filterNot { StudioNames.same(it, name) } else studioFilter + name
+        recompute()
+    }
+
+    fun chooseStudios(names: List<String>) {
+        studioFilter = studioFilter + names.filter { n -> studioFilter.none { StudioNames.same(it, n) } }
+        recompute()
+    }
+
+    fun dropStudios(names: List<String>) {
+        studioFilter = studioFilter - names.toSet()
         recompute()
     }
 
@@ -614,6 +652,10 @@ internal class VideoSearchController(
         filmFiller = FilmFiller(filmStore)
         moreChecked = false
         stoppedSources = emptySet()
+        descriptionsAsked = false
+        descriptions = emptyMap()
+        described = emptyList()
+        descriptionsLeft = 0
         tagCounts = emptyList()
         matchedTags = emptyMap()
         studioCounts = emptyList()
@@ -950,16 +992,17 @@ internal class VideoSearchController(
             val skip = pausedSources() + filler.refused + stoppedSources
             val asked = request
             val whole = all || chosenIds != null || enabledIds.size == 1
-            val needs = withContext(Dispatchers.Default) { FilmQueue.needsByFilm(list, asked) }
+            val about = wantDescriptions
+            val needs = withContext(Dispatchers.Default) { FilmQueue.needsByFilm(list, asked, about) }
             val (films, start) = withContext(Dispatchers.Default) {
-                val missing = FilmQueue.missing(list, asked, skip, Int.MAX_VALUE, Int.MAX_VALUE, useful())
+                val missing = FilmQueue.missing(list, asked, skip, Int.MAX_VALUE, Int.MAX_VALUE, about, useful())
                 val total = FilmQueue.total(list, skip)
                 val start = (total - missing.size) to total
                 if (whole) return@withContext missing to start
                 // Gdzie lista nie podaje tagów, sześć filmów to za mało, żeby było z czego wybierać.
                 val bare = if (auto) FilmQueue.withoutTags(list) { filmStore.known(it, setOf(FilmField.TAGS)) } else emptySet()
                 FilmQueue.missing(list, asked, skip, { id -> if (!auto) FILMS_PER_SOURCE else if (id in bare) BARE_PER_SOURCE else AUTO_PER_SOURCE },
-                    if (!auto) FILMS_TOTAL else if (bare.isNotEmpty()) BARE_TOTAL else AUTO_TOTAL, useful()) to start
+                    if (!auto) FILMS_TOTAL else if (bare.isNotEmpty()) BARE_TOTAL else AUTO_TOTAL, about, useful()) to start
             }
             if (films.isEmpty()) return@launch
             tagProgress = start
@@ -1003,10 +1046,17 @@ internal class VideoSearchController(
         val snapshot = results
         val asked = request
         val names = asked.targets + asked.tags + asked.studios + tagFilter + tagExcluded + studioFilter
-        val changed = withContext(Dispatchers.Default) {
+        val before = descriptions
+        val (changed, about) = withContext(Dispatchers.Default) {
+            val texts = HashMap<String, DescriptionText>()
             val channels = snapshot.map { it.sourceId }.distinct().associateWith { SiteFieldsStore.get(prefs, it).channels || filmStore.seen(it).second }
-            snapshot.mapNotNull { r -> FilmJudge.apply(r, filmStore.labels(r, names, channels[r.sourceId] == true), asked).takeIf { it != r }?.let { keyOf(r) to it } }.toMap()
+            snapshot.mapNotNull { r ->
+                val labels = filmStore.labels(r, names, channels[r.sourceId] == true)
+                if (labels.about.isNotEmpty()) keyOf(r).let { k -> texts[k] = before[k]?.takeIf { it.text == labels.about } ?: DescriptionText(labels.about) }
+                FilmJudge.apply(r, labels, asked).takeIf { it != r }?.let { keyOf(r) to it }
+            }.toMap() to texts
         }
+        if (asked === request) descriptions = about
         if (changed.isNotEmpty() && asked === request) {
             results = results.map { r ->
                 val n = changed[keyOf(r)] ?: return@map r
@@ -1096,46 +1146,56 @@ internal class VideoSearchController(
                     val tags = tagFilter
                     val unwanted = tagExcluded
                     val labels = (tagFilter + request.tags).distinctBy { TagIndex.key(it) }
+                    val words = wordFilter
                     val studios = studioFilter
+                    val texts = descriptions
+                    val aboutToo = wantDescriptions
                     val wantedRequest = request
                     val closed = filmFiller.refused + pausedSources()
                     val view = withContext(Dispatchers.Default) {
                         val grouped = ResultAggregator.rows(snapshot, cfg, det, known, apart)
-                        val all = wanted.apply(grouped, asked, cfg.enabled).map { TagIndex.Prepared(it) }.let { list ->
+                        val all = wanted.apply(grouped, asked, cfg.enabled).map { row -> TagIndex.Prepared(row, if (texts.isEmpty()) emptyList() else row.members.mapNotNull { texts[keyOf(it)] }) }.let { list ->
                             val out = unwanted.map { TagIndex.Wanted(it) }
                             if (out.isEmpty()) list else list.filter { p -> out.none { p.fits(it) } }
                         }
                         val chosen = tags.map { TagIndex.Wanted(it) }
-                        fun byTags(p: TagIndex.Prepared) = chosen.isEmpty() || chosen.any { p.fits(it) }
-                        val tagged = if (tags.isEmpty()) all else all.filter { byTags(it) }
+                        val chosenWords = words.map { WordPick(it) }
+                        val any = chosen.isEmpty() && chosenWords.isEmpty()
+                        fun byTags(p: TagIndex.Prepared) = any || chosen.any { p.fits(it) } || chosenWords.any { p.fits(it) }
+                        val tagged = if (any) all else all.filter { byTags(it) }
                         val fitting = tagged.filter { StudioIndex.fits(it.row, studios) }
                         val kept = fitting.map { it.row }
                         // Brak danych to nie to samo co inne dane: takie filmy są osobno, a nie znikają.
-                        val without = if (tags.isEmpty() && studios.isEmpty()) emptyList() else all.filter { p ->
+                        val without = if (any && studios.isEmpty()) emptyList() else all.filter { p ->
                             val byTags = byTags(p)
                             val byStudio = StudioIndex.fits(p.row, studios)
-                            p.row.proof.confirmed && !(byTags && byStudio) && (byTags || !p.hasTags) && (byStudio || !StudioIndex.known(p.row))
+                            p.row.proof.confirmed && !(byTags && byStudio) && (byTags || (chosen.isNotEmpty() && !p.hasTags) || (chosenWords.isNotEmpty() && p.descriptions.isEmpty())) && (byStudio || !StudioIndex.known(p.row))
                         }.map { it.row }
                         // Każda sekcja osobno: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. W zwykłym szukaniu jest tylko pierwsza.
-                        val matched = if (live || labels.isEmpty()) emptyMap() else labels.map { TagIndex.Wanted(it) }.let { w -> fitting.associate { it.row.key to TagIndex.matched(it, w) } }
+                        val matched = if (live || (labels.isEmpty() && words.isEmpty())) emptyMap() else labels.map { TagIndex.Wanted(it) }.let { w ->
+                            // Przy słowie z opisu widać, jakie dokładnie słowo pasuje, np. „hamulec” przy „ham…”.
+                            fitting.associate { p -> p.row.key to TagIndex.matched(p, w) + chosenWords.mapNotNull { x -> p.descriptions.firstNotNullOfOrNull { x.found(it).firstOrNull() } }.distinct() }
+                        }
                         // Sortowanie według długości albo strony użytkownik wybrał sam, więc tagi go nie zmieniają.
                         fun part(test: (Proof) -> Boolean) = kept.filter { test(it.proof) }.let { if (live) it else ResultAggregator.sort(it, mode) }
-                            .let { if (labels.size > 1 && mode == ResultSort.RELEVANCE && !live) TagIndex.mostFirst(it, matched) else it }
+                            .let { if (labels.size + words.size > 1 && mode == ResultSort.RELEVANCE && !live) TagIndex.mostFirst(it, matched) else it }
                         View(
                             grouped.count { it.proof.confirmed }, listOf(part { it.confirmed }, part { it == Proof.UNSURE }, part { it == Proof.NO_WORDS }, part { it == Proof.OTHER }),
                             if (live) without else ResultAggregator.sort(without, mode),
                             // Podczas szukania liczby i tak zaraz by się zmieniły. Tagi są liczone bez wybranych tagów, żeby można było dołożyć następny.
                             if (live) emptyList() else TagIndex.count(all.filter { it.row.proof.confirmed && StudioIndex.fits(it.row, studios) }, if (wantedRequest.mode == SearchMode.PERSON) wantedRequest.targets else emptyList()),
                             if (live) emptyList() else StudioIndex.count(tagged.map { it.row }.filter { it.proof.confirmed }, if (wantedRequest.mode == SearchMode.STUDIO && !wantedRequest.anyTarget) wantedRequest.targets else emptyList()),
-                            if (live) 0 else FilmQueue.missing(all.map { it.row }, wantedRequest, closed, Int.MAX_VALUE, Int.MAX_VALUE, useful()).size,
+                            if (live) 0 else FilmQueue.missing(all.map { it.row }, wantedRequest, closed, Int.MAX_VALUE, Int.MAX_VALUE, aboutToo, useful()).size,
                             matched,
-                            all.map { it.row }.let { if (live) it else ResultAggregator.sort(it, mode) }
+                            all.map { it.row }.let { if (live) it else ResultAggregator.sort(it, mode) },
+                            if (live) emptyList() else all.filter { it.descriptions.isNotEmpty() && it.row.proof.confirmed && StudioIndex.fits(it.row, studios) }.map { it.descriptions },
+                            if (live) 0 else FilmQueue.missing(all.map { it.row }, wantedRequest, closed, Int.MAX_VALUE, Int.MAX_VALUE, true, useful()).size
                         )
                     }
                     if (!recomputeAgain || live) {
                         rows = view.parts[0]; unsureRows = view.parts[1]; noWordsRows = view.parts[2]; otherRows = view.parts[3]; totalRows = view.total
                         untaggedRows = view.untagged; tagCounts = view.tags; studioCounts = view.studios; tagsLeft = view.left
-                        matchedTags = view.matched; filmRows = view.all
+                        matchedTags = view.matched; filmRows = view.all; described = view.described; descriptionsLeft = view.descriptionsLeft
                     }
                     // Podczas szukania partie przychodzą jedna po drugiej: wystarczy odświeżyć listę raz na chwilę.
                     if (live && recomputeAgain) delay(LIVE_PAUSE_MS)
@@ -1265,6 +1325,7 @@ internal class VideoSearchController(
         hashes = emptyMap()
         hashAttempted.clear()
         stopHashes()
+        descriptions = emptyMap()
         searched = false
         cachedAt = null
         stale = emptySet()
@@ -1291,7 +1352,7 @@ internal class VideoSearchController(
 
     /** Gotowy podział listy: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. */
     private class View(val total: Int, val parts: List<List<ResultRow>>, val untagged: List<ResultRow>, val tags: List<TagCount>, val studios: List<TagCount>, val left: Int,
-        val matched: Map<String, List<String>>, val all: List<ResultRow>)
+        val matched: Map<String, List<String>>, val all: List<ResultRow>, val described: List<List<DescriptionText>>, val descriptionsLeft: Int)
 
     private companion object {
         const val MAX_RESULT_HINTS = 30

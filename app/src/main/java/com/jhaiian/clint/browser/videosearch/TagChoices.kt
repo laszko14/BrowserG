@@ -4,15 +4,25 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Tagi wybrane do zawężania listy ([wanted], wystarczy jeden) i wykluczone ([excluded], film nie może mieć żadnego). */
-internal data class TagChoice(val wanted: List<String> = emptyList(), val excluded: List<String> = emptyList()) {
-    val isEmpty: Boolean get() = wanted.isEmpty() && excluded.isEmpty()
+/** Tagi i słowa z opisu ([words], zapis: [WordPick]) wybrane do zawężania listy, z których wystarczy jedno, i tagi wykluczone ([excluded], film nie może mieć żadnego). */
+internal data class TagChoice(val wanted: List<String> = emptyList(), val excluded: List<String> = emptyList(), val words: List<String> = emptyList()) {
+    val isEmpty: Boolean get() = wanted.isEmpty() && excluded.isEmpty() && words.isEmpty()
 
     /** Dotknięcie tagu: wybrany wraca do zwykłych, a wykluczony i zwykły staje się wybranym. */
-    fun toggled(name: String): TagChoice = if (has(wanted, name)) copy(wanted = without(wanted, name)) else TagChoice(wanted + name, without(excluded, name))
+    fun toggled(name: String): TagChoice = if (has(wanted, name)) copy(wanted = without(wanted, name)) else copy(wanted = wanted + name, excluded = without(excluded, name))
 
     /** Małe „×” przy tagu: wyklucza go, a przy wykluczonym cofa wykluczenie. */
-    fun excluding(name: String): TagChoice = if (has(excluded, name)) copy(excluded = without(excluded, name)) else TagChoice(without(wanted, name), excluded + name)
+    fun excluding(name: String): TagChoice = if (has(excluded, name)) copy(excluded = without(excluded, name)) else copy(wanted = without(wanted, name), excluded = excluded + name)
+
+    /** „Zaznacz wszystko” i „Odznacz wszystko”. */
+    fun adding(names: List<String>): TagChoice = names.fold(this) { c, n -> if (has(c.wanted, n)) c else c.toggled(n) }
+    fun dropping(names: List<String>): TagChoice = copy(wanted = names.fold(wanted, ::without))
+
+    /** Wybór słowa z opisu; początek słowa zastępuje wybrane wcześniej słowa, które obejmuje. */
+    fun toggledWord(stored: String): TagChoice = WordPick(stored).let { w ->
+        val rest = words.filter { WordPick(it).key != w.key }
+        copy(words = if (rest.size < words.size) rest else rest.filterNot { w.covers(WordPick(it)) } + stored)
+    }
 
     private fun has(list: List<String>, name: String) = TagIndex.key(name).let { k -> list.any { TagIndex.key(it) == k } }
     private fun without(list: List<String>, name: String) = TagIndex.key(name).let { k -> list.filter { TagIndex.key(it) != k } }
@@ -28,14 +38,14 @@ internal object TagChoices {
 
     fun get(raw: String?, key: String): TagChoice = runCatching {
         val o = JSONObject(raw ?: return TagChoice()).optJSONObject(key) ?: return TagChoice()
-        TagChoice(VideoSearchPrefs.strings(o.optJSONArray("t")), VideoSearchPrefs.strings(o.optJSONArray("x")))
+        TagChoice(VideoSearchPrefs.strings(o.optJSONArray("t")), VideoSearchPrefs.strings(o.optJSONArray("x")), VideoSearchPrefs.strings(o.optJSONArray("w")))
     }.getOrDefault(TagChoice())
 
     /** Najdawniej zmieniane wybory odpadają powyżej [MAX]. */
     fun put(raw: String?, key: String, choice: TagChoice): String {
         val root = runCatching { JSONObject(raw ?: "{}") }.getOrDefault(JSONObject())
         root.remove(key)
-        if (!choice.isEmpty) root.put(key, JSONObject().put("t", JSONArray(choice.wanted)).put("x", JSONArray(choice.excluded)).put("at", System.currentTimeMillis()))
+        if (!choice.isEmpty) root.put(key, JSONObject().put("t", JSONArray(choice.wanted)).put("x", JSONArray(choice.excluded)).put("w", JSONArray(choice.words)).put("at", System.currentTimeMillis()))
         while (root.length() > MAX) root.remove(root.keys().asSequence().minBy { root.optJSONObject(it)?.optLong("at") ?: 0L })
         return root.toString()
     }

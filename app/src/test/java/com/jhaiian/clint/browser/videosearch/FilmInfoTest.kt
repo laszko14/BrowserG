@@ -56,7 +56,7 @@ class FilmInfoTest {
         assertEquals("", read("<div class=\"description\">woda, lato, las, plaża, słońce, rejs, łódka</div>").description)
         assertEquals("", read("<div class=\"description\">$title</div>").description)
         val long = read("<div class=\"description\">${"Bardzo długie słowa o wodzie ".repeat(60)}</div>").description
-        assertTrue(long.length in 400..500 && long.endsWith("…"))
+        assertTrue(long.length in 1400..1500 && long.endsWith("…"))
     }
 
     @Test fun repeatedSentencesAreAds() {
@@ -158,7 +158,7 @@ class FilmInfoTest {
         val group = ResultRow(film(1, "a"), listOf(film(1, "b")))
         val list = listOf(ResultRow(film(9, "a", tags = listOf("x"))), group, ResultRow(film(2, "a")), ResultRow(film(3, "a")), ResultRow(film(4, "c")))
         fun pick(rows: List<ResultRow>, q: String, per: Int, total: Int, skip: Set<String> = emptySet(), useful: (SearchResult, Set<FilmField>) -> Boolean = { _, _ -> true }) =
-            FilmQueue.missing(rows, request(q), skip, per, total, useful).map { it.sourceId + it.title.last() }
+            FilmQueue.missing(rows, request(q), skip, per, total, useful = useful).map { it.sourceId + it.title.last() }
         assertEquals(listOf("a1", "a2", "c4"), pick(list, "x", 2, 10))
         assertEquals(listOf("a1"), pick(list, "x", 2, 1))
         assertEquals(listOf("b1", "c4"), pick(list, "x", 5, 10, setOf("a")))
