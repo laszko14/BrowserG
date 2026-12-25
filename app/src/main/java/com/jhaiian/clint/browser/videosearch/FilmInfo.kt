@@ -91,6 +91,9 @@ internal object FilmReader {
     private val NAME = Regex("\"name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
     /** Podpisany wiersz, np. `<b>Studio:</b> <a>Nazwa</a>`. */
     private val LABEL = Regex(">\\s*(?:studios?|wytw[óo]rni[ae]|network|label|producer|production(?: company)?)\\s*(?:</\\w+>\\s*)*:\\s*", RegexOption.IGNORE_CASE)
+    /** Opis podpisany w wierszu, np. `<div>Description: <em>…</em></div>` (serwisy KVS). */
+    private val DESCRIPTION_LABEL = Regex(">\\s*(?:video\\s+)?(?:description|opis(?: filmu)?|synopsis|beschreibung|descripci[óo]n|descri[çc][ãa]o|descrizione)\\s*(?:</\\w+>\\s*)*:\\s*", RegexOption.IGNORE_CASE)
+    private val DESCRIPTION_END = Regex("</?(?:div|li|tr|td|dd|dt|ul|section|article|table|form|h\\d)\\b", RegexOption.IGNORE_CASE)
     private val LEADING = Regex("^(?:\\s*</?(?!a\\b)\\w+[^>]*>)+", RegexOption.IGNORE_CASE)
     private val ROW_END = Regex("</(?:div|li|tr|p|dd|td|ul|section|h\\d)>|<br|<(?:div|li|p|h\\d|section|tr|dt)\\b", RegexOption.IGNORE_CASE)
     private val BLOCK = Regex("<(div|p|section|article|span|td|dd)\\b([^>]*)>", RegexOption.IGNORE_CASE)
@@ -158,18 +161,39 @@ internal object FilmReader {
         links.ifEmpty { listOf(row.replace(MARKUP, " ").substringBefore('|').trim()).filter { it.length in 2..40 } }
     }.toList()
 
+    /** Skąd w kodzie strony da się wziąć opis i jaką ma tam długość; do logu testu strony. */
+    fun descriptionSources(html: String, title: String, site: List<String>, pick: String): Map<String, Int> =
+        descriptions(html, DurationReader.videoData(html), pick).groupBy({ it.first }) { Descriptions.read(it.second, title, site).length }.mapValues { it.value.max() }
+
+    /**
+     * Pierwsze źródło z opisem, a gdy jest ucięte (dane dla wyszukiwarek często mają tylko początek), dłuższe źródło z tym
+     * samym początkiem.
+     */
     private fun description(html: String, title: String, site: List<String>, data: List<String>, pick: String): String {
+        val all = descriptions(html, data, pick).map { Descriptions.read(it.second, title, site) }.filter { VideoSearchMatcher.tokens(it).size >= 3 }.toList()
+        val first = all.firstOrNull() ?: return ""
+        val start = VideoSearchMatcher.tokens(first).let { if (it.size > 3) it.dropLast(1) else it }.joinToString(" ")
+        return all.filter { VideoSearchMatcher.normalize(it).startsWith(start) }.maxBy { it.length }
+    }
+
+    private fun described(html: String): List<String> = DESCRIPTION_LABEL.findAll(html).take(3).map { m ->
+        val rest = html.substring(m.range.last + 1, minOf(html.length, m.range.last + MAX_BLOCK)).replace(LEADING, "")
+        rest.substring(0, DESCRIPTION_END.find(rest)?.range?.first ?: rest.length)
+    }.toList()
+
+    private fun descriptions(html: String, data: List<String>, pick: String): Sequence<Pair<String, String>> {
         val metas = DurationReader.metas(html)
         fun meta(name: String) = metas.filter { (it["property"] ?: it["name"] ?: it["itemprop"]).equals(name, ignoreCase = true) }.mapNotNull { it["content"] }
-        val sources: Sequence<String> = sequence {
-            if (pick.isNotEmpty()) yieldAll(blocks(html) { matches(pick, it) }.take(1))
-            yieldAll(data.flatMap { d -> LD_DESCRIPTION.findAll(d).map { DurationReader.unescape(it.groupValues[1]).replace("\\n", "\n").replace("\\r", " ").replace("\\t", " ") }.toList() })
-            yieldAll(meta("description").takeIf { metas.any { it["itemprop"].equals("description", ignoreCase = true) } }.orEmpty())
-            yieldAll(blocks(html) { it["itemprop"].equals("description", ignoreCase = true) || DESCRIBED.containsMatchIn(it["class"].orEmpty()) || DESCRIBED.containsMatchIn(it["id"].orEmpty()) }.take(4))
-            yieldAll(meta("og:description"))
-            yieldAll(meta("description"))
+        fun SequenceScope<Pair<String, String>>.named(name: String, list: List<String>) = list.map { name to it }
+        return sequence {
+            if (pick.isNotEmpty()) yieldAll(named("pick", blocks(html) { matches(pick, it) }.take(1)))
+            yieldAll(named("row", described(html)))
+            yieldAll(named("ld", data.flatMap { d -> LD_DESCRIPTION.findAll(d).map { DurationReader.unescape(it.groupValues[1]).replace("\\n", "\n").replace("\\r", " ").replace("\\t", " ") }.toList() }))
+            yieldAll(named("item", meta("description").takeIf { metas.any { it["itemprop"].equals("description", ignoreCase = true) } }.orEmpty()))
+            yieldAll(named("block", blocks(html) { it["itemprop"].equals("description", ignoreCase = true) || DESCRIBED.containsMatchIn(it["class"].orEmpty()) || DESCRIBED.containsMatchIn(it["id"].orEmpty()) }.take(4)))
+            yieldAll(named("og", meta("og:description")))
+            yieldAll(named("meta", meta("description")))
         }
-        return sources.map { Descriptions.read(it, title, site) }.firstOrNull { VideoSearchMatcher.tokens(it).size >= 3 }.orEmpty()
     }
 
     /** Czy element ma znacznik, identyfikator i klasy z prostego opisu `div#id.klasa.klasa`. Znacznik jest pod kluczem pustym. */

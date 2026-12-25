@@ -59,6 +59,15 @@ class FilmInfoTest {
         assertTrue(long.length in 1400..1500 && long.endsWith("…"))
     }
 
+    @Test fun labelledRowAndLongerSourceWin() {
+        val text = "Jan Nowak idzie brzegiem wody"
+        assertEquals("$text i hamuje. Potem wraca", read("<div class=\"item\">Description: <em>$text i hamuje.<br>Potem wraca</em></div><div class=\"item\">Tags: <a href=\"/tags/woda/\">woda</a></div>", "<meta property=\"og:description\" content=\"Oglądaj najlepsze filmy w sieci\">").description.replace('\n', ' '))
+        assertEquals("$text i hamuje rower", read("<div class=\"video-description\">$text i hamuje rower</div>", "<script type=\"application/ld+json\">{\"@type\":\"VideoObject\",\"name\":\"$title\",\"description\":\"$text i ham...\"}</script>").description)
+        // Inny tekst nie zastępuje opisu tylko dlatego, że jest dłuższy.
+        assertEquals(text, read("<div class=\"video-description\">$text</div>", "<meta property=\"og:description\" content=\"Oglądaj najlepsze filmy w sieci, codziennie nowe nagrania\">").description)
+        assertEquals(mapOf("row" to text.length, "og" to 0), FilmReader.descriptionSources("<html><head><meta property=\"og:description\" content=\"\"></head><div><b>Opis</b>: $text</div>", title, emptyList(), ""))
+    }
+
     @Test fun repeatedSentencesAreAds() {
         val ad = "Oglądaj najlepsze filmy za darmo"
         val pages = (1..4).map { "Film $it opowiada o wodzie.\n$ad" } + ad

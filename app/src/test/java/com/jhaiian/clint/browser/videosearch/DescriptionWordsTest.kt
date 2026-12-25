@@ -63,9 +63,10 @@ class DescriptionWordsTest {
         check(store)
         store.save()
         check(FilmStore(file).also { it.load() })
-        // Wiersz z 0.9.79, bez ostatniej kolumny.
-        file.writeText(file.readLines().joinToString("\n") { if (it.startsWith("h")) it.substringBeforeLast('\t') else it })
-        assertFalse(FilmStore(file).also { it.load() }.known(film(2), about))
+        // Wiersz z 0.9.80 mógł mieć ucięty opis; reszta danych się liczy.
+        file.writeText(file.readLines().joinToString("\n") { if (it.startsWith("i")) "h" + it.drop(1) else it })
+        val old = FilmStore(file).also { it.load() }
+        assertEquals(listOf(false, true), listOf(old.known(film(2), about), old.known(film(2), setOf(FilmField.PEOPLE))))
         file.delete()
     }
 

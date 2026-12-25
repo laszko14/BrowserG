@@ -170,12 +170,12 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
                     }
                     // Dawny wiersz: skrót, czas, liczba pewnych, tagi.
                     "f" -> if (now - p[2].toLong() in 0..KEEP_MS) list.putIfAbsent(p[1], Entry(p[2].toLong(), FilmInfo(read(p[3] + ";" + p[4])), false))
-                    "g", "h" -> if (now - p[2].toLong() in 0..KEEP_MS) {
+                    "g", "h", "i" -> if (now - p[2].toLong() in 0..KEEP_MS) {
                         val info = FilmInfo(read(p[3]), read(p[4]), read(p[5]), read("0;" + p[6]).names, p[7].replace(LINE, '\n'))
                         // Wiersze „g” (do 0.9.75) mają też nazwy ze stopki strony; długie listy trzeba odczytać od nowa.
-                        if (p[0] == "h" || (info.people.weak.size <= MAX_PEOPLE && info.tags.weak.size <= MAX_UNSURE)) {
-                            // Do 0.9.79 nie zapisywano, czego brakuje, więc pusty opis może znaczyć, że WordPress go nie podał.
-                            val lacks = p.getOrNull(8)?.mapNotNull { FilmField.entries.getOrNull(it - '0') }?.toSet() ?: if (info.description.isEmpty()) setOf(FilmField.DESCRIPTION) else emptySet()
+                        if (p[0] != "g" || (info.people.weak.size <= MAX_PEOPLE && info.tags.weak.size <= MAX_UNSURE)) {
+                            // Do 0.9.80 opisy były ucinane, więc przed szukaniem w nich trzeba je doczytać. Reszta danych jest dobra.
+                            val lacks = if (p[0] != "i") setOf(FilmField.DESCRIPTION) else p.getOrNull(8).orEmpty().mapNotNull { FilmField.entries.getOrNull(it - '0') }.toSet()
                             list.putIfAbsent(p[1], Entry(p[2].toLong(), info, true, lacks))
                         }
                     }
@@ -186,7 +186,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         aliases.clear()
     }
 
-    /** Zapis: wiersz `s` to strona i jej nazwy, kolejne `h` to filmy z numerami nazw, opisem i numerami brakujących pól. */
+    /** Zapis: wiersz `s` to strona i jej nazwy, kolejne `i` to filmy z numerami nazw, opisem i numerami brakujących pól. */
     @Synchronized fun save() {
         if (!changed) return
         // Inaczej dane zapisane przed odczytem pliku by go zastąpiły.
@@ -200,7 +200,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             val films = list.filterValues { it.at >= oldest }.map { (k, e) ->
                 val i = e.info
                 if (!e.full) listOf("f", k, e.at, i.tags.sure, numbers(i.tags.names)).joinToString("\t")
-                else listOf("h", k, e.at, write(i.tags), write(i.people), write(i.studios), numbers(i.channels), i.description.replace('\t', ' ').replace('\r', ' ').replace('\n', LINE), e.lacks.joinToString("") { it.ordinal.toString() }).joinToString("\t")
+                else listOf("i", k, e.at, write(i.tags), write(i.people), write(i.studios), numbers(i.channels), i.description.replace('\t', ' ').replace('\r', ' ').replace('\n', LINE), e.lacks.joinToString("") { it.ordinal.toString() }).joinToString("\t")
             }
             if (films.isNotEmpty()) out.append((listOf("s", id) + index.keys).joinToString("\t")).append('\n').append(films.joinToString("\n")).append('\n')
         }
@@ -327,7 +327,8 @@ internal object FilmQueue {
 internal class FilmFiller(
     private val store: FilmStore,
     private val page: suspend (SearchResult, (Long) -> Unit) -> FetchedBytes = { r, onTime -> LightWork.filmPage(r, onTime) },
-    private val data: suspend (String) -> FetchedBytes = { LightWork.data(it, WordPressFilms.MAX_BYTES) }
+    private val data: suspend (String) -> FetchedBytes = { LightWork.data(it, WordPressFilms.MAX_BYTES) },
+    private val restMs: Long = REST_MS
 ) {
     /** Strony, które odmówiły; do końca tego wyszukiwania ich nie pytamy. */
     val refused = HashSet<String>()
@@ -357,6 +358,8 @@ internal class FilmFiller(
         val pace = SourcePace()
         val times = ArrayList<Long>()
         val queue = ArrayDeque(list.map { Task(it) })
+        // Prośba serwera o przerwę: raz czekamy i próbujemy dalej w wolnym tempie, przy następnej kończymy.
+        var resumeAt = 0L
         var most = 1
         var skipped = 0
         var wordPress: String? = null
@@ -368,6 +371,12 @@ internal class FilmFiller(
             var retry = false
             val note = try {
                 val answer = page(r) { times += it; pace.ok(it) }
+                if (answer.code in BUSY && (resumeAt == 0L || now() < resumeAt)) {
+                    if (resumeAt == 0L) { resumeAt = now() + restMs; notes["rest"] = 1 }
+                    pace.failed()
+                    queue.addFirst(task)
+                    return
+                }
                 if (answer.code in REFUSALS) refused += source
                 if (answer.code !in 200..299) { retry = answer.code >= 500; "http ${answer.code}" } else {
                     val (info, root) = LightWork.read { LightWork.text(answer).let { read(store, r, it, pick) to WordPressFilms.root(it, r.url) } }
@@ -409,6 +418,7 @@ internal class FilmFiller(
             var running = 0
             while (true) {
                 while (finished.tryReceive().isSuccess) running--
+                if (queue.isNotEmpty() && now() < resumeAt) delay(resumeAt - now())
                 val task = if (source !in refused && running < pace.parallel) queue.removeFirstOrNull() else null
                 if (task != null) {
                     if (!mayGive(source, needs(task.film))) { skipped++; continue }
@@ -431,11 +441,12 @@ internal class FilmFiller(
      */
     private suspend fun askWordPress(root: String, sample: SearchResult, known: FilmInfo, films: List<SearchResult>, needs: (SearchResult) -> Set<FilmField>): Set<String> {
         val done = HashSet<String>()
+        val whole = films.any { FilmField.DESCRIPTION in needs(it) }
         val bySlug = films.filter { WordPressFilms.slug(it.url).isNotEmpty() }
         for (part in bySlug.chunked(WordPressFilms.BATCH)) {
             val asked = part + sample
             val posts = try {
-                val answer = data(WordPressFilms.address(root, asked.map { WordPressFilms.slug(it.url) }))
+                val answer = data(WordPressFilms.address(root, asked.map { WordPressFilms.slug(it.url) }, whole))
                 if (answer.code !in 200..299) return done
                 LightWork.read { WordPressFilms.parse(String(answer.bytes, Charsets.UTF_8)) }
             } catch (e: CancellationException) {
@@ -449,7 +460,11 @@ internal class FilmFiller(
             // Pole jest pełne, gdy odpowiedź je podaje albo nie ma go też na stronie filmu.
             val sure = FilmField.entries.filterTo(HashSet()) { it in there || it !in fields(known) }
             if (FilmField.TAGS !in there) return done
-            infos.forEach { (r, info) -> if (r.url != sample.url && needs(r).all { it in sure }) { store.put(r.sourceId, r.url, info, lacks = FilmField.entries.toSet() - sure); done += r.url } }
+            infos.forEach { (r, info) ->
+                // Uciętą zajawkę trzeba będzie doczytać, gdy opis okaże się potrzebny.
+                val whole = if (byUrl[PagePatterns.canonical(r.url)]?.cut == true) sure - FilmField.DESCRIPTION else sure
+                if (r.url != sample.url && needs(r).all { it in whole }) { store.put(r.sourceId, r.url, info, lacks = FilmField.entries.toSet() - whole); done += r.url }
+            }
         }
         return done
     }
@@ -475,6 +490,9 @@ internal class FilmFiller(
         private const val SAMPLE = 6
         /** Od tylu filmów opłaca się pytać WordPressa o wszystkie naraz. */
         private const val MIN_BATCH = 4
+        private const val REST_MS = 10_000L
+        private val BUSY = setOf(429, 503)
+        private fun now() = System.nanoTime() / 1_000_000
         private val REFUSALS = setOf(401, 403, 429, 503)
     }
 }

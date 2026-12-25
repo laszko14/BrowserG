@@ -30,7 +30,7 @@ class FastFilmsTest {
             now++
             most = maxOf(most, now)
             try { page(r, asked.count { it == r.url }).also { onTime(300) } } finally { now-- }
-        }, { throw IOException("no data") })
+        }, { throw IOException("no data") }, restMs = 200)
         filler.read(films, { "" }, { needs }, { r, _ -> done += r.url }, { _, line -> log = line })
         Run(done, most, asked, log, filler)
     }
@@ -38,10 +38,12 @@ class FastFilmsTest {
     @Test fun paceGrowsAndBacksOff() {
         val p = SourcePace()
         assertEquals(2, p.parallel)
-        repeat(20) { p.ok(300) }
+        repeat(2 * SourcePace.STEP) { p.ok(300) }
         assertEquals(SourcePace.MAX to SourcePace.GAP_MS, p.parallel to p.gapMs)
+        repeat(20) { p.ok(300) }
+        assertEquals(SourcePace.MAX to SourcePace.FAST_GAP_MS, p.parallel to p.gapMs)
         p.ok(3_000)
-        assertEquals(3, p.parallel)
+        assertEquals(3 to SourcePace.GAP_MS, p.parallel to p.gapMs)
         p.failed()
         assertEquals(1 to SourcePace.SAFE_GAP_MS, p.parallel to p.gapMs)
         repeat(SourcePace.STEP) { p.ok(300) }
@@ -62,7 +64,12 @@ class FastFilmsTest {
         assertEquals(films.map { it.url }.toSet(), r.done.toSet())
         assertEquals(listOf(1, 2, 2), listOf("-2/", "-3/", "-4/").map { e -> r.asked.count { it.endsWith(e) } })
         val refused = run((1..30).map { film(it) }) { _, _ -> FetchedBytes(429, "", ByteArray(0)) }
-        assertEquals(1, refused.asked.size)
+        assertEquals(2, refused.asked.size)
+        assertEquals(1, run((1..30).map { film(it) }) { _, _ -> FetchedBytes(403, "", ByteArray(0)) }.asked.size)
+        // Po jednej prośbie o przerwę czytanie idzie dalej i żaden film nie przepada.
+        val busy = run(films) { f, n -> if (f.url.endsWith("-2/") && n == 1) FetchedBytes(429, "", ByteArray(0)) else html(f) }
+        assertEquals(films.map { it.url }.toSet(), busy.done.toSet())
+        assertFalse("a" in busy.filler.refused)
         assertTrue("a" in refused.filler.refused)
     }
 
@@ -119,5 +126,12 @@ class FastFilmsTest {
         var s = LearnedSection("https://a.pl/tag/{name}/", last = "https://a.pl/category/{name}/")
         listOf("a", "b", "c").forEach { s = s.failedFor(it) }
         assertEquals("https://a.pl/category/{name}/", s.template)
+    }
+
+    @Test fun cutExcerptIsNotTheWholeDescription() {
+        fun post(excerpt: String, content: String = "") = WordPressFilms.Post("", emptyList(), excerpt, content)
+        assertEquals(listOf(true, true, true, false, false), listOf(post("<p>Długi spacer po [&hellip;]</p>\n"), post("<p>Długi spacer…</p>"), post("Długi spacer&hellip; <a href=\"x\">Czytaj</a></p>"), post("<p>Długi… spacer.</p>"), post("<p>Długi [&hellip;]</p>", "<p>Długi spacer po plaży</p>")).map { it.cut })
+        assertEquals("Długi spacer po plaży z hamulcem", WordPressFilms.info(post("<p>Długi spacer po [&hellip;]</p>", "<p>Długi spacer po plaży z hamulcem</p>"), "x", emptyList()).description)
+        assertTrue(",content&" in WordPressFilms.address("r", listOf("a"), true) && "content" !in WordPressFilms.address("r", listOf("a")))
     }
 }

@@ -165,6 +165,9 @@ internal class VideoSearchController(
     /** Ile pozycji czeka na opis; same tagi i osoby go nie potrzebują, więc czytamy je dopiero na życzenie albo po wybraniu słowa. */
     var descriptionsLeft by mutableStateOf(0)
         private set
+    /** Ile pozycji może mieć opis; razem z [described] pokazuje, w ilu filmach słowa są szukane. */
+    var describable by mutableStateOf(0)
+        private set
     private var descriptionsAsked = false
     private val wantDescriptions: Boolean get() = descriptionsAsked || tagChoice.words.isNotEmpty()
     /** Wybrane tagi i słowa, które ma pozycja o danym kluczu; podpis pod tytułem. */
@@ -519,6 +522,15 @@ internal class VideoSearchController(
     /** Słowa z opisów zaczynające się od [start]. */
     suspend fun wordsLike(start: WordPick): List<TagCount> = described.let { rows -> withContext(Dispatchers.Default) { WordIndex.find(rows, start) } }
 
+    /** Wpisano słowo w oknie tagów: brakujące opisy wczytują się same, na tych samych zasadach co po wybraniu tagu. */
+    fun wordTyped() {
+        if (wantDescriptions || searching || !VideoSearchPrefs.readTags(prefs)) return
+        descriptionsAsked = true
+        moreChecked = false
+        recompute()
+        readForTags()
+    }
+
     /** Otwiera strony wszystkich filmów, których opisu jeszcze nie znamy. */
     fun readDescriptions() {
         descriptionsAsked = true
@@ -656,6 +668,7 @@ internal class VideoSearchController(
         descriptions = emptyMap()
         described = emptyList()
         descriptionsLeft = 0
+        describable = 0
         tagCounts = emptyList()
         matchedTags = emptyMap()
         studioCounts = emptyList()
@@ -856,6 +869,8 @@ internal class VideoSearchController(
             append("\n[merge] enabled=").append(cfg.enabled).append(" criterion=").append(cfg.criterion).append(" title=").append(cfg.titleLevel)
                 .append(" duration=").append(cfg.durationLevel).append(" results=").append(snapshot.size).append(" rows=").append(rows.size).append(" unsure=").append(unsureRows.size).append(" noWords=").append(noWordsRows.size).append(" other=").append(otherRows.size).append(" hidden=").append(totalRows - rows.size)
                 .append(" studios=").append(studioCounts.size).append(" tags=").append(tagCounts.size).append(" thumbHashes=").append(known.size).append(" notSame=").append(notSame.size).append('\n')
+            append("descriptions: known=").append(described.size).append(" of ").append(describable).append(" left=").append(descriptionsLeft).append(" asked=").append(wantDescriptions)
+                .append(" words=").append(wordFilter.size).append(" medianLen=").append(described.map { d -> d.maxOf { it.text.length } }.sorted().let { it.getOrNull(it.size / 2) ?: 0 }).append('\n')
             if (cfg.enabled) {
                 missingHashes(snapshot, known).forEach { append("  ").append(it).append('\n') }
             }
@@ -949,7 +964,7 @@ internal class VideoSearchController(
     /** Po wybraniu tagu albo wpisaniu go przy aktorce raz sprawdza dalsze filmy: po samym szukaniu znane są tagi tylko części z nich. */
     private fun readForTags() {
         // Trwające sprawdzanie po zakończeniu samo tu wróci.
-        if (moreChecked || searching || (tagChoice.isEmpty && request.tags.isEmpty()) || tagJob?.isActive == true || !VideoSearchPrefs.readTags(prefs)) return
+        if (moreChecked || searching || (tagChoice.isEmpty && request.tags.isEmpty() && !descriptionsAsked) || tagJob?.isActive == true || !VideoSearchPrefs.readTags(prefs)) return
         moreChecked = true
         readFilms(auto = false)
     }
@@ -1188,6 +1203,7 @@ internal class VideoSearchController(
                             if (live) 0 else FilmQueue.missing(all.map { it.row }, wantedRequest, closed, Int.MAX_VALUE, Int.MAX_VALUE, aboutToo, useful()).size,
                             matched,
                             all.map { it.row }.let { if (live) it else ResultAggregator.sort(it, mode) },
+                            if (live) 0 else all.count { it.row.proof.confirmed && StudioIndex.fits(it.row, studios) },
                             if (live) emptyList() else all.filter { it.descriptions.isNotEmpty() && it.row.proof.confirmed && StudioIndex.fits(it.row, studios) }.map { it.descriptions },
                             if (live) 0 else FilmQueue.missing(all.map { it.row }, wantedRequest, closed, Int.MAX_VALUE, Int.MAX_VALUE, true, useful()).size
                         )
@@ -1195,7 +1211,7 @@ internal class VideoSearchController(
                     if (!recomputeAgain || live) {
                         rows = view.parts[0]; unsureRows = view.parts[1]; noWordsRows = view.parts[2]; otherRows = view.parts[3]; totalRows = view.total
                         untaggedRows = view.untagged; tagCounts = view.tags; studioCounts = view.studios; tagsLeft = view.left
-                        matchedTags = view.matched; filmRows = view.all; described = view.described; descriptionsLeft = view.descriptionsLeft
+                        matchedTags = view.matched; filmRows = view.all; describable = view.describable; described = view.described; descriptionsLeft = view.descriptionsLeft
                     }
                     // Podczas szukania partie przychodzą jedna po drugiej: wystarczy odświeżyć listę raz na chwilę.
                     if (live && recomputeAgain) delay(LIVE_PAUSE_MS)
@@ -1352,7 +1368,7 @@ internal class VideoSearchController(
 
     /** Gotowy podział listy: potwierdzone, niepotwierdzone, bez szukanych słów, ktoś inny. */
     private class View(val total: Int, val parts: List<List<ResultRow>>, val untagged: List<ResultRow>, val tags: List<TagCount>, val studios: List<TagCount>, val left: Int,
-        val matched: Map<String, List<String>>, val all: List<ResultRow>, val described: List<List<DescriptionText>>, val descriptionsLeft: Int)
+        val matched: Map<String, List<String>>, val all: List<ResultRow>, val describable: Int, val described: List<List<DescriptionText>>, val descriptionsLeft: Int)
 
     private companion object {
         const val MAX_RESULT_HINTS = 30

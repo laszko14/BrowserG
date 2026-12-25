@@ -4,6 +4,15 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.81 (versionCode 90)
+
+- Szukaj wideo, słowa z opisów: po wpisaniu dwóch liter brakujące opisy wczytują się same, a nagłówek grupy pokazuje, z ilu filmów opis jest już znany.
+- Opisy zapamiętane w starszych wersjach były ucinane; teraz są doczytywane w całości, ale dopiero wtedy, gdy szukasz w nich słów.
+- Opis jest czytany też z wiersza „Description:” na stronie filmu, a gdy strona podaje w danych tylko jego początek, brana jest dłuższa wersja.
+- WordPress: przy szukaniu słów pobierana jest cała treść wpisu zamiast ok. 55 pierwszych słów.
+- Strony filmów z szybkich serwerów są czytane częściej. Gdy serwis poprosi o przerwę, wyszukiwarka czeka 10 sekund i próbuje jeszcze raz wolniej, zamiast od razu kończyć.
+- Logi: liczba znanych opisów, a w dokładnym teście strony miejsca, w których jest opis, i jego długość.
+
 # 0.9.80 (versionCode 89)
 
 - Szukaj wideo, okno wytwórni i tagów: po wpisaniu co najmniej dwóch liter pokazuje też słowa z opisów filmów, które się tak zaczynają, np. „ham” znajduje „hamulec” i „hamulcowy”. Wybrane słowo działa jak wybrany tag: wystarczy, że film ma jeden tag albo jedno słowo.

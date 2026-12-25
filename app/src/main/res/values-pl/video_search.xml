@@ -340,7 +340,7 @@
     <string name="video_search_tags_stop">Przerwij wczytywanie filmów</string>
     <string name="video_search_tags_check">Wczytaj pozostałe filmy (%1$d)</string>
     <string name="video_search_tags_none">Nie ma jeszcze tagów ani wytwórni.</string>
-    <string name="video_search_names_words">Słowa z opisów</string>
+    <string name="video_search_names_words">Słowa z opisów (%1$d z %2$d filmów)</string>
     <string name="video_search_select_all">Zaznacz wszystko</string>
     <string name="video_search_select_none">Odznacz wszystko</string>
     <string name="video_search_words_check">Wczytaj opisy pozostałych filmów (%1$d)</string>

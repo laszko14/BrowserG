@@ -10,10 +10,14 @@ import org.json.JSONObject
 internal object WordPressFilms {
     const val BATCH = 40
     const val MAX_BYTES = 1_500_000
+    private val CUT = Regex("(?:\\[?(?:…|&hellip;|&#8230;|\\.\\.\\.)]?)\\s*(?:<a\\b.*)?(?:</p>)?\\s*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val LINK = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
 
-    /** Film z odpowiedzi: adres, klasy wpisu i zajawka. */
-    class Post(val link: String, val classes: List<String>, val excerpt: String)
+    /** Film z odpowiedzi: adres, klasy wpisu i zajawka; [content] tylko wtedy, gdy o nią pytano. */
+    class Post(val link: String, val classes: List<String>, val excerpt: String, val content: String = "") {
+        /** Zajawka jest ucięta, a całej treści nie znamy. */
+        val cut: Boolean get() = content.isEmpty() && CUT.containsMatchIn(excerpt)
+    }
 
     /** Adres interfejsu podany w kodzie strony [html]; null, gdy go nie ma albo prowadzi na inny serwer niż [pageUrl]. */
     fun root(html: String, pageUrl: String): String? = LINK.findAll(html).map { DurationReader.attributes(it.value.drop(5).dropLast(1)) }
@@ -24,7 +28,8 @@ internal object WordPressFilms {
     fun slug(url: String): String = url.substringBefore('#').substringBefore('?').substringAfter("://").trimEnd('/').let { if ('/' in it) it.substringAfterLast('/') else "" }
         .takeIf { s -> s.isNotEmpty() && ',' !in s && '.' !in s && s.any { !it.isDigit() } }.orEmpty()
 
-    fun address(root: String, slugs: List<String>): String = "$root/wp/v2/posts?per_page=100&_fields=link,class_list,excerpt&slug=" + slugs.joinToString(",")
+    /** [whole]: razem z pełną treścią wpisów, bo zajawka ma tylko około 55 pierwszych słów opisu. */
+    fun address(root: String, slugs: List<String>, whole: Boolean = false): String = "$root/wp/v2/posts?per_page=100&_fields=link,class_list,excerpt${if (whole) ",content" else ""}&slug=" + slugs.joinToString(",")
 
     fun parse(json: String): List<Post> = runCatching {
         val a = JSONArray(json)
@@ -35,7 +40,7 @@ internal object WordPressFilms {
                 is JSONObject -> c.keys().asSequence().map { c.optString(it) }.toList()
                 else -> emptyList()
             }
-            Post(o.optString("link"), classes, o.optJSONObject("excerpt")?.optString("rendered").orEmpty())
+            Post(o.optString("link"), classes, o.optJSONObject("excerpt")?.optString("rendered").orEmpty(), o.optJSONObject("content")?.optString("rendered").orEmpty())
         }
     }.getOrDefault(emptyList())
 
@@ -48,7 +53,7 @@ internal object WordPressFilms {
             if (kind != null) names.getValue(kind) += c.substring(cut + 1).replace('-', ' ')
         }
         fun page(kind: SectionKind) = TagReader.clean(names.getValue(kind).filter { it != "uncategorized" }, title).let { PageTags(it, it.size) }
-        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), page(SectionKind.STUDIO), description = Descriptions.read(post.excerpt, title, site))
+        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), page(SectionKind.STUDIO), description = listOf(post.content, post.excerpt).map { Descriptions.read(it, title, site) }.maxBy { it.length })
     }
 
     private fun host(url: String) = url.substringAfter("://", "").substringBefore('/').removePrefix("www.").lowercase()

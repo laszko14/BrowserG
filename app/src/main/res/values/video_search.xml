@@ -340,7 +340,7 @@
     <string name="video_search_tags_stop">Stop loading videos</string>
     <string name="video_search_tags_check">Load remaining videos (%1$d)</string>
     <string name="video_search_tags_none">No tags or studios yet.</string>
-    <string name="video_search_names_words">Words from descriptions</string>
+    <string name="video_search_names_words">Words from descriptions (%1$d of %2$d videos)</string>
     <string name="video_search_select_all">Select all</string>
     <string name="video_search_select_none">Deselect all</string>
     <string name="video_search_words_check">Load remaining descriptions (%1$d)</string>

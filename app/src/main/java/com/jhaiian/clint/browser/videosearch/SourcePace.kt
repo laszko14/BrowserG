@@ -19,11 +19,12 @@ internal class SourcePace {
         if (ms > SLOW_MS && ms > best * SLOW_TIMES) {
             good = 0
             parallel = maxOf(1, parallel - 1)
+            gapMs = maxOf(gapMs, GAP_MS)
             return
         }
         if (++good < STEP) return
         good = 0
-        if (gapMs > GAP_MS) gapMs = maxOf(GAP_MS, gapMs / 2) else if (parallel < MAX) parallel++
+        if (gapMs > GAP_MS) gapMs = maxOf(GAP_MS, gapMs / 2) else if (parallel < MAX) parallel++ else gapMs = maxOf(FAST_GAP_MS, gapMs * 2 / 3)
     }
 
     /** Brak odpowiedzi albo błąd serwera. */
@@ -37,6 +38,8 @@ internal class SourcePace {
         const val START = 2
         const val MAX = 4
         const val GAP_MS = 120L
+        /** Najkrótszy odstęp, dopiero gdy przy [MAX] naraz serwer nadal odpowiada szybko. */
+        const val FAST_GAP_MS = 50L
         const val SAFE_GAP_MS = 1_200L
         /** Po tylu dobrych odpowiedziach z rzędu tempo rośnie o krok. */
         const val STEP = 4

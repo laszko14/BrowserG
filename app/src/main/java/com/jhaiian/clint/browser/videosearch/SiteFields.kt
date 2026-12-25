@@ -11,11 +11,13 @@ internal enum class FilmField { TAGS, PEOPLE, STUDIOS, DESCRIPTION }
  */
 internal data class SiteFields(val at: Long = 0L, val list: Set<FilmField> = emptySet(), val film: Set<FilmField> = emptySet(), val channels: Boolean = false) {
     /** Czy strona filmu na pewno nie podaje [field]. */
-    fun lacks(field: FilmField, now: Long): Boolean = at > 0L && now - at in 0..KEEP_MS && field !in film
+    fun lacks(field: FilmField, now: Long): Boolean = at > 0L && now - at in 0..KEEP_MS && field !in film && (field != FilmField.DESCRIPTION || at >= NEW_DESCRIPTIONS)
 
     fun encode(): String = listOf(at, list.joinToString(","), film.joinToString(","), if (channels) 1 else 0).joinToString("|")
 
     companion object {
+        /** Od 0.9.81 (25.12.2026) opis czytamy też z podpisanego wiersza, więc wcześniejsze „brak opisu” nic nie znaczy. */
+        private const val NEW_DESCRIPTIONS = 1_798_156_800_000L
         const val KEEP_MS = 30L * 24 * 3_600_000L
 
         fun parse(text: String): SiteFields {

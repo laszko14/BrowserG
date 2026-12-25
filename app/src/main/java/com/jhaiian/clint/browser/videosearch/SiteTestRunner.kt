@@ -252,6 +252,7 @@ internal class SiteTester(
             if (code != null) note("$label read sameFilm=$sameFilm slim=${code.read.length} " + (info?.let { i ->
                 "tags=${i.tags.names.size}(sure ${i.tags.sure}) people=${i.people.names.size}(sure ${i.people.sure}) studios=${i.studios.names.size} channels=${i.channels.size} desc=${i.description.length} duration=${i.duration}"
             } ?: "nothing") + " name as=$readAs inDescription=${info != null && StudioNames.mentioned(name, info.description)}")
+            if (code != null && info != null) note("$label description from " + FilmReader.descriptionSources(code.read, title, listOf(source.name, source.host), pick()).entries.joinToString(" ") { "${it.key}=${it.value}" }.ifEmpty { "nothing" })
             FilmTrail(
                 shown = own.isNotEmpty(), inScript = places.any { it.optString("w").startsWith("script") }, fetched = code != null,
                 inCode = code != null && TestJudge.contains(code.full, name), inReadPart = code != null && TestJudge.contains(code.read, name), sameFilm = sameFilm, readAs = readAs,

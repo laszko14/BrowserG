@@ -102,7 +102,7 @@ class PageFrameTest {
             save()
         }
         FilmStore(file).apply { load() }.let { assertTrue(it.known(film(2), setOf(FilmField.PEOPLE))) }
-        file.writeText(file.readText().replace("\nh\t", "\ng\t"))
+        file.writeText(file.readText().replace("\ni\t", "\ng\t"))
         val store = FilmStore(file).apply { load() }
         assertTrue(store.known(film(1), setOf(FilmField.PEOPLE)))
         assertFalse(store.known(film(2), setOf(FilmField.PEOPLE)))
