@@ -4,6 +4,17 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.79 (versionCode 88)
+
+- Szukaj wideo, szybsze tagi: strony filmów jednego serwisu są czytane po 2–4 naraz zamiast po jednej z przerwą. Gdy serwer zwalnia lub zgłasza błąd, wyszukiwarka sama wraca do wolnego tempa, a film, którego strona się nie otworzyła, dostaje drugą próbę.
+- Strony na WordPressie: dane do 40 filmów przychodzą jednym zapytaniem. Gdy strona go nie obsługuje, filmy są otwierane tak jak dotąd.
+- Aktorka z tagiem: strona dostaje też zapytanie „aktorka tag”, a filmy z tej odpowiedzi są sprawdzane najpierw. Film nie jest otwierany, gdy strona i tak nie podaje tego, czego mu brakuje.
+- Aktorka z jednym imieniem: jej dział na stronie potwierdza filmy, jeśli nazywa się dokładnie tak samo i większość tytułów ją wymienia. Samo imię w tytule nadal niczego nie potwierdza.
+- Tag pasuje także wtedy, gdy na stronie ma dłuższą nazwę, inną liczbę albo inny zapis w adresie.
+- Strona, która trzyma tagi w kategoriach, jest pamiętana, więc następne szukanie nie zaczyna od błędnego adresu.
+- Filmy podsunięte pod napisem „nic nie znaleziono” trafiają na listę tylko z własnym dowodem.
+- Dokładny test strony: nazwa w tytule innego filmu nie jest już brana za tekst przy filmie, a log podaje czas pobierania stron filmów.
+
 # 0.9.78 (versionCode 87)
 
 - Szukaj wideo: po wejściu na stronę nad wynikami wyszukiwarka od razu wczytuje dane (tagi, aktorki, wytwórnie) wszystkich znalezionych na niej filmów, bez limitu. Przy „Wszystkich” stronach nadal sama wczytuje część filmów z każdej, a resztę daje przycisk „Wczytaj pozostałe filmy”, też bez limitu.

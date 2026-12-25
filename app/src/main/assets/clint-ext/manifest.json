@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Clint Engine Bridge",
-  "version": "1.12",
+  "version": "1.13",
   "description": "Connects Clint Gecko to the Gecko engine",
   "browser_specific_settings": {
     "gecko": {

@@ -185,7 +185,7 @@ internal class SiteTester(
         note("$kind list joined items=${again.size} inTitle=${again.count { NameMatcher.title(name, it.optString("t")) == NameFit.YES }}")
     }
 
-    private fun same(kind: SectionKind, name: String, value: String) = if (kind == SectionKind.PERSON) NameMatcher.person(name, value) == NameFit.YES else TagIndex.key(name) == TagIndex.key(value)
+    private fun same(kind: SectionKind, name: String, value: String) = if (kind == SectionKind.PERSON) NameMatcher.person(name, value) == NameFit.YES else TagIndex.covers(TagIndex.Wanted(name), value)
 
     /** Zwykłe szukanie, takie jak w wyszukiwarce, razem z działami. Szczegóły dopisuje do logu sam silnik. */
     private suspend fun search(kind: SectionKind, name: String): List<SearchResult> {
@@ -214,12 +214,13 @@ internal class SiteTester(
     private suspend fun code(url: String, label: String): Code? {
         delay(PAUSE_MS)
         pages++
+        val from = System.nanoTime()
         val page = try { GeckoFetch.get(url, "$origin/", FULL_BYTES, truncate = true) } catch (e: CancellationException) { throw e } catch (e: Throwable) {
             note("$label fetch ${e.javaClass.simpleName}: ${e.message?.take(40)}")
             return null
         }
         if (page.code == 429) throw Halt()
-        note("$label fetch code=${page.code} type=${page.type.take(40)} bytes=${page.bytes.size} limit=${LightWork.MAX_PAGE_BYTES}")
+        note("$label fetch code=${page.code} type=${page.type.take(40)} bytes=${page.bytes.size} ms=${(System.nanoTime() - from) / 1_000_000} wp=${WordPressFilms.root(PageText.decode(page.bytes, page.type), url) != null}")
         return if (page.code in 200..299) Code(page.bytes, page.type) else null
     }
 
@@ -240,7 +241,8 @@ internal class SiteTester(
         if (typed != null && ownFilm == null && title.isNotEmpty()) ownFilm = known ?: SearchResult(url, title, "", 0, source.id, source.name, 1f, proof = Proof.UNSURE)
         val code = code(url, label)
         val trail = withContext(Dispatchers.Default) {
-            val own = places.filter { it.optString("w") == "text" && !it.optBoolean("m") }
+            // Tytuł innego filmu z tą nazwą nic nie mówi o tym filmie.
+            val own = places.filter { it.optString("w") == "text" && !it.optBoolean("m") && (it.optString("f").isEmpty() || it.optString("k").isNotEmpty() || it.optBoolean("e")) }
             // Link z samą nazwą mówi więcej niż tytuł innego filmu, w którym ona też jest.
             val link = own.filter { it.optString("f").let { f -> f.isNotEmpty() && f != "other-host" } }.sortedByDescending { it.optBoolean("e") }.firstOrNull { it.optBoolean("e") || "{name" in it.optString("f") }
             val info = code?.let { FilmReader.read(it.read, title, source.name, source.host, pick()) }

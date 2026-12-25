@@ -136,6 +136,11 @@ internal class SearchRequest(val form: SearchForm) {
     /** Drugie zapytanie obok samego nazwiska: ze słowami z tytułu, bo szukany film bywa dalej niż na pierwszych stronach listy. */
     val narrowText: String? get() = if (mode == SearchMode.PERSON && words.text.isNotBlank()) "$siteText ${words.text}" else null
 
+    /** Drugie zapytanie z pierwszym dodanym tagiem: jego filmy najpewniej mają ten tag, więc ich strony czytamy najpierw. */
+    val tagText: String? get() = if (mode == SearchMode.PERSON && narrowText == null) tags.firstOrNull()?.let { "$siteText $it" } else null
+
+    private val wantedTags = java.util.concurrent.ConcurrentHashMap<String, TagIndex.Wanted>()
+
     /** Zapytanie zapasowe, gdy pierwsze nie dało żadnego potwierdzonego filmu: z nazwiskiem zapisanym łącznie. */
     val fallbackText: String? get() {
         if (mode != SearchMode.PERSON || targets.size != 1) return null
@@ -238,8 +243,8 @@ internal class SearchRequest(val form: SearchForm) {
 
     private fun tagProof(tag: String, title: String, labels: List<String>, description: String): Proof {
         val t = VideoSearchMatcher.normalize(tag)
-        val joined = t.replace(" ", "")
-        if (labels.any { VideoSearchMatcher.normalize(it).replace(" ", "") == joined }) return Proof.FIELD
+        val wanted = wantedTags.getOrPut(tag) { TagIndex.Wanted(tag) }
+        if (labels.any { TagIndex.covers(wanted, it) }) return Proof.FIELD
         return if (" $t " in " ${VideoSearchMatcher.normalize(title)} ") Proof.TITLE else if (StudioNames.mentioned(tag, description)) Proof.DESCRIPTION else Proof.UNSURE
     }
 

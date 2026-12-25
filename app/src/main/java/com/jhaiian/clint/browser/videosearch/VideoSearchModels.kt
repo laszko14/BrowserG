@@ -68,7 +68,9 @@ internal data class SearchResult(
     val proof: Proof = Proof.NONE,
     val studios: List<String> = emptyList(),
     /** Numery szukanych nazw ([SearchRequest.targets]), w których działach film był. */
-    val sections: Set<Int> = emptySet()
+    val sections: Set<Int> = emptySet(),
+    /** Strona podała film na zapytanie z tagiem, więc jego stronę warto otworzyć wcześniej. Nie jest zapisywane. */
+    val hinted: Boolean = false
 ) {
 
     /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */

@@ -42,6 +42,14 @@ const cases = [
   ['wytwórnia w JSON-LD', studioLd, undefined, undefined, 0, ['Dobra Wytwórnia']],
 ];
 
+// Napis „nic nie znaleziono” nad polecanymi filmami: [nazwa, treść przed filmami, czy pusto].
+const offered = [
+  ['nic nie znaleziono', '<div class="notfound-videos"><h1>Nothing found</h1><p>Zobacz inne filmy</p></div>', true],
+  ['napis w bloku z filmami', '<div class="notfound-videos">Sorry, no results.</div>', true],
+  ['zwykłe wyniki', '<h1>Wyniki: spacer</h1>', false],
+  ['ukryty napis', '<p style="display:none">No results</p><template><p>No results</p></template>', false],
+];
+
 (async () => {
   const browser = await chromium.launch();
   const failures = [];
@@ -69,6 +77,18 @@ const cases = [
     await page.goto('https://a.com/s/');
     const main = (await page.evaluate(extract)).items.filter((x) => x.g === 0);
     if (main.length !== count || (count !== 30 && main.some((x) => x.u.includes('ads.example')))) failures.push(`${name}: na głównej liście ${main.length}`);
+    await page.close();
+  }
+  for (const [name, before, empty] of offered) {
+    const html = `<html><body>${before}${wp(6, () => 'tag-a')}</body></html>`;
+    const page = await browser.newPage();
+    await page.route('**/*', (r) => r.request().isNavigationRequest() ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }) : r.abort());
+    await page.goto('https://a.com/s/');
+    const back = `(function(){var D=new DOMParser().parseFromString(${JSON.stringify(html).replace(/<\//g, '<\\/')},'text/html');return (function(document,location,window,getComputedStyle){return ${extract};})(D,new URL('https://a.com/s/'),{},function(){return {visibility:'visible',display:'block'};});})()`;
+    for (const [how, code] of [['karta', extract], ['w tle', back]]) {
+      const r = await page.evaluate(code);
+      if (r.none !== empty || r.items.length !== 6) failures.push(`${name} (${how}): none=${r.none} filmów ${r.items.length}`);
+    }
     await page.close();
   }
   await browser.close();

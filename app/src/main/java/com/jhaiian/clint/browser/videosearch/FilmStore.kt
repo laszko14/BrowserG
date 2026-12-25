@@ -1,13 +1,14 @@
 package com.jhaiian.clint.browser.videosearch
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /** Dane filmu z listy wyników i z jego strony razem, bez menu serwisu. */
@@ -30,6 +31,8 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
     private val menus = HashMap<String, Map<FilmField, Set<String>>>()
     /** Strona → działy ze stron jej filmów, od najdawniej widzianych. */
     private val sections = HashMap<String, LinkedHashMap<String, SectionAddress>>()
+    /** Strona → nazwa tagu i jej zapis w adresie, gdy się różnią (klucze [TagIndex.key]). */
+    private val aliases = HashMap<String, Map<String, Set<String>>>()
     private var loaded = false
     private var changed = false
 
@@ -58,7 +61,20 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             SectionMemory.offer(sourceId, a)
         }
         while (list.size > MAX_SECTIONS) list.remove(list.keys.first())
+        aliases.remove(sourceId)
         changed = true
+    }
+
+    /** Inne zapisy tagów strony: lista podaje bywa skrót z adresu działu, a strona filmu pełną nazwę. */
+    private fun aliases(sourceId: String): Map<String, Set<String>> = aliases.getOrPut(sourceId) {
+        val out = HashMap<String, HashSet<String>>()
+        sections[sourceId]?.values.orEmpty().filter { it.kind == SectionKind.TAG }.forEach { a ->
+            val name = TagIndex.key(a.name)
+            val address = TagIndex.key(SectionPatterns.label(a.url))
+            // Sam numer w adresie niczego nie mówi.
+            if (name.isNotEmpty() && address.any { it.isLetter() } && name != address) { out.getOrPut(name) { HashSet() } += address; out.getOrPut(address) { HashSet() } += name }
+        }
+        out
     }
 
     private fun entry(r: SearchResult): Entry? = sites[r.sourceId]?.get(key(r.url))
@@ -104,6 +120,12 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         val persons = people.mapTo(HashSet()) { VideoSearchMatcher.normalize(it) }
         val tags = merge(FilmField.TAGS, r.tags, info?.tags ?: PageTags.NONE, MAX_UNSURE) { TagIndex.key(it) }
             .filter { StudioNames.key(it) !in taken && VideoSearchMatcher.normalize(it) !in persons }.take(MAX_TAGS)
+            .let { list ->
+                val keys = list.mapTo(HashSet()) { TagIndex.key(it) }
+                val other = aliases(r.sourceId)
+                // Szukany tag pod innym zapisem dopisujemy tak, jak go wpisano, więc pasuje do niego i ocena, i zawężanie.
+                list + asked.filter { a -> TagIndex.key(a).let { k -> k !in keys && other[k].orEmpty().any { it in keys } } }
+            }
         return FilmLabels(tags, people, studios, Descriptions.finish(info?.description.orEmpty(), menu(r.sourceId, FilmField.DESCRIPTION)),
             settled = pages >= MIN_PAGES || (info?.people?.weak.isNullOrEmpty() && page.weak.isEmpty()))
     }
@@ -154,6 +176,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             }
         }
         menus.clear()
+        aliases.clear()
     }
 
     /** Zapis: wiersz `s` to strona i jej nazwy, kolejne `h` to filmy z numerami nazw i opisem. */
@@ -182,6 +205,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         sites.clear()
         sections.clear()
         menus.clear()
+        aliases.clear()
         changed = false
         runCatching { file.delete() }
         runCatching { old?.delete() }
@@ -237,6 +261,8 @@ internal object FilmQueue {
         if (row.proof == Proof.OTHER) return out
         if (row.members.all { it.tags.isEmpty() }) out += FilmField.TAGS
         if (row.proof == Proof.UNSURE) {
+            // Bez potwierdzonej osoby reszta nic nie zmieni, a pojedynczego imienia nie potwierdzi ani tytuł, ani opis.
+            if (request.mode == SearchMode.PERSON && onlyPeopleHelp(row, request)) return out + FilmField.PEOPLE
             when (request.mode) {
                 SearchMode.PERSON -> out += FilmField.PEOPLE
                 SearchMode.STUDIO -> out += FilmField.STUDIOS
@@ -250,11 +276,22 @@ internal object FilmQueue {
         return out
     }
 
+    private fun onlyPeopleHelp(row: ResultRow, request: SearchRequest): Boolean {
+        val open = request.targets.indices.filter { i -> row.members.none { m -> i in m.sections || request.judgeOne(i, m.title, m.people, m.tags).confirmed } }
+        return if (request.anyTarget) open.size == request.targets.size && open.all { single(request.targets[it]) } else open.any { single(request.targets[it]) }
+    }
+
+    private fun single(name: String) = VideoSearchMatcher.tokens(name).size == 1
+
+    /** Czego brakuje każdemu filmowi z [rows] (po adresie). */
+    fun needsByFilm(rows: List<ResultRow>, request: SearchRequest): Map<String, Set<FilmField>> =
+        rows.flatMap { row -> needs(row, request).let { n -> row.members.map { it.url to n } } }.toMap()
+
     /** Ile pozycji listy może mieć dane ze stron filmów; bez filmów o kimś innym i ze stron [skipSources]. */
     fun total(rows: List<ResultRow>, skipSources: Set<String>): Int = rows.count { row -> row.proof != Proof.OTHER && row.members.any { it.sourceId !in skipSources } }
 
     /**
-     * Po jednym filmie na pozycję, której czegoś brakuje: najpierw te, których ocena może się zmienić, potem reszta w kolejności
+     * Po jednym filmie na pozycję, której czegoś brakuje: najpierw te, których ocena może się zmienić (na początku filmy z zapytania z tagiem), potem reszta w kolejności
      * listy, najwyżej [perSource] z jednej strony. [useful]: czy strona tego filmu może dać brakujące dane i nie była czytana.
      */
     fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: Int, total: Int, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> =
@@ -263,7 +300,7 @@ internal object FilmQueue {
     fun missing(rows: List<ResultRow>, request: SearchRequest, skipSources: Set<String>, perSource: (String) -> Int, total: Int, useful: (SearchResult, Set<FilmField>) -> Boolean): List<SearchResult> {
         val used = HashMap<String, Int>()
         val out = ArrayList<SearchResult>()
-        for (row in rows.sortedBy { if (it.proof.confirmed) 1 else 0 }) {
+        for (row in rows.sortedBy { row -> if (row.proof.confirmed) 2 else if (row.members.any { it.hinted }) 0 else 1 }) {
             if (out.size >= total) break
             val needs = needs(row, request)
             if (needs.isEmpty()) continue
@@ -275,45 +312,143 @@ internal object FilmQueue {
     }
 }
 
-/** Otwiera strony filmów (sam HTML, bez obrazków) i zapisuje ich dane. Różne serwisy naraz, jeden po kolei z przerwą. */
-internal class FilmFiller(private val store: FilmStore) {
+/**
+ * Otwiera strony filmów (sam HTML, bez obrazków) i zapisuje ich dane. Różne serwisy naraz, a jeden serwis w tempie [SourcePace].
+ * [page] pobiera stronę filmu, [data] odpowiedź interfejsu WordPressa; oba są podmieniane w testach.
+ */
+internal class FilmFiller(
+    private val store: FilmStore,
+    private val page: suspend (SearchResult, (Long) -> Unit) -> FetchedBytes = { r, onTime -> LightWork.filmPage(r, onTime) },
+    private val data: suspend (String) -> FetchedBytes = { LightWork.data(it, WordPressFilms.MAX_BYTES) }
+) {
     /** Strony, które odmówiły; do końca tego wyszukiwania ich nie pytamy. */
     val refused = HashSet<String>()
+    /** Ile stron filmów serwisu odczytano i ile z nich podało dane pole. */
+    private val given = ConcurrentHashMap<String, FieldCounts>()
 
-    /** [pick]: wskazany przez użytkownika opis danej strony. [onDone] dostaje film i jego długość (0: strona jej nie podaje, null: nie odczytano). */
-    suspend fun read(films: List<SearchResult>, pick: (String) -> String, onDone: (SearchResult, Int?) -> Unit, onLog: (String, String) -> Unit) {
-        coroutineScope { films.groupBy { it.sourceId }.values.map { list -> async { readSource(list, pick(list[0].sourceId), onDone, onLog) } }.awaitAll() }
+    private class FieldCounts { @Volatile var pages = 0; val fields = ConcurrentHashMap<FilmField, Int>() }
+
+    private class Task(val film: SearchResult) { var tries = 0 }
+
+    /** Czy otwarcie kolejnego filmu tej strony ma sens dla [needs]: po [SAMPLE] filmach bez żadnego z tych pól już nie. */
+    fun mayGive(sourceId: String, needs: Set<FilmField>): Boolean = given[sourceId].let { g -> g == null || g.pages < SAMPLE || needs.any { (g.fields[it] ?: 0) > 0 } }
+
+    /**
+     * [pick]: wskazany przez użytkownika opis danej strony. [needs]: czego brakuje filmowi. [onDone] dostaje film i jego długość
+     * (0: strona jej nie podaje, null: nie odczytano).
+     */
+    suspend fun read(films: List<SearchResult>, pick: (String) -> String, needs: (SearchResult) -> Set<FilmField>, onDone: (SearchResult, Int?) -> Unit, onLog: (String, String) -> Unit) {
+        coroutineScope { films.groupBy { it.sourceId }.values.map { list -> async { readSource(list, pick(list[0].sourceId), needs, onDone, onLog) } }.awaitAll() }
     }
 
-    private suspend fun readSource(list: List<SearchResult>, pick: String, onDone: (SearchResult, Int?) -> Unit, onLog: (String, String) -> Unit) {
+    private suspend fun readSource(list: List<SearchResult>, pick: String, needs: (SearchResult) -> Set<FilmField>, onDone: (SearchResult, Int?) -> Unit, onLog: (String, String) -> Unit) {
+        val source = list[0].sourceId
+        val from = System.nanoTime()
         val notes = LinkedHashMap<String, Int>()
-        val counts = IntArray(4)
-        for ((i, r) in list.withIndex()) {
-            if (i > 0) delay(Random.nextLong(PAUSE_MS, PAUSE_MS * 2))
+        val counts = given.getOrPut(source) { FieldCounts() }
+        val pace = SourcePace()
+        val times = ArrayList<Long>()
+        val queue = ArrayDeque(list.map { Task(it) })
+        var most = 1
+        var skipped = 0
+        var wordPress: String? = null
+        var first: Pair<SearchResult, FilmInfo>? = null
+
+        suspend fun open(task: Task) {
+            val r = task.film
             var duration: Int? = null
+            var retry = false
             val note = try {
-                val page = LightWork.filmPage(r)
-                if (page.code in REFUSALS) refused += r.sourceId
-                if (page.code !in 200..299) "http ${page.code}" else {
-                    val info = withContext(Dispatchers.Default) { read(store, r, LightWork.text(page), pick) }
+                val answer = page(r) { times += it; pace.ok(it) }
+                if (answer.code in REFUSALS) refused += source
+                if (answer.code !in 200..299) { retry = answer.code >= 500; "http ${answer.code}" } else {
+                    val (info, root) = LightWork.read { LightWork.text(answer).let { read(store, r, it, pick) to WordPressFilms.root(it, r.url) } }
                     if (info == null) "other page" else {
                         duration = info.duration
-                        listOf(info.tags.names, info.people.names, info.studios.names).forEachIndexed { n, l -> if (l.isNotEmpty()) counts[n]++ }
-                        if (info.description.isNotEmpty()) counts[3]++
+                        counts.pages++
+                        fields(info).forEach { counts.fields.merge(it, 1, Int::plus) }
+                        if (first == null) { first = r to info; wordPress = root }
                         "ok"
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                retry = true
                 e.message?.take(20) ?: "error"
+            }
+            if (retry && source !in refused) {
+                pace.failed()
+                if (task.tries++ == 0) { notes.merge("retry", 1, Int::plus); queue.addLast(task); return }
             }
             notes.merge(note, 1, Int::plus)
             onDone(r, duration)
-            if (r.sourceId in refused) break
         }
-        onLog(list[0].sourceId, "video pages: " + notes.entries.joinToString(", ") { "${it.key} x${it.value}" } + " tags=${counts[0]} people=${counts[1]} studios=${counts[2]} desc=${counts[3]}")
+
+        if (queue.size >= MIN_BATCH) {
+            open(queue.removeFirst())
+            val root = wordPress
+            val sample = first
+            if (root != null && sample != null && source !in refused) {
+                val got = askWordPress(root, sample.first, sample.second, queue.map { it.film }, needs)
+                if (got.isNotEmpty()) queue.removeAll { it.film.url in got }
+                notes["wp"] = got.size
+                list.forEach { if (it.url in got) onDone(it, null) }
+            }
+        }
+        coroutineScope {
+            val finished = Channel<Unit>(Channel.UNLIMITED)
+            var running = 0
+            while (true) {
+                while (finished.tryReceive().isSuccess) running--
+                val task = if (source !in refused && running < pace.parallel) queue.removeFirstOrNull() else null
+                if (task != null) {
+                    if (!mayGive(source, needs(task.film))) { skipped++; continue }
+                    running++
+                    most = maxOf(most, running)
+                    launch { try { open(task) } finally { finished.trySend(Unit) } }
+                    delay(Random.nextLong(pace.gapMs, pace.gapMs * 3 / 2))
+                } else if (running == 0) break
+                else { finished.receive(); running-- }
+            }
+        }
+        fun count(f: FilmField) = counts.fields[f] ?: 0
+        onLog(source, "video pages: " + notes.entries.joinToString(", ") { "${it.key} x${it.value}" } + " tags=${count(FilmField.TAGS)} people=${count(FilmField.PEOPLE)} studios=${count(FilmField.STUDIOS)} desc=${count(FilmField.DESCRIPTION)}" +
+            " skipped=$skipped parallel=$most medianMs=${times.sorted().getOrNull(times.size / 2) ?: 0} totalMs=${(System.nanoTime() - from) / 1_000_000}")
     }
+
+    /**
+     * Pyta WordPressa o wszystkie filmy [films] naraz i zapamiętuje te, którym jego odpowiedź daje wszystko, czego brakuje.
+     * [sample] z danymi [known] ze swojej strony pokazuje, czego w odpowiedzi nie ma. Zwraca adresy filmów, których nie trzeba już otwierać.
+     */
+    private suspend fun askWordPress(root: String, sample: SearchResult, known: FilmInfo, films: List<SearchResult>, needs: (SearchResult) -> Set<FilmField>): Set<String> {
+        val done = HashSet<String>()
+        val bySlug = films.filter { WordPressFilms.slug(it.url).isNotEmpty() }
+        for (part in bySlug.chunked(WordPressFilms.BATCH)) {
+            val asked = part + sample
+            val posts = try {
+                val answer = data(WordPressFilms.address(root, asked.map { WordPressFilms.slug(it.url) }))
+                if (answer.code !in 200..299) return done
+                LightWork.read { WordPressFilms.parse(String(answer.bytes, Charsets.UTF_8)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                return done
+            }
+            val byUrl = posts.associateBy { PagePatterns.canonical(it.link) }
+            val infos = LightWork.read { asked.mapNotNull { r -> byUrl[PagePatterns.canonical(r.url)]?.let { r to WordPressFilms.info(it, r.title, listOf(r.sourceName)) } } }
+            val there = infos.flatMapTo(HashSet()) { fields(it.second) }
+            // Pole jest pełne, gdy odpowiedź je podaje albo nie ma go też na stronie filmu.
+            val sure = FilmField.entries.filterTo(HashSet()) { it in there || it !in fields(known) }
+            if (FilmField.TAGS !in there) return done
+            infos.forEach { (r, info) -> if (r.url != sample.url && needs(r).all { it in sure }) { store.put(r.sourceId, r.url, info); done += r.url } }
+        }
+        return done
+    }
+
+    private fun fields(info: FilmInfo): Set<FilmField> = setOfNotNull(
+        FilmField.TAGS.takeIf { info.tags.names.isNotEmpty() }, FilmField.PEOPLE.takeIf { info.people.names.isNotEmpty() },
+        FilmField.STUDIOS.takeIf { info.studios.names.isNotEmpty() || info.channels.isNotEmpty() }, FilmField.DESCRIPTION.takeIf { info.description.isNotEmpty() })
 
     companion object {
         /** Czyta kod strony filmu [r] i zapamiętuje wynik, także pusty; null, gdy to strona o czymś innym. */
@@ -329,7 +464,9 @@ internal class FilmFiller(private val store: FilmStore) {
             return info
         }
 
-        private const val PAUSE_MS = 700L
+        private const val SAMPLE = 6
+        /** Od tylu filmów opłaca się pytać WordPressa o wszystkie naraz. */
+        private const val MIN_BATCH = 4
         private val REFUSALS = setOf(401, 403, 429, 503)
     }
 }

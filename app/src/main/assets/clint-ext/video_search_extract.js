@@ -12,6 +12,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     var BAD_IMG = /(logo|sprite|icon|avatar|favicon|emoji|spacer|blank|pixel|badge|flag)[^/]*\.(png|jpe?g|gif|svg|webp)|\.(svg|mp4|webm|m4v|mov)(\?|#|$)/i;
     var NEXT_TEXT = /^\s*(next|next page|następna|nastepna|następna strona|nastepna strona|dalej|starsze|older|weiter|nächste|suivant|siguiente|successivo|próxima|далее|следующая|»|›|>|>>|→|⟩|❯)\s*$/i;
     var MORE_TEXT = /^\s*(\+\s*)?(pokaż więcej|pokaz wiecej|załaduj więcej|zaladuj wiecej|wczytaj więcej|więcej wyników|wiecej wynikow|więcej filmów|więcej|load more|show more|more results|see more|view more|more videos|load more videos|mehr laden|mehr anzeigen|plus de résultats|voir plus|cargar más|ver más|carica altri|mostra altri|carregar mais|ещё|показать ещё|загрузить ещё)\s*(…|\.\.\.)?\s*$/i;
+    var NONE_TEXT = /(no results|no matches|nothing found|nothing matched|no videos (were )?found|\b0 results|brak wyników|brak wynikow|nie znaleziono|keine ergebnisse|aucun résultat|sin resultados|no se encontraron|nessun risultato|nenhum resultado|ничего не найдено)/i;
     var PAGER = /(pagination|paginat|pager|paging|page-numbers|pagenav|page-nav|pages|stronicow)/i;
     // Nazwy działów w adresach i klasach: osoby, tagi, wytwórnie i kanały (bywają wytwórniami). Muszą odpowiadać VideoSearchSections.kt.
     var PERSON_SECTION = /^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$/i;
@@ -732,6 +733,21 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         try { return performance.getEntriesByType('navigation')[0].responseStatus || 0; } catch (e) { return 0; }
     }
 
+    /** Czy strona pisze nad listą, że nic nie znalazła; filmy pod takim napisem są tylko polecane. */
+    function nothingFound() {
+        var nodes = document.querySelectorAll('h1, h2, h3, h4, p, [class*="notfound" i], [class*="not-found" i], [class*="no-result" i], [class*="noresult" i], [class*="nothing" i]');
+        for (var i = 0; i < nodes.length && i < 400; i++) {
+            var el = nodes[i];
+            if (el.closest('header nav, footer, script, template, noscript, [hidden]') || !(document.defaultView ? visible(el) : !/display\s*:\s*none/i.test(el.getAttribute('style') || ''))) continue;
+            var text = '';
+            // Tekst samego napisu, bez filmów, które bywają w tym samym bloku.
+            for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 || !(n.querySelector && n.querySelector('img, a[href]'))) text += ' ' + (n.textContent || '');
+            text = clean(text);
+            if (text.length < 200 && NONE_TEXT.test(text)) return true;
+        }
+        return false;
+    }
+
     var pg = pager();
     var items = extract();
     var heading = document.querySelector('h1');
@@ -740,6 +756,6 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         rs: document.readyState, code: httpCode(), url: location.href, title: document.title || '', items: items, next: findNext(pg),
         pl: pg.links, cur: pg.cur, more: findMore(), doc: window.__bgvsDoc, quiet: Date.now() - (window.__bgvsMut || 0),
         hd: heading ? clean(heading.textContent).slice(0, 150) : '', sl: wantedLinks(), ix: indexLinks(),
-        wp: isWordPress(), lz: lazyCount(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
+        wp: isWordPress(), lz: lazyCount(), none: nothingFound(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
     };
 };

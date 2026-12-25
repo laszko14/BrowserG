@@ -1098,6 +1098,9 @@ internal class VideoSearchEngine(
         val candidates = ArrayList<Pair<String, SearchResult>>()
         val batchKeys = HashSet<String>()
         val raised = ArrayList<KnownVideo>()
+        val hinted = ArrayList<SearchResult>()
+        // Przy „nic nie znaleziono” strona podsuwa inne filmy; liczą się tylko z własnym dowodem.
+        val offered = extra == null && data.optBoolean("none") && (0 until items.length()).none { i -> items.optJSONObject(i)?.optString("t").orEmpty().let { VideoSearchMatcher.hasAll(c.query, it) || NameMatcher.title(c.query, it) != NameFit.NO } }
         val channels = SiteFieldsStore.get(prefs, c.source.id).channels
         val section = extra?.takeIf { it.trusted }?.target ?: ExtraList.NO_TARGET
         val ownList = ResultFilter.mostlyOwn((0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("u")?.takeIf { u -> u.isNotEmpty() } }, c.source.host)
@@ -1110,6 +1113,7 @@ internal class VideoSearchEngine(
             if (!batchKeys.add(key)) continue
             if (key in c.seen) {
                 if (section >= 0 && o.optInt("g") == 0) c.known[key]?.takeIf { it.sections.add(section) }?.let { raised += it }
+                if (extra?.hint == true) c.known[key]?.takeIf { it.shown && it.result.proof == Proof.UNSURE && !it.result.hinted }?.let { it.result = it.result.copy(hinted = true); hinted += it.result }
                 continue
             }
             if (ResultFilter.isJunk(itemUrl, c.source.host, o.optInt("g"), ownList)) {
@@ -1123,11 +1127,11 @@ internal class VideoSearchEngine(
             val studios = studiosOf(o, c.source, channels)
             val tags = VideoSearchPrefs.strings(o.optJSONArray("k")).filter { t -> studios.none { StudioNames.same(it, t) } }
             if (c.request.sorted) {
-                val side = o.optInt("g") > 0
+                val side = o.optInt("g") > 0 || offered
                 val sections = if (section >= 0 && !side) setOf(section) else emptySet()
                 val judged = c.request.judge(title, people, tags, sections, side, studios)
                 if (judged == null) { c.seen += key; continue }
-                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, studios, sections)
+                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, studios, sections, hinted = extra?.hint == true)
                 c.known[key] = KnownVideo(result, side, false).also { it.sections += sections }
                 candidates += key to result
                 continue
@@ -1142,6 +1146,7 @@ internal class VideoSearchEngine(
             candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, studios = studios)
         }
         c.lastJunk = junk
+        if (hinted.isNotEmpty()) listener.onUpdate(hinted)
         if (c.request.sorted) return fresh to deliver(c, candidates, raised, limitTotal, listener, shown)
         val room = (limitTotal - c.found).coerceAtLeast(0)
         val accepted = candidates.sortedByDescending { it.second.score }.take(room)
@@ -1219,10 +1224,11 @@ internal class VideoSearchEngine(
         if (c.request.mode == SearchMode.TITLE) return out
         c.results = data
         c.request.narrowText?.let { out += ExtraList("words", ExtraList.NO_TARGET, it, c.source.urlFor(it, 1), once = true) }
+        c.request.tagText?.let { out += ExtraList("tag", ExtraList.NO_TARGET, it, c.source.urlFor(it, 1), once = true, hint = true) }
         if (VideoSearchPrefs.useSections(prefs)) {
             val manual = c.source.sectionTemplate(kind)
             val learned = VideoSearchPrefs.section(prefs, c.source.id, kind)
-            val template = manual.ifEmpty { learned.template.takeUnless { SectionPatterns.otherKind(it, kind) }.orEmpty() }
+            val template = manual.ifEmpty { learned.last.ifEmpty { learned.template }.takeUnless { SectionPatterns.otherKind(it, kind) }.orEmpty() }
             if (template.isNotEmpty()) {
                 names.forEachIndexed { i, n ->
                     val built = SectionPatterns.urlFor(template, n)
@@ -1260,6 +1266,10 @@ internal class VideoSearchEngine(
         val data = c.results ?: return emptyList()
         val kind = SectionKind.of(c.request.mode)
         if (SectionMemory.missing(c.source.id, kind, x.name)) return emptyList()
+        val saved = VideoSearchPrefs.section(prefs, c.source.id, kind).template
+        // Zawiódł wzorzec użyty ostatnio, a nie zwykły dla tej strony: najpierw ten zwykły.
+        if (x.template.isNotEmpty() && saved.isNotEmpty() && saved != x.template && !SectionPatterns.otherKind(saved, kind))
+            return listOf(ExtraList("${x.label}a", x.target, x.name, SectionPatterns.urlFor(saved, x.name), saved, learned = true))
         val bad = PagePatterns.canonical(x.address)
         val found = discover(t, c, listener, data, kind, searchFurther = true, only = x.target, skip = bad)
         val refused = c.lastChallenge || c.lastCode in REFUSED
@@ -1384,14 +1394,20 @@ internal class VideoSearchEngine(
             c.known[PagePatterns.canonical(o.optString("u"))]?.side == false ||
                 c.request.judgeOne(x.target, o.optString("t"), VideoSearchPrefs.strings(o.optJSONArray("a")), VideoSearchPrefs.strings(o.optJSONArray("k")), studiosOf(o, c.source, true)).confirmed
         }
+        // Dział osoby z dokładnie tą nazwą, w którym większość tytułów ją wymienia, to jej lista. Bez tego aktorka z jednym imieniem nie miałaby żadnego dowodu.
+        if (!x.trusted && SectionKind.of(c.request.mode) == SectionKind.PERSON && main.count { NameMatcher.title(x.name, it.optString("t")) != NameFit.NO } * 2 > main.size) x.trusted = true
         if (!x.trusted) log(c, listener, "${x.label} list not confirmed")
         else if (x.learned) {
             val kind = SectionKind.of(c.request.mode)
-            val saved = VideoSearchPrefs.section(prefs, c.source.id, kind).template
+            val before = VideoSearchPrefs.section(prefs, c.source.id, kind)
+            val saved = before.template
             // Dział innego rodzaju albo spoza zapamiętanego wzorca jest dobry tylko dla tej nazwy.
             val general = x.template.isNotEmpty() && !SectionPatterns.otherKind(x.template, kind) && (saved.isEmpty() || saved == x.template || SectionPatterns.otherKind(saved, kind))
             if (general) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, LearnedSection(x.template))
-            else if (x.base.isNotEmpty()) SectionMemory.put(c.source.id, kind, x.name, x.base)
+            else {
+                if (x.base.isNotEmpty()) SectionMemory.put(c.source.id, kind, x.name, x.base)
+                if (x.template.isNotEmpty() && !SectionPatterns.otherKind(x.template, kind) && before.last != x.template) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, before.copy(last = x.template))
+            }
         }
         return true
     }
@@ -1405,6 +1421,7 @@ internal class VideoSearchEngine(
         val saved = VideoSearchPrefs.section(prefs, c.source.id, kind)
         // Liczą się tylko niepowodzenia zapamiętanego wzorca, nie adresu znalezionego przed chwilą.
         if (saved.template.isNotEmpty() && saved.template == x.template) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, saved.failedFor(x.name))
+        else if (saved.last.isNotEmpty() && saved.last == x.template) VideoSearchPrefs.saveSection(prefs, c.source.id, kind, saved.copy(last = ""))
     }
 
     /** Żaden film nie jest potwierdzony: jedno dodatkowe zapytanie z nazwiskiem zapisanym łącznie. */

@@ -87,6 +87,9 @@ internal object SectionPatterns {
         return template.takeIf { isValid(it) && VideoSearchMatcher.tokens(urlFor(it, name)) == VideoSearchMatcher.tokens(url.substringBefore('#').substringBefore('?')) }
     }
 
+    /** Nazwa działu zapisana w adresie [url], bez numeru na końcu lub początku. */
+    fun label(url: String): String = last(url).let { p -> if (p.size > 1 && p.last().all { it.isDigit() }) p.dropLast(1) else if (p.size > 1 && p.first().all { it.isDigit() }) p.drop(1) else p }.joinToString(" ")
+
     /** Czy link może być działem, a nie wyszukiwarką strony. */
     fun usable(url: String): Boolean = segments(url).let { p -> p.size >= 2 && p.none { SEARCH.matches(it) } }
 
@@ -121,11 +124,15 @@ internal object SectionPatterns {
 internal data class SectionAddress(val kind: SectionKind, val name: String, val url: String)
 
 /** Czego aplikacja nauczyła się o działach jednej strony. Bez nazwisk: nieudane próby są liczone po skrótach. */
-internal data class LearnedSection(val template: String = "", val failed: Set<Int> = emptySet(), val retryAt: Long = 0L) {
+internal data class LearnedSection(
+    val template: String = "", val failed: Set<Int> = emptySet(), val retryAt: Long = 0L,
+    /** Wzorzec, który ostatnio zadziałał zamiast [template] (np. tagi są kategoriami); od niego zaczyna się następne szukanie. */
+    val last: String = ""
+) {
     /** Dział nie istnieje dla tej nazwy. Wzorzec odpada dopiero, gdy zawiódł dla [MAX_FAILED] różnych nazw z rzędu. */
     fun failedFor(name: String): LearnedSection {
         val next = failed + VideoSearchMatcher.normalize(name).hashCode()
-        return if (next.size >= MAX_FAILED) LearnedSection() else copy(failed = next)
+        return if (next.size >= MAX_FAILED) LearnedSection(last) else copy(failed = next)
     }
 
     companion object {
@@ -140,14 +147,14 @@ internal object SectionStore {
     fun get(raw: String?, id: String, kind: SectionKind): LearnedSection = runCatching {
         val o = JSONObject(raw ?: return LearnedSection()).optJSONObject(id)?.optJSONObject(kind.key) ?: return LearnedSection()
         val failed = o.optJSONArray("f")
-        LearnedSection(o.optString("t"), (0 until (failed?.length() ?: 0)).map { failed!!.getInt(it) }.toSet(), o.optLong("r"))
+        LearnedSection(o.optString("t"), (0 until (failed?.length() ?: 0)).map { failed!!.getInt(it) }.toSet(), o.optLong("r"), o.optString("l"))
     }.getOrDefault(LearnedSection())
 
     fun put(raw: String?, id: String, kind: SectionKind, value: LearnedSection?): String {
         val root = runCatching { JSONObject(raw ?: "{}") }.getOrDefault(JSONObject())
         val site = root.optJSONObject(id) ?: JSONObject()
         if (value == null || value == LearnedSection()) site.remove(kind.key)
-        else site.put(kind.key, JSONObject().put("t", value.template).put("f", JSONArray(value.failed.toList())).put("r", value.retryAt))
+        else site.put(kind.key, JSONObject().put("t", value.template).put("f", JSONArray(value.failed.toList())).put("r", value.retryAt).put("l", value.last))
         if (site.length() == 0) root.remove(id) else root.put(id, site)
         return root.toString()
     }

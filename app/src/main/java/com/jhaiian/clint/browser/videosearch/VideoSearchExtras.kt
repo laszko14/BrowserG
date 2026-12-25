@@ -13,7 +13,9 @@ internal class ExtraList(
     /** Nazwę działu potwierdza tekst linku albo spis strony, a nie sam adres. */
     val named: Boolean = false,
     /** Adres znaleziony przed chwilą na stronie: gdy zawiedzie, nie ma już czego szukać. */
-    val fresh: Boolean = false
+    val fresh: Boolean = false,
+    /** Zapytanie z tagiem: jego filmy mają pierwszeństwo przy czytaniu stron filmów. */
+    val hint: Boolean = false
 ) {
     val address: String = next.orEmpty()
     /** Dział okazał się zły albo go nie ma i nie szukano jeszcze innego. */

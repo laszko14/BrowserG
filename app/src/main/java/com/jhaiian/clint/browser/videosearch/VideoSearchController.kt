@@ -849,7 +849,7 @@ internal class VideoSearchController(
     /** Uzupełnienia pokazanych już wyników: późniejsze miniatury i długości oraz potwierdzenie osoby przez jej dział. */
     private fun onUpdate(changed: List<SearchResult>) {
         val byKey = changed.associateBy { it.sourceId + "\n" + it.url }
-        results = results.map { r -> byKey[r.sourceId + "\n" + r.url]?.let { r.copy(thumbUrl = it.thumbUrl, durationSec = it.durationSec, score = it.score, proof = it.proof, sections = it.sections) } ?: r }
+        results = results.map { r -> byKey[r.sourceId + "\n" + r.url]?.let { r.copy(thumbUrl = it.thumbUrl, durationSec = it.durationSec, score = it.score, proof = it.proof, sections = it.sections, hinted = it.hinted) } ?: r }
         recompute()
     }
 
@@ -922,7 +922,8 @@ internal class VideoSearchController(
     private fun useful(): (SearchResult, Set<FilmField>) -> Boolean {
         val now = System.currentTimeMillis()
         val fields = HashMap<String, SiteFields>()
-        return { r, needs -> !filmStore.known(r, needs) && fields.getOrPut(r.sourceId) { SiteFieldsStore.get(prefs, r.sourceId) }.let { f -> needs.any { !f.lacks(it, now) } } }
+        val filler = filmFiller
+        return { r, needs -> !filmStore.known(r, needs) && filler.mayGive(r.sourceId, needs) && fields.getOrPut(r.sourceId) { SiteFieldsStore.get(prefs, r.sourceId) }.let { f -> needs.any { !f.lacks(it, now) } } }
     }
 
     /**
@@ -949,6 +950,7 @@ internal class VideoSearchController(
             val skip = pausedSources() + filler.refused + stoppedSources
             val asked = request
             val whole = all || chosenIds != null || enabledIds.size == 1
+            val needs = withContext(Dispatchers.Default) { FilmQueue.needsByFilm(list, asked) }
             val (films, start) = withContext(Dispatchers.Default) {
                 val missing = FilmQueue.missing(list, asked, skip, Int.MAX_VALUE, Int.MAX_VALUE, useful())
                 val total = FilmQueue.total(list, skip)
@@ -967,7 +969,7 @@ internal class VideoSearchController(
             val durations = HashMap<String, Int>()
             try {
                 coroutineScope {
-                    filler.read(films, ::descriptionHint, onDone = { r, sec ->
+                    filler.read(films, ::descriptionHint, { needs[it.url].orEmpty() }, onDone = { r, sec ->
                         if (sec != null) durations[r.url] = sec
                         read++
                         // Film, którego strona się nie otworzyła, zostaje do wczytania.

@@ -73,6 +73,9 @@ internal object TagIndex {
         }
     }
 
+    /** Czy [tag] strony to szukany [wanted]: ta sama nazwa albo dłuższa z tymi słowami („plaża” i „plaża nocą”). */
+    fun covers(wanted: Wanted, tag: String): Boolean = stems(tag).let { t -> wanted.words.isNotEmpty() && (t.joinToString("") == wanted.key || (t.size > wanted.words.size && t.containsAll(wanted.words))) }
+
     /** Tagi i tytuły jednej pozycji przygotowane do wielu porównań. */
     class Prepared(val row: ResultRow) {
         // Liczone dopiero przy porównaniu: podczas szukania nikt o to nie pyta.
