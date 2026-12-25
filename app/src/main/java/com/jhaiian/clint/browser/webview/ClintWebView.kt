@@ -1,6 +1,7 @@
 package com.jhaiian.clint.browser.webview
 
 import com.jhaiian.clint.browser.adtest.AdTest
+import com.jhaiian.clint.browser.delegates.showTabSwapStopped
 import com.jhaiian.clint.browser.logs.LogPages
 import com.jhaiian.clint.util.LocaleHelper
 import com.jhaiian.clint.browser.markers.markersSafely
@@ -204,6 +205,7 @@ class ClintWebView(
     private var lastFailedUrl: String? = null
     // New-window request seen by onLoadRequest just before onNewSession: (uri, hasUserGesture, uptime ms).
     private var lastNewWindowRequest: Triple<String, Boolean, Long>? = null
+    private val tabSwapGuard = TabSwapGuard()
     private var awaitingRealLoad = false
     private var homeShown = false
     var progress: Int = 0
@@ -529,6 +531,7 @@ class ClintWebView(
     }
 
     private fun doLoad(url: String, keepSession: Boolean = false): Boolean {
+        tabSwapGuard.onOwnNavigation()
         invalidateWebPress()
         if (isClintHomeUrl(url)) {
             if (keepSession) return false
@@ -606,6 +609,7 @@ class ClintWebView(
     }
 
     fun reload(bypassCache: Boolean = false) {
+        tabSwapGuard.onOwnNavigation()
         invalidateWebPress()
         if (isClintHomeUrl(currentUrl)) return
         if (recoverIfNeeded()) return
@@ -634,11 +638,13 @@ class ClintWebView(
     fun canGoBack(): Boolean = canGoBackState
     fun canGoForward(): Boolean = canGoForwardState
     fun goBack() {
+        tabSwapGuard.onOwnNavigation()
         invalidateWebPress()
         if (!destroyed && session.isOpen) session.goBack()
     }
 
     fun goForward() {
+        tabSwapGuard.onOwnNavigation()
         invalidateWebPress()
         if (!destroyed && session.isOpen) session.goForward()
     }
@@ -1091,7 +1097,7 @@ class ClintWebView(
         ): GeckoResult<AllowOrDeny>? {
             fun result(deny: Boolean, branch: String): GeckoResult<AllowOrDeny> {
                 markersSafely { markersObserver?.onLoadRequest(this@ClintWebView, request, deny, branch) }
-                markersSafely { AdTest.onLoadRequest(this@ClintWebView, request, deny) }
+                markersSafely { AdTest.onLoadRequest(this@ClintWebView, request, deny, stopped = branch == TabSwapGuard.TAB_SWAP) }
                 return GeckoResult.fromValue(if (deny) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
             }
             if (request.uri == pendingLongShotLocaleUri) return GeckoResult.fromValue(AllowOrDeny.ALLOW)
@@ -1103,7 +1109,13 @@ class ClintWebView(
             }
             if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
                 lastNewWindowRequest = Triple(request.uri, request.hasUserGesture, android.os.SystemClock.uptimeMillis())
+                tabSwapGuard.onWindowRequested(android.os.SystemClock.elapsedRealtime())
                 return result(false, "NEW_WINDOW")
+            }
+            if (tabSwapGuard.stopsNavigation(currentUrl, request.uri, request.hasUserGesture, request.isDirectNavigation, android.os.SystemClock.elapsedRealtime()) && tabSwapGuardEnabled()) {
+                val activity = findActivity() as? com.jhaiian.clint.browser.MainActivity
+                ClintGecko.main.post { activity?.showTabSwapStopped(this@ClintWebView, request.uri) }
+                return result(true, TabSwapGuard.TAB_SWAP)
             }
             val client = webViewClient ?: return result(false, "NO_WEB_CLIENT")
             val deny = runCatching {
@@ -1129,6 +1141,7 @@ class ClintWebView(
                 androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
                     .getBoolean("popup_require_user_gesture", true)
             ) return reject("NO_USER_GESTURE")
+            tabSwapGuard.windowRejection(currentUrl, uri, android.os.SystemClock.elapsedRealtime())?.takeIf { tabSwapGuardEnabled() }?.let { return reject(it) }
             val extensionsFirst = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean("popup_extensions_first", true)
             val trusted = extensionsFirst && com.jhaiian.clint.extensions.ClintExtensions.hasRequestBlocker(isPrivate)
@@ -1743,6 +1756,9 @@ class ClintWebView(
         }
         if (isWindowActive() && !paused) activateSession()
     }
+
+    private fun tabSwapGuardEnabled(): Boolean =
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(TabSwapGuard.PREF, true)
 
     private fun trackPopup(popup: ClintPopupWindow) {
         pendingPopups.add(popup)

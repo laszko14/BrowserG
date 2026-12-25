@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_swap_title">Nie pozwalaj reklamom podmieniać karty</string>
+    <string name="tab_swap_summary">Gdy strona otworzy okno i zaraz sama przejdzie na obcą stronę, karta zostaje na miejscu. Nie otwierają się też powtórzone okna ani kopie tej samej strony.</string>
+    <string name="tab_swap_stopped">Reklama chciała podmienić kartę</string>
+</resources>

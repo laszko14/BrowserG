@@ -4,6 +4,15 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.90 (versionCode 99)
+
+Reklama nie podmieni karty, z której otwierasz film.
+
+- Gdy strona otworzy okno i w ciągu 5 sekund sama, bez dotknięcia, chce przejść na obcą stronę, przeglądarka ją zatrzymuje. Karta zostaje na miejscu, a pasek na dole ma „Otwórz” na wypadek pomyłki.
+- Drugie takie samo okno w ciągu sekundy i kopia bieżącej strony nie otwierają się.
+- Wyłącznik „Nie pozwalaj reklamom podmieniać karty” jest w ustawieniach obok „Pozwól rozszerzeniom obsługiwać wyskakujące okna”, domyślnie włączony.
+- Test reklam i okien pokazuje, czy podmiana karty doszła do skutku, rozpoznaje więcej sieci i nie nazywa przejętego filmu zwykłym linkiem.
+
 # 0.9.89 (versionCode 98)
 
 Test reklam i okien: menu z trzema kropkami, „Logi”, „Test reklam i okien”.

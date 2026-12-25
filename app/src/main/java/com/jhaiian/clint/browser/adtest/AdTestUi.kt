@@ -31,6 +31,7 @@ import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.logs.LogFiles
 import com.jhaiian.clint.browser.logs.shareLog
 import com.jhaiian.clint.browser.webview.ClintGecko
+import com.jhaiian.clint.browser.webview.TabSwapGuard
 import com.jhaiian.clint.crash.CrashHandler
 import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.extensions.ExtensionStatus
@@ -115,13 +116,13 @@ internal fun MainActivity.beginAdTest() {
         return
     }
     result = null
-    AdTest.start(tab.webView, page, prefs.getBoolean("popup_extensions_first", true))
+    AdTest.start(tab.webView, page, prefs.getBoolean("popup_extensions_first", true), prefs.getBoolean(TabSwapGuard.PREF, true))
 }
 
 private fun MainActivity.finishAdTest() {
     val app = applicationContext
     val settings = listOf(
-        "Rozszerzenia obsługują okna: ${yesNo(prefs.getBoolean("popup_extensions_first", true))}, blokada okien bez dotknięcia: ${yesNo(prefs.getBoolean("popup_require_user_gesture", true))}",
+        "Rozszerzenia obsługują okna: ${yesNo(prefs.getBoolean("popup_extensions_first", true))}, blokada okien bez dotknięcia: ${yesNo(prefs.getBoolean("popup_require_user_gesture", true))}, blokada podmiany karty: ${yesNo(prefs.getBoolean(TabSwapGuard.PREF, true))}",
         "Włączone dodatki: " + ClintExtensions.extensions.toList().filter { it.status == ExtensionStatus.ON }.joinToString { it.name }.ifEmpty { "żadne" }
     )
     AdTest.stop { data ->

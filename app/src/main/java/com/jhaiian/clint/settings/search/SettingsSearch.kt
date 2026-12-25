@@ -412,6 +412,7 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
             extras = listOf(R.string.popup_alert_style_dialog, R.string.popup_alert_style_snackbar)
         )
         item(R.string.pref_popup_extensions_first_title, R.string.pref_popup_extensions_first_summary, R.string.pref_category_navigation, icon = Icons.Filled.Extension)
+        item(R.string.tab_swap_title, R.string.tab_swap_summary, R.string.pref_category_navigation, icon = Icons.Filled.Tab)
     }
 
     page(DEST_BROWSER, R.string.browser_settings, Icons.Filled.Explore) {

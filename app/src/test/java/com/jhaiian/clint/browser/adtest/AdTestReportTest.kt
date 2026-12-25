@@ -80,6 +80,20 @@ class AdTestReportTest {
     }
 
     @Test
+    fun `film z linku i podmiana karty to nie zwykly link`() {
+        // Układ z leakslove.com: jedno dotknięcie, dwa skrypty, dwa okna i dwie podmiany.
+        val windows = listOf(WindowEvent(7000, page, true), WindowEvent(7100, page, true).apply { fate = WindowFate.BLOCKED; blockReason = "REPEATED_WINDOW" })
+        val moves = listOf(MoveEvent(7050, "go.whitetrafsa.com", false).apply { fate = MoveFate.STOPPED }, MoveEvent(7150, "s.smartfloralab.com", false).apply { fate = MoveFate.LOADED })
+        val result = report(windows, listOf(tap(6900, link = page), open(6990, page, scripts = listOf(page)), open(7090, page, scripts = listOf(page))), moves)
+        assertEquals(listOf(AdTestReport.Cause.SWAP, AdTestReport.Cause.SWAP), result.findings.map { it.cause })
+        val text = result.text(emptyList())
+        assertTrue(text.contains("Próby podmiany karty na reklamę: 2, udane: 1."))
+        assertTrue(text.contains("Sieci reklamowe: Stripchat, ExoClick."))
+        assertTrue(text.contains("drugie takie samo okno"))
+        assertTrue(text.contains("zatrzymane przez przeglądarkę"))
+    }
+
+    @Test
     fun `tresc raportu`() {
         val window = WindowEvent(12_000, "losowe.xyz", true).apply {
             fate = WindowFate.OPENED_FOR_ADDONS
@@ -94,13 +108,13 @@ class AdTestReportTest {
                 PageNote("ad", 3000, host = "a.magsrv.com", kind = "frame", place = "bottom", element = "iframe", width = 300, height = 100),
                 PageNote("hook", 1000, scripts = listOf("cdn.popads.net/pop.js"), how = "click")
             ),
-            listOf(MoveEvent(12_500, "podmiana.xyz", true), MoveEvent(30_000, "", true, app = "market"))
+            listOf(MoveEvent(12_500, "podmiana.xyz", false), MoveEvent(30_000, "", true, app = "market"))
         ).text(listOf("nagłówek"))
         assertTrue(text.contains("1. 0:12  otwarte bez pytania, potem zamknięte przez dodatek"))
         assertTrue(text.contains("Dokąd: losowe.xyz -> syndication.exoclick.com (ExoClick)"))
         assertTrue(text.contains("Kto: cdn.popads.net/pop.js (PopAds) <- kod wpisany w samą stronę"))
         assertTrue(text.contains("2. 0:20  zablokowane przez przeglądarkę (strona nie czekała na dotknięcie)"))
-        assertTrue(text.contains("reklama podmieniła kartę"))
+        assertTrue(text.contains("tuż po otwarciu okna: podmiana na reklamę"))
         assertTrue(text.contains("ramka z a.magsrv.com (ExoClick), 300x100, przyklejone na dole"))
     }
 

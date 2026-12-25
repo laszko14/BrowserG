@@ -1,0 +1,67 @@
+package com.jhaiian.clint.browser.webview
+
+import com.jhaiian.clint.browser.adtest.AdNetworks
+import java.net.URI
+import java.net.URISyntaxException
+
+/**
+ * Pilnuje jednej karty przed sztuczką reklam: po dotknięciu strona otwiera film w nowym oknie, a starą kartę
+ * zamienia na reklamę. Rozpoznaje ją po przejściu na obcą stronę bez dotknięcia, tuż po otwarciu okna.
+ * Czas [now] to zegar w ms, który nie cofa się. Bez Androida, żeby dało się to sprawdzić testem.
+ */
+internal class TabSwapGuard {
+    private var windowAt = NEVER
+    private var lastWindow = ""
+    private var lastWindowAt = NEVER
+
+    /** Strona prosi o nowe okno, także takie, które potem zostanie odrzucone. */
+    fun onWindowRequested(now: Long) {
+        windowAt = now
+    }
+
+    /** Użytkownik albo aplikacja sama zmienia stronę w karcie, więc następne przejścia nie są podmianą. */
+    fun onOwnNavigation() {
+        windowAt = NEVER
+    }
+
+    /** Czy zatrzymać przejście karty ze strony [page] na [target]. */
+    fun stopsNavigation(page: String?, target: String, touched: Boolean, direct: Boolean, now: Long): Boolean {
+        if (touched || direct) {
+            onOwnNavigation()
+            return false
+        }
+        if (windowAt == NEVER || now - windowAt > WATCH_MS) return false
+        val from = webHost(page) ?: return false
+        val to = webHost(target) ?: return false
+        return !AdNetworks.sameSite(from, to)
+    }
+
+    /** Powód odrzucenia okna [uri] otwieranego przez stronę [page] albo null. */
+    fun windowRejection(page: String?, uri: String, now: Long): String? {
+        if (webHost(uri) == null) return null
+        if (page != null && uri.substringBefore('#') == page.substringBefore('#')) return PAGE_COPY
+        val repeated = uri == lastWindow && now - lastWindowAt <= REPEAT_MS && lastWindowAt != NEVER
+        lastWindow = uri
+        lastWindowAt = now
+        return if (repeated) REPEATED_WINDOW else null
+    }
+
+    companion object {
+        const val PREF = "tab_swap_guard"
+        const val TAB_SWAP = "TAB_SWAP"
+        const val PAGE_COPY = "PAGE_COPY"
+        const val REPEATED_WINDOW = "REPEATED_WINDOW"
+        private const val NEVER = Long.MIN_VALUE
+        private const val WATCH_MS = 5000L
+        private const val REPEAT_MS = 1000L
+
+        private val SCHEME = Regex("^https?://", RegexOption.IGNORE_CASE)
+
+        /** Nazwa serwera zwykłej strony. Adres z niedozwolonymi znakami też ją ma, więc wystarcza początek. */
+        private fun webHost(url: String?): String? {
+            if (url == null || !SCHEME.containsMatchIn(url)) return null
+            val base = url.takeWhile { it != '?' && it != '#' }.split('/').take(3).joinToString("/")
+            return try { URI(base).host?.lowercase() } catch (_: URISyntaxException) { null }
+        }
+    }
+}

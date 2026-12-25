@@ -10,6 +10,7 @@ internal class AdTestReport(private val data: AdTestData) {
         COVER("dotknięcie trafiło w niewidoczną nakładkę"),
         STOLEN_LINK("dotknięcie zwykłego linku zostało przejęte"),
         STOLEN_TAP("skrypt wykorzystał dotknięcie strony"),
+        SWAP("dotknięcie linku przejęła reklama: link otworzyła w nowym oknie, żeby podmienić starą kartę"),
         LINK("zwykły link, który otwiera się w nowym oknie"),
         UNKNOWN("po dotknięciu, ale strona nie zdradziła, co je wykorzystało")
     }
@@ -58,7 +59,7 @@ internal class AdTestReport(private val data: AdTestData) {
             !touch -> Cause.ALONE
             tap == null -> if (open != null) Cause.STOLEN_TAP else Cause.UNKNOWN
             // Link pokazany na stronie, który otwiera dokładnie to, dokąd prowadzi, nie jest przejęciem dotknięcia.
-            ownLink && tap.layer.isEmpty() -> Cause.LINK
+            ownLink && tap.layer.isEmpty() -> if (open != null && data.moves.any { it.app.isEmpty() && !it.touch && it.at - window.at in -OPEN_AFTER_MS..SWAP_MS }) Cause.SWAP else Cause.LINK
             tap.layer.isNotEmpty() -> Cause.COVER
             tap.link.isNotEmpty() -> Cause.STOLEN_LINK
             open != null -> Cause.STOLEN_TAP
@@ -68,7 +69,7 @@ internal class AdTestReport(private val data: AdTestData) {
     }
 
     /** Karta zmieniła stronę tuż obok otwarcia okna: reklama podmienia starą kartę, a film otwiera w nowej. */
-    private fun swapped(move: MoveEvent) = move.app.isEmpty() && data.windows.any { kotlin.math.abs(it.at - move.at) <= SWAP_MS }
+    private fun swapped(move: MoveEvent) = move.app.isEmpty() && !move.touch && data.windows.any { move.at - it.at in -OPEN_AFTER_MS..SWAP_MS }
 
     fun summary(): List<String> = buildList {
         val opened = findings.count { it.window.fate.opened }
@@ -82,8 +83,12 @@ internal class AdTestReport(private val data: AdTestData) {
         ads.groupingBy { it.cause }.eachCount().maxByOrNull { it.value }?.let { (cause, count) -> add("Najczęstszy powód: ${cause.label} ($count z ${findings.size}).") }
         ads.mapNotNull { it.culprit(data.page) }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.let { (script, _) -> add("Okna otwiera: ${scriptText(script)}.") }
         data.moves.filter { it.app.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { add("Próby otwarcia innej aplikacji: ${it.size}.") }
-        data.moves.count(::swapped).takeIf { it > 0 }?.let { add("Reklama podmieniła też kartę ze stroną ($it).") }
-        val networks = adHosts.map { AdNetworks.of(it.host)?.name ?: it.host }.distinct()
+        val swaps = data.moves.filter(::swapped)
+        if (swaps.isNotEmpty()) {
+            val loaded = swaps.count { it.fate == MoveFate.LOADED }
+            add("Próby podmiany karty na reklamę: ${swaps.size}, udane: $loaded.")
+        }
+        val networks = (adHosts.map { it.host } + swaps.map { it.host }).map { AdNetworks.of(it)?.name ?: it }.distinct()
         if (networks.isNotEmpty()) add("Sieci reklamowe: ${networks.take(5).joinToString()}${if (networks.size > 5) " i ${networks.size - 5} innych" else ""}.")
         val through = adHosts.filter { it.blocked < it.all }.size
         if (adHosts.isNotEmpty()) add("Serwery reklam: ${adHosts.size}, z tego całkiem zablokowane ${adHosts.size - through}.")
@@ -98,6 +103,7 @@ internal class AdTestReport(private val data: AdTestData) {
             add("Okna otwierają się bez pytania, bo włączone jest „Pozwól rozszerzeniom obsługiwać wyskakujące okna”. Po wyłączeniu przeglądarka zapyta o każde.")
         }
         val site = AdNetworks.site(data.page)
+        if (!data.swapGuard && data.moves.any(::swapped)) add("Włącz „Nie pozwalaj reklamom podmieniać karty” w ustawieniach.")
         val rules = buildList {
             if (ads.any { it.window.fate.opened && !AdNetworks.sameSite(it.window.host, data.page) }) add("*\$popup,3p,domain=$site")
             ads.mapNotNull { it.culprit(data.page) }.map(::hostOf).filter { !AdNetworks.sameSite(it, data.page) && !AdNetworks.isLibrary(it) }
@@ -128,7 +134,7 @@ internal class AdTestReport(private val data: AdTestData) {
         section("OKNA ZATRZYMANE PRZED PRZEGLĄDARKĄ (dodatek albo silnik)", stoppedEarly.map { "${time(it.at)}  ${it.host.ifEmpty { "bez adresu" }}, otwierał: ${scripts(it)}" })
         section("ZMIANY STRONY W KARCIE I INNE APLIKACJE", data.moves.map { move ->
             val what = if (move.app.isNotEmpty()) "próba otwarcia aplikacji (${move.app}:)" else "przejście na ${named(move.host)}"
-            "${time(move.at)}  $what, ${if (move.touch) "po dotknięciu" else "bez dotknięcia"}" + if (swapped(move)) ", razem z oknem: reklama podmieniła kartę" else ""
+            "${time(move.at)}  $what, ${if (move.touch) "po dotknięciu" else "bez dotknięcia"}" + (if (swapped(move)) ", tuż po otwarciu okna: podmiana na reklamę" else "") + if (move.app.isEmpty()) "; ${move.fate.label}" else ""
         })
         section("PYTANIA I ZGODY", data.notes.filter { it.type == "ask" }.map {
             val what = if (it.how == "notifications") "zgoda na powiadomienia" else "okienko strony (${it.how})"
@@ -210,7 +216,7 @@ internal class AdTestReport(private val data: AdTestData) {
         private const val OPEN_AFTER_MS = 500L
         private const val TAP_BEFORE_MS = 3000L
         private const val TAP_AFTER_MS = 50L
-        private const val SWAP_MS = 3000L
+        private const val SWAP_MS = 5000L
         private const val MAX_HOSTS = 60
         private const val MAX_TAPS = 60
 
@@ -218,6 +224,8 @@ internal class AdTestReport(private val data: AdTestData) {
 
         fun blockReason(reason: String) = when (reason) {
             "NO_USER_GESTURE" -> "strona nie czekała na dotknięcie"
+            "REPEATED_WINDOW" -> "drugie takie samo okno"
+            "PAGE_COPY" -> "kopia tej samej strony"
             "FULLSCREEN_GUARD" -> "trwał pełny ekran"
             "FULLSCREEN_EXIT_GUARD" -> "tuż po wyjściu z pełnego ekranu"
             "NOT_TAKEN" -> "pełny ekran albo otwarcie w innej aplikacji"

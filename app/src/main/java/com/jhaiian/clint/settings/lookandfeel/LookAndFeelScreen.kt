@@ -84,7 +84,8 @@ fun LookAndFeelScreen(
     onExitConfirmationConfirmed: (String) -> Unit,
     onBackCloseTabSelected: (String) -> Unit,
     onPopupAlertStyleSelected: (String) -> Unit,
-    onPopupExtensionsFirstRowClicked: () -> Unit
+    onPopupExtensionsFirstRowClicked: () -> Unit,
+    onTabSwapGuardRowClicked: () -> Unit
 ) {
     val colors = LocalClintColors.current
     val intensityEnabled = ThemeSwatchUtils.isSurfaceIntensityEnabled(state.theme, state.accent)
@@ -375,6 +376,17 @@ fun LookAndFeelScreen(
                 onClick = onPopupExtensionsFirstRowClicked,
                 trailing = {
                     ClintSwitch(checked = state.popupExtensionsFirst)
+                }
+            )
+            RowDivider(colors.divider)
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.Tab,
+                title = stringResource(R.string.tab_swap_title),
+                summary = stringResource(R.string.tab_swap_summary),
+                colors = colors,
+                onClick = onTabSwapGuardRowClicked,
+                trailing = {
+                    ClintSwitch(checked = state.tabSwapGuard)
                 }
             )
         }

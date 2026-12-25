@@ -27,7 +27,8 @@ class LookAndFeelUiState(
     initialExitConfirmation: String,
     initialBackCloseTab: String,
     initialPopupAlertStyle: String,
-    initialPopupExtensionsFirst: Boolean
+    initialPopupExtensionsFirst: Boolean,
+    initialTabSwapGuard: Boolean
 ) {
     var theme by mutableStateOf(initialTheme)
     var accent by mutableStateOf(initialAccent)
@@ -50,6 +51,7 @@ class LookAndFeelUiState(
     var backCloseTab by mutableStateOf(initialBackCloseTab)
     var popupAlertStyle by mutableStateOf(initialPopupAlertStyle)
     var popupExtensionsFirst by mutableStateOf(initialPopupExtensionsFirst)
+    var tabSwapGuard by mutableStateOf(initialTabSwapGuard)
 
     var openDialog by mutableStateOf<LookAndFeelDialog?>(null)
 }

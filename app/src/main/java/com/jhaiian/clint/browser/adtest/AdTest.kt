@@ -32,7 +32,7 @@ internal object AdTest {
     var startedElapsed = 0L
         private set
 
-    private class Run(val view: ClintWebView, val page: String, val addonsFirst: Boolean) {
+    private class Run(val view: ClintWebView, val page: String, val addonsFirst: Boolean, val swapGuard: Boolean) {
         val startedAt = System.currentTimeMillis()
         val windows = mutableListOf<WindowEvent>()
         val moves = mutableListOf<MoveEvent>()
@@ -49,9 +49,9 @@ internal object AdTest {
     private var run: Run? = null
 
     /** [view]: karta ze zwykłą stroną, nie prywatna. */
-    fun start(view: ClintWebView, page: String, addonsFirst: Boolean) {
+    fun start(view: ClintWebView, page: String, addonsFirst: Boolean, swapGuard: Boolean) {
         if (run != null) return
-        val current = Run(view, page, addonsFirst)
+        val current = Run(view, page, addonsFirst, swapGuard)
         run = current
         startedElapsed = SystemClock.elapsedRealtime()
         windowCount = 0
@@ -85,7 +85,7 @@ internal object AdTest {
         done(
             AdTestData(
                 current.page, current.startedAt, System.currentTimeMillis(), current.windows, current.moves,
-                current.notes.sortedBy { it.at }, current.traffic.values.toList(), current.gap, current.addonsFirst
+                current.notes.sortedBy { it.at }, current.traffic.values.toList(), current.gap, current.addonsFirst, current.swapGuard
             )
         )
     }
@@ -119,7 +119,7 @@ internal object AdTest {
     private fun hostOf(uri: String) = Uri.parse(uri).host?.lowercase().orEmpty()
 
     /** Pytanie silnika o wczytanie adresu w karcie testu albo w jej oknie. */
-    fun onLoadRequest(view: ClintWebView, request: GeckoSession.NavigationDelegate.LoadRequest, deny: Boolean) {
+    fun onLoadRequest(view: ClintWebView, request: GeckoSession.NavigationDelegate.LoadRequest, deny: Boolean, stopped: Boolean) {
         val current = run ?: return
         val popup = current.popups[view.session]
         if (popup == null && view !== current.view) return
@@ -136,12 +136,24 @@ internal object AdTest {
         } else if (popup == null && current.loaded && !request.isDirectNavigation && current.moves.size < MAX_EVENTS) {
             val host = hostOf(request.uri)
             if (!web) current.moves += MoveEvent(now, "", request.hasUserGesture, scheme)
-            else if (!deny && !AdNetworks.sameSite(host, current.page)) current.moves += MoveEvent(now, host, request.hasUserGesture)
+            else if ((!deny || stopped) && !AdNetworks.sameSite(host, current.page)) {
+                current.moves += MoveEvent(now, host, request.hasUserGesture).apply { if (stopped) fate = MoveFate.STOPPED }
+            }
         }
     }
 
     fun onLocation(view: ClintWebView, url: String) {
-        val popup = run?.popups?.get(view.session) ?: return
+        val current = run ?: return
+        if (view === current.view) {
+            val fate = when {
+                url.startsWith("moz-extension:") -> MoveFate.ADDON
+                url.startsWith("http") && !AdNetworks.sameSite(hostOf(url), current.page) -> MoveFate.LOADED
+                else -> return
+            }
+            current.moves.lastOrNull { it.app.isEmpty() && it.fate == MoveFate.STAYED }?.fate = fate
+            return
+        }
+        val popup = current.popups[view.session] ?: return
         if (url.startsWith("http")) visit(popup, url)
     }
 

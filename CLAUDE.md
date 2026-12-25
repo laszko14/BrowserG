@@ -15,6 +15,7 @@ Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 
 - `browser/MainActivity.kt`, `MainScreen.kt`, `MainUiState.kt`: ekran przeglądarki. Logika jest w `browser/delegates/` jako funkcje rozszerzające `MainActivity`.
 - `browser/webview/ClintWebView.kt`, `ClintGecko.kt`: sesje Gecko i most do stron.
+- `browser/webview/TabSwapGuard.kt`: blokada podmiany karty przez reklamę oraz powtórzonych okien (wołana z `ClintWebView`), pasek „Otwórz”: `browser/delegates/MainTabSwapDelegate.kt`.
 - `browser/QuickPlayFab.kt`: pływający guzik Play z menu po przytrzymaniu (lista multimediów, oznaczanie strony).
 - `browser/markers/`: znaczniki filmów, tagi, lista oznaczonych, TestLab.
 - `browser/logs/`: okno „Logi” i zapis działania przeglądarki do pliku. Wpisy: `BrowserLogs.kt` (`event`, `error`, `problem`, `Result.logged`), plik i limit: `LogStore.kt`, filtr adresów: `LogLine.kt`, pomiary aplikacji: `LogMonitors.kt` i `StallWatch.kt`, opis raportów awarii: `CrashSummary.kt`, dane silnika: `LogEngine.kt` oraz `logs.js`, `logs_probe.js` i `experiments/diagnostics/` w `assets/clint-ext/` (test: `node tests/logs/verify-logs.cjs`). Nie wpisuj tam adresów ani treści komunikatów.

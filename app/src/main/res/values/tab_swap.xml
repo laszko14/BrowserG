@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_swap_title">Stop ads from swapping tabs</string>
+    <string name="tab_swap_summary">When a page opens a window and right after that moves itself to another site, the tab stays where it was. Repeated windows and copies of the same page do not open either.</string>
+    <string name="tab_swap_stopped">An ad tried to replace the tab</string>
+</resources>

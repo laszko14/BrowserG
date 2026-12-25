@@ -1,4 +1,5 @@
 package com.jhaiian.clint.settings
+import com.jhaiian.clint.browser.webview.TabSwapGuard
 import com.jhaiian.clint.browser.home.PREF_HOMEPAGE
 import com.jhaiian.clint.browser.home.HOMEPAGE_CLINT
 import com.jhaiian.clint.browser.home.PREF_HOMEPAGE_DESIGN
@@ -164,7 +165,8 @@ fun LookAndFeelPane(activity: SettingsActivity) {
             initialExitConfirmation = prefs.getString("exit_confirmation", "toast") ?: "toast",
             initialBackCloseTab = prefs.getString(PREF_BACK_CLOSE_TAB, DEFAULT_BACK_CLOSE_TAB) ?: DEFAULT_BACK_CLOSE_TAB,
             initialPopupAlertStyle = prefs.getString("popup_alert_style", "dialog") ?: "dialog",
-            initialPopupExtensionsFirst = prefs.getBoolean("popup_extensions_first", true)
+            initialPopupExtensionsFirst = prefs.getBoolean("popup_extensions_first", true),
+            initialTabSwapGuard = prefs.getBoolean(TabSwapGuard.PREF, true)
         )
     }
     var confirmDialog by remember { mutableStateOf<ConfirmDialogConfig?>(null) }
@@ -185,6 +187,7 @@ fun LookAndFeelPane(activity: SettingsActivity) {
         uiState.backCloseTab = prefs.getString(PREF_BACK_CLOSE_TAB, DEFAULT_BACK_CLOSE_TAB) ?: DEFAULT_BACK_CLOSE_TAB
         uiState.popupAlertStyle = prefs.getString("popup_alert_style", "dialog") ?: "dialog"
         uiState.popupExtensionsFirst = prefs.getBoolean("popup_extensions_first", true)
+        uiState.tabSwapGuard = prefs.getBoolean(TabSwapGuard.PREF, true)
         uiState.language = prefs.getString(LocaleHelper.PREF_APP_LANGUAGE, LocaleHelper.LANGUAGE_SYSTEM) ?: LocaleHelper.LANGUAGE_SYSTEM
     }
 
@@ -387,6 +390,11 @@ fun LookAndFeelPane(activity: SettingsActivity) {
             val value = !uiState.popupExtensionsFirst
             prefs.edit().putBoolean("popup_extensions_first", value).apply()
             uiState.popupExtensionsFirst = value
+        },
+        onTabSwapGuardRowClicked = {
+            val value = !uiState.tabSwapGuard
+            prefs.edit().putBoolean(TabSwapGuard.PREF, value).apply()
+            uiState.tabSwapGuard = value
         }
     )
     ConfirmDialogHost(confirmDialog, uiState.hideStatusBar, uiState.hideSystemNavigation) { confirmDialog = null }

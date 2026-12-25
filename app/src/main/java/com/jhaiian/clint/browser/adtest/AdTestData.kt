@@ -79,7 +79,17 @@ internal class WindowEvent(val at: Long, val host: String, val touch: Boolean, v
 }
 
 /** Karta sama przeszła na inną stronę albo próbowała otworzyć aplikację ([app] to początek adresu, np. „market”). */
-internal class MoveEvent(val at: Long, val host: String, val touch: Boolean, val app: String = "")
+internal class MoveEvent(val at: Long, val host: String, val touch: Boolean, val app: String = "") {
+    var fate = MoveFate.STAYED
+}
+
+internal enum class MoveFate(val label: String) {
+    /** Karta nie zgłosiła nowej strony, np. dodatek przerwał wczytywanie. */
+    STAYED("karta została na miejscu"),
+    LOADED("strona się zmieniła"),
+    STOPPED("zatrzymane przez przeglądarkę"),
+    ADDON("zatrzymane przez dodatek")
+}
 
 internal class AdTestData(
     val page: String,
@@ -91,5 +101,7 @@ internal class AdTestData(
     val traffic: List<HostTraffic>,
     /** Czego test nie mógł zmierzyć; pusty, gdy wszystko działało. */
     val gap: String = "",
-    val addonsFirst: Boolean = false
+    val addonsFirst: Boolean = false,
+    /** Włączona blokada podmiany karty. */
+    val swapGuard: Boolean = true
 )
