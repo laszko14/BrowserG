@@ -13,7 +13,7 @@
     <string name="video_search_history">Search history</string>
     <string name="video_search_history_empty">No searches yet</string>
     <string name="video_search_history_clear">Clear history</string>
-    <string name="video_search_history_clear_message">Delete the whole search history? Remembered names, tags, studios and video descriptions will be removed too.</string>
+    <string name="video_search_history_clear_message">Delete the whole search history? Remembered names, tags, studios, video descriptions and dates will be removed too.</string>
     <string name="video_search_history_delete">Remove from history</string>
     <string name="video_search_history_cleared">Search history cleared</string>
     <string name="video_search_results_cleared">Last results cleared</string>
@@ -222,7 +222,7 @@
     <string name="video_search_check_score">Works %1$d of %2$d</string>
     <string name="video_search_check_suspect">The site may have changed, check again</string>
     <string name="video_search_check_suspect_hint">This site works worse than when it was checked. Check it again in settings.</string>
-    <string name="video_search_check_intro">The app goes through the site and checks its search, videos, next pages, descriptions, actresses, studios, tags and speed. It saves only what works. This usually takes about two minutes.</string>
+    <string name="video_search_check_intro">The app goes through the site and checks its search, videos, next pages, descriptions, dates, actresses, studios, tags and speed. It saves only what works. This usually takes about two minutes.</string>
     <string name="video_search_check_word">Word to try (optional)</string>
     <string name="video_search_check_word_help">Leave empty and the app picks words from titles on the site.</string>
     <string name="video_search_check_own_test">Test with your own text</string>
@@ -283,7 +283,7 @@
     <string name="video_search_note_video_no_duration">Does not give the video duration.</string>
     <string name="video_search_note_video_people">Lists actresses.</string>
     <string name="video_search_note_video_tags">Lists tags.</string>
-    <string name="video_search_note_video_nothing">Gives no duration, actresses, studio, tags or description.</string>
+    <string name="video_search_note_video_nothing">Gives no duration, actresses, studio, tags, description or date.</string>
     <string name="video_search_note_section_ok">Section works: %1$s</string>
     <string name="video_search_note_section_link">Section works, the app finds it by a link on the page.</string>
     <string name="video_search_note_section_unconfirmed">The section opens (%1$s), but its videos could not be confirmed.</string>
@@ -352,7 +352,7 @@
     <string name="video_search_untagged">No known tags, description or studio (%1$d)</string>
     <string name="video_search_untagged_help">The site does not give them, or the video has not been checked yet.</string>
     <string name="video_search_tags_setting">Check video details</string>
-    <string name="video_search_tags_setting_summary">After a search, opens the pages of found videos (all of them, one after another), without images, and remembers tags, actresses, studios and descriptions. They confirm more videos and let you narrow the list. Uses extra data.</string>
+    <string name="video_search_tags_setting_summary">After a search, opens the pages of found videos (all of them, one after another), without images, and remembers tags, actresses, studios, descriptions and dates. They confirm more videos and let you narrow the list. Uses extra data.</string>
     <string name="video_search_menu_only_site">Show only this site</string>
     <string name="video_search_kind_studio">Studio</string>
     <string name="video_search_hint_studio">Studio name</string>
@@ -371,7 +371,7 @@
     <string name="video_search_note_on_list">In the results list: on %1$s of %2$s videos.</string>
     <string name="video_search_note_on_film">On the video page: on %1$s of %2$s videos.</string>
     <string name="video_search_note_not_on_film">Not given on video pages.</string>
-    <string name="video_search_check_outdated">The newer version also checks studios and descriptions. Check the site again.</string>
+    <string name="video_search_check_outdated">The newer version also checks the date added. Check the site again.</string>
     <string name="video_search_pick_studio">Studio</string>
     <string name="video_search_pick_description">Description</string>
     <string name="video_search_pick_help_studio">Tap a link with a studio name.</string>
@@ -391,4 +391,15 @@
     <string name="video_search_opened_group">Tabs opened in “%2$s”: %1$d</string>
     <string name="video_search_group_show">Show merged sites</string>
     <string name="video_search_group_hide">Hide merged sites</string>
+    <string name="video_search_sort_newest">Newest first</string>
+    <string name="video_search_sort_oldest">Oldest first</string>
+    <string name="video_search_undated">No date (%1$d)</string>
+    <string name="video_search_new_dates">New dates: %1$d</string>
+    <string name="video_search_arrange_dates">Sort now</string>
+    <string name="video_search_date_about">about %1$s</string>
+    <string name="video_search_step_date">Date added</string>
+    <string name="video_search_note_date_list">Date in the list: %1$s of %2$s videos.</string>
+    <string name="video_search_note_date_film">Date on %1$s of %2$s video pages.</string>
+    <string name="video_search_note_date_rough">The dates are only approximate, e.g. “7 months ago”.</string>
+    <string name="video_search_note_date_none">Videos have no date added.</string>
 </resources>

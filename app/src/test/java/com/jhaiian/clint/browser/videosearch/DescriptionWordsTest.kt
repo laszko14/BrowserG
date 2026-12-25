@@ -78,7 +78,7 @@ class DescriptionWordsTest {
         val row = ResultRow(film(1, listOf("lato")))
         val request = SearchRequest(SearchForm.parse("spacer"))
         assertEquals(emptySet<FilmField>(), FilmQueue.needs(row, request))
-        assertEquals(setOf(FilmField.DESCRIPTION), FilmQueue.needs(row, request, descriptions = true))
+        assertEquals(setOf(FilmField.DESCRIPTION, FilmField.DATE), FilmQueue.needs(row, request, descriptions = true))
         assertEquals(1, FilmQueue.missing(listOf(row), request, emptySet(), 9, 9, descriptions = true) { _, _ -> true }.size)
         assertEquals(0, FilmQueue.missing(listOf(row), request, emptySet(), 9, 9) { _, _ -> true }.size)
     }

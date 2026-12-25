@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import kotlinx.coroutines.delay
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -337,7 +340,9 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
         val ready = rows.isNotEmpty() || c.unsureRows.isNotEmpty() || c.noWordsRows.isNotEmpty() || c.otherRows.isNotEmpty()
         LaunchedEffect(place, ready) {
             if (!ready) return@LaunchedEffect
-            list.scrollToItem(place.find(rows, ROWS_BEFORE_RESULTS), place.offset)
+            val at = place.find(rows, ROWS_BEFORE_RESULTS)
+            // Nagłówek „Bez daty” też jest pozycją listy.
+            list.scrollToItem(if (c.undatedFrom >= 0 && at - ROWS_BEFORE_RESULTS >= c.undatedFrom && place.url.isNotEmpty()) at + 1 else at, place.offset)
             c.placeRestored()
         }
     }
@@ -366,9 +371,21 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
             }
         }
         item(key = "tags") { ResultTagsRow(c) }
-        item(key = "filter") { FilterSummary(c) }
+        item(key = "filter") {
+            Column {
+                FilterSummary(c)
+                if (c.datesWaiting > 0) NewDates(c)
+            }
+        }
         // Ile pozycji jest wyżej, mówi [ROWS_BEFORE_RESULTS].
-        resultRows(c, rows, picking)
+        val undated = c.undatedFrom
+        if (undated in rows.indices) {
+            resultRows(c, rows.subList(0, undated), picking)
+            item(key = "undated") {
+                Text(stringResource(R.string.video_search_undated, rows.size - undated), color = colors.secondaryText, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp))
+            }
+            resultRows(c, rows.subList(undated, rows.size), picking)
+        } else resultRows(c, rows, picking)
         if (c.untaggedRows.isNotEmpty()) {
             item(key = "untagged") {
                 ResultSectionHeader(stringResource(R.string.video_search_untagged, c.untaggedRows.size), stringResource(R.string.video_search_untagged_help), c.untaggedOpen) { c.untaggedOpen = !c.untaggedOpen }
@@ -415,6 +432,32 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
 /** Liczba, tagi i filtr: tyle pozycji listy jest nad pierwszym filmem. */
 private const val ROWS_BEFORE_RESULTS = 3
 
+/** Daty, które doszły po ułożeniu listy; sama się nie przestawia, żeby film nie uciekł spod palca. */
+@Composable
+private fun NewDates(c: VideoSearchController) {
+    val colors = LocalClintColors.current
+    Row(Modifier.fillMaxWidth().clickable { c.arrangeDates() }.padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.video_search_new_dates, c.datesWaiting), color = colors.secondaryText, fontSize = 13.sp)
+        Text(stringResource(R.string.video_search_arrange_dates), color = colors.primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Data dodania do pokazania; przy zapisie „7 miesięcy temu” tylko tyle, ile naprawdę wiadomo. */
+@Composable
+private fun dateLabel(date: FilmDate?): String? {
+    if (date == null) return null
+    val locale = LocalConfiguration.current.locales[0]
+    val text = remember(date, locale) {
+        val format = when (date.precision) {
+            DatePrecision.DAY, DatePrecision.WEEK -> DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMy"), locale)
+            DatePrecision.MONTH -> DateTimeFormatter.ofPattern("LLLL yyyy", locale)
+            DatePrecision.YEAR -> DateTimeFormatter.ofPattern("yyyy", locale)
+        }
+        date.date().format(format)
+    }
+    return if (date.exact) text else stringResource(R.string.video_search_date_about, text)
+}
+
 private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<ResultRow>, picking: Boolean) {
     items(rows, key = { it.key }, contentType = { if (it.sources == 1) "video" else "group" }) { row ->
         // Przy filtrze długości film bez podanego czasu zostaje, ale jest to widoczne.
@@ -424,12 +467,13 @@ private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<Result
         val picked = if (picking) FilmPicks.has(c.picked, row) else null
         val onPick = { c.togglePick(row) }
         val tags = c.matchedTags[row.key].orEmpty()
+        val date = dateLabel(FilmDates.of(row, c.dateOfShown))
         if (row.sources == 1) {
-            ResultItem(row.primary, title, badge = 0, proof = proof, tags = tags, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick)
+            ResultItem(row.primary, title, badge = 0, date = date, proof = proof, tags = tags, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick)
         } else {
             // Scalona pozycja działa jak jej pierwszy film; pozostałe strony rozwija strzałka.
             val open = row.key in c.expanded
-            ResultItem(row.primary, title, badge = row.sources, proof = proof, tags = tags, sites = row.sites, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick, open = open, onToggle = { c.toggleExpanded(row.key) })
+            ResultItem(row.primary, title, badge = row.sources, date = date, proof = proof, tags = tags, sites = row.sites, unknownDuration = unknown, picked = picked, onClick = { if (picking) onPick() else c.menuTarget = row.primary }, onLongClick = onPick, open = open, onToggle = { c.toggleExpanded(row.key) })
             if (open) GroupSources(c, row, picking)
         }
     }
@@ -445,7 +489,7 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow, picking: Bool
         row.members.forEach { m ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).combinedClickable(onLongClick = { c.togglePick(m) }) { if (picking) c.togglePick(m) else c.menuTarget = m }) {
-                    Text(m.sourceName + if (m.durationSec > 0) " · " + formatDuration(m.durationSec) else "", color = colors.primary, fontSize = 12.sp,
+                    Text(m.sourceName + (if (m.durationSec > 0) " · " + formatDuration(m.durationSec) else "") + (dateLabel(m.added)?.let { " · $it" } ?: ""), color = colors.primary, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(markedTitle(m.title, c.request), color = colors.onSurface, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -471,7 +515,7 @@ private fun GroupSources(c: VideoSearchController, row: ResultRow, picking: Bool
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null, tags: List<String> = emptyList(), picked: Boolean? = null, open: Boolean = false, onToggle: (() -> Unit)? = null) {
+private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onClick: () -> Unit, onLongClick: () -> Unit, sites: Int = 1, unknownDuration: Boolean = false, proof: String? = null, date: String? = null, tags: List<String> = emptyList(), picked: Boolean? = null, open: Boolean = false, onToggle: (() -> Unit)? = null) {
     val colors = LocalClintColors.current
     Row(
         Modifier.fillMaxWidth().background(if (picked == true) colors.primary.copy(alpha = 0.14f) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -498,7 +542,7 @@ private fun ResultItem(r: SearchResult, title: AnnotatedString, badge: Int, onCl
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(title, color = colors.onSurface, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                (if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName) + (if (proof != null) " · $proof" else "") + if (unknownDuration) " · " + stringResource(R.string.video_search_filter_unknown) else "",
+                (if (badge > 1) stringResource(R.string.video_search_group_sources, sites) else r.sourceName) + (if (date != null) " · $date" else "") + (if (proof != null) " · $proof" else "") + if (unknownDuration) " · " + stringResource(R.string.video_search_filter_unknown) else "",
                 color = colors.secondaryText, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
             )
             // Które z wybranych tagów ma ten film.
@@ -560,7 +604,7 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
             containerColor = colors.popupBackground,
             title = { Text(stringResource(R.string.video_search_view_title), color = colors.popupText, fontSize = 18.sp) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     val cfg = c.mergeConfig
                     Row(Modifier.fillMaxWidth().clickable { c.setMergeEnabled(!cfg.enabled) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.video_search_merge_toggle), color = colors.popupText, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -574,6 +618,8 @@ private fun VideoSearchDialogs(c: VideoSearchController) {
                     Text(stringResource(R.string.video_search_sort_title), color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
                     listOf(
                         ResultSort.RELEVANCE to R.string.video_search_sort_relevance,
+                        ResultSort.DATE_DESC to R.string.video_search_sort_newest,
+                        ResultSort.DATE_ASC to R.string.video_search_sort_oldest,
                         ResultSort.DURATION_DESC to R.string.video_search_sort_longest,
                         ResultSort.DURATION_ASC to R.string.video_search_sort_shortest,
                         ResultSort.SOURCES_DESC to R.string.video_search_sort_sources,

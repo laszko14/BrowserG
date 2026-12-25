@@ -139,8 +139,8 @@ private fun Summary(results: List<CheckResult>, profile: SiteProfile?) {
     Text(stringResource(R.string.video_search_check_score, score.ok, score.of), color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
     if (profile != null) Text(if (profile.suspect) stringResource(R.string.video_search_check_suspect) else ago(profile.at),
         color = if (profile.suspect) colors.colorError else colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-    // Wynik z wersji, która nie sprawdzała jeszcze wytwórni i opisów.
-    if (profile != null && results.none { it.step == CheckStep.STUDIO })
+    // Wynik z wersji, która nie sprawdzała jeszcze daty dodania.
+    if (profile != null && results.none { it.step == CheckStep.DATE })
         Text(stringResource(R.string.video_search_check_outdated), color = colors.primary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
 }
 
@@ -178,6 +178,7 @@ private fun stepLabel(step: CheckStep): Int = when (step) {
     CheckStep.PAGES -> R.string.video_search_step_pages
     CheckStep.VIDEO -> R.string.video_search_step_video
     CheckStep.DESCRIPTION -> R.string.video_search_step_description
+    CheckStep.DATE -> R.string.video_search_step_date
     CheckStep.PERSON -> R.string.video_search_step_person
     CheckStep.STUDIO -> R.string.video_search_step_studio
     CheckStep.TAG -> R.string.video_search_step_tag
@@ -244,6 +245,10 @@ private fun plainNote(id: CheckNote): Int = when (id) {
     CheckNote.VIDEO_DURATIONS -> R.string.video_search_note_video_durations
     CheckNote.DESCRIPTION_OK -> R.string.video_search_note_description_ok
     CheckNote.DESCRIPTION_NONE -> R.string.video_search_note_description_none
+    CheckNote.DATE_LIST -> R.string.video_search_note_date_list
+    CheckNote.DATE_FILM -> R.string.video_search_note_date_film
+    CheckNote.DATE_ROUGH -> R.string.video_search_note_date_rough
+    CheckNote.DATE_NONE -> R.string.video_search_note_date_none
     CheckNote.ON_LIST -> R.string.video_search_note_on_list
     CheckNote.ON_FILM -> R.string.video_search_note_on_film
     CheckNote.NOT_ON_FILM -> R.string.video_search_note_not_on_film

@@ -13,7 +13,7 @@
     <string name="video_search_history">Historia wyszukiwań</string>
     <string name="video_search_history_empty">Brak wyszukiwań</string>
     <string name="video_search_history_clear">Wyczyść historię</string>
-    <string name="video_search_history_clear_message">Usunąć całą historię wyszukiwań? Znikną też zapamiętane nazwiska, tagi, wytwórnie i opisy filmów.</string>
+    <string name="video_search_history_clear_message">Usunąć całą historię wyszukiwań? Znikną też zapamiętane nazwiska, tagi, wytwórnie, opisy i daty filmów.</string>
     <string name="video_search_history_delete">Usuń z historii</string>
     <string name="video_search_history_cleared">Wyczyszczono historię wyszukiwań</string>
     <string name="video_search_results_cleared">Wyczyszczono ostatnie wyniki</string>
@@ -222,7 +222,7 @@
     <string name="video_search_check_score">Działa %1$d z %2$d</string>
     <string name="video_search_check_suspect">Strona mogła się zmienić, sprawdź ponownie</string>
     <string name="video_search_check_suspect_hint">Strona działa gorzej niż przy sprawdzeniu. Sprawdź ją ponownie w ustawieniach.</string>
-    <string name="video_search_check_intro">Aplikacja przejdzie przez stronę i sprawdzi po kolei wyszukiwarkę, filmy, kolejne strony, opisy, aktorki, wytwórnie, tagi i szybkość. Zapisze tylko to, co zadziała. Zwykle trwa to około dwóch minut.</string>
+    <string name="video_search_check_intro">Aplikacja przejdzie przez stronę i sprawdzi po kolei wyszukiwarkę, filmy, kolejne strony, opisy, daty, aktorki, wytwórnie, tagi i szybkość. Zapisze tylko to, co zadziała. Zwykle trwa to około dwóch minut.</string>
     <string name="video_search_check_word">Słowo do próby (opcjonalnie)</string>
     <string name="video_search_check_word_help">Puste pole: aplikacja sama wybierze słowa z tytułów na stronie.</string>
     <string name="video_search_check_own_test">Próba z własnym tekstem</string>
@@ -283,7 +283,7 @@
     <string name="video_search_note_video_no_duration">Nie podaje długości filmu.</string>
     <string name="video_search_note_video_people">Podaje aktorki.</string>
     <string name="video_search_note_video_tags">Podaje tagi.</string>
-    <string name="video_search_note_video_nothing">Nie podaje długości, aktorek, wytwórni, tagów ani opisu.</string>
+    <string name="video_search_note_video_nothing">Nie podaje długości, aktorek, wytwórni, tagów, opisu ani daty.</string>
     <string name="video_search_note_section_ok">Dział działa: %1$s</string>
     <string name="video_search_note_section_link">Dział działa, aplikacja znajduje go po linku na stronie.</string>
     <string name="video_search_note_section_unconfirmed">Dział się otwiera (%1$s), ale nie dało się potwierdzić, że to jego filmy.</string>
@@ -352,7 +352,7 @@
     <string name="video_search_untagged">Bez znanych tagów, opisu lub wytwórni (%1$d)</string>
     <string name="video_search_untagged_help">Strona ich nie podaje albo filmu jeszcze nie sprawdzono.</string>
     <string name="video_search_tags_setting">Sprawdzaj dane filmów</string>
-    <string name="video_search_tags_setting_summary">Po szukaniu otwiera strony znalezionych filmów (wszystkich, po kolei), bez obrazków, i zapamiętuje tagi, aktorki, wytwórnie i opisy. Dzięki nim potwierdza więcej filmów i pozwala zawęzić listę. Zużywa dodatkowy transfer.</string>
+    <string name="video_search_tags_setting_summary">Po szukaniu otwiera strony znalezionych filmów (wszystkich, po kolei), bez obrazków, i zapamiętuje tagi, aktorki, wytwórnie, opisy i daty. Dzięki nim potwierdza więcej filmów i pozwala zawęzić listę. Zużywa dodatkowy transfer.</string>
     <string name="video_search_menu_only_site">Pokaż tylko tę stronę</string>
     <string name="video_search_kind_studio">Wytwórnia</string>
     <string name="video_search_hint_studio">Nazwa wytwórni</string>
@@ -371,7 +371,7 @@
     <string name="video_search_note_on_list">Na liście wyników: przy %1$s z %2$s filmów.</string>
     <string name="video_search_note_on_film">Na stronie filmu: na %1$s z %2$s filmów.</string>
     <string name="video_search_note_not_on_film">Na stronach filmów ich nie ma.</string>
-    <string name="video_search_check_outdated">Nowsza wersja sprawdza też wytwórnie i opisy. Sprawdź stronę ponownie.</string>
+    <string name="video_search_check_outdated">Nowsza wersja sprawdza też datę dodania. Sprawdź stronę ponownie.</string>
     <string name="video_search_pick_studio">Wytwórnia</string>
     <string name="video_search_pick_description">Opis</string>
     <string name="video_search_pick_help_studio">Dotknij linku z nazwą wytwórni.</string>
@@ -391,4 +391,15 @@
     <string name="video_search_opened_group">Otwarte w grupie „%2$s”: %1$d</string>
     <string name="video_search_group_show">Pokaż scalone strony</string>
     <string name="video_search_group_hide">Zwiń scalone strony</string>
+    <string name="video_search_sort_newest">Najnowsze</string>
+    <string name="video_search_sort_oldest">Najstarsze</string>
+    <string name="video_search_undated">Bez daty (%1$d)</string>
+    <string name="video_search_new_dates">Nowe daty: %1$d</string>
+    <string name="video_search_arrange_dates">Ułóż</string>
+    <string name="video_search_date_about">ok. %1$s</string>
+    <string name="video_search_step_date">Data dodania</string>
+    <string name="video_search_note_date_list">Data na liście przy %1$s z %2$s filmów.</string>
+    <string name="video_search_note_date_film">Data jest na %1$s z %2$s stron filmów.</string>
+    <string name="video_search_note_date_rough">Daty są tylko przybliżone, np. „7 miesięcy temu”.</string>
+    <string name="video_search_note_date_none">Filmy nie mają daty dodania.</string>
 </resources>

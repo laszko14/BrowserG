@@ -14,7 +14,7 @@ internal object WordPressFilms {
     private val LINK = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
 
     /** Film z odpowiedzi: adres, klasy wpisu i zajawka; [content] tylko wtedy, gdy o nią pytano. */
-    class Post(val link: String, val classes: List<String>, val excerpt: String, val content: String = "") {
+    class Post(val link: String, val classes: List<String>, val excerpt: String, val content: String = "", val date: String = "") {
         /** Zajawka jest ucięta, a całej treści nie znamy. */
         val cut: Boolean get() = content.isEmpty() && CUT.containsMatchIn(excerpt)
     }
@@ -29,7 +29,12 @@ internal object WordPressFilms {
         .takeIf { s -> s.isNotEmpty() && ',' !in s && '.' !in s && s.any { !it.isDigit() } }.orEmpty()
 
     /** [whole]: razem z pełną treścią wpisów, bo zajawka ma tylko około 55 pierwszych słów opisu. */
-    fun address(root: String, slugs: List<String>, whole: Boolean = false): String = "$root/wp/v2/posts?per_page=100&_fields=link,class_list,excerpt${if (whole) ",content" else ""}&slug=" + slugs.joinToString(",")
+    fun address(root: String, slugs: List<String>, whole: Boolean = false): String = "$root/wp/v2/posts?per_page=100&_fields=link,class_list,excerpt,date,date_gmt${if (whole) ",content" else ""}&slug=" + slugs.joinToString(",")
+
+    /** Same daty wpisów, gdy resztę danych już znamy: odpowiedź jest wtedy ponad sto razy mniejsza. */
+    fun dates(root: String, slugs: List<String>): String = "$root/wp/v2/posts?per_page=100&_fields=link,date,date_gmt&slug=" + slugs.joinToString(",")
+
+    fun date(post: Post): FilmDate? = FilmDates.parse(post.date, FilmDates.today())
 
     fun parse(json: String): List<Post> = runCatching {
         val a = JSONArray(json)
@@ -40,7 +45,9 @@ internal object WordPressFilms {
                 is JSONObject -> c.keys().asSequence().map { c.optString(it) }.toList()
                 else -> emptyList()
             }
-            Post(o.optString("link"), classes, o.optJSONObject("excerpt")?.optString("rendered").orEmpty(), o.optJSONObject("content")?.optString("rendered").orEmpty())
+            Post(o.optString("link"), classes, o.optJSONObject("excerpt")?.optString("rendered").orEmpty(), o.optJSONObject("content")?.optString("rendered").orEmpty(),
+                // Data w UTC; gdy jej nie ma, także zapisana jako same zera, zostaje miejscowa.
+                o.optString("date_gmt").takeIf { it.isNotEmpty() && !it.startsWith("0000") } ?: o.optString("date"))
         }
     }.getOrDefault(emptyList())
 
@@ -53,7 +60,7 @@ internal object WordPressFilms {
             if (kind != null) names.getValue(kind) += c.substring(cut + 1).replace('-', ' ')
         }
         fun page(kind: SectionKind) = TagReader.clean(names.getValue(kind).filter { it != "uncategorized" }, title).let { PageTags(it, it.size) }
-        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), page(SectionKind.STUDIO), description = listOf(post.content, post.excerpt).map { Descriptions.read(it, title, site) }.maxBy { it.length })
+        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), page(SectionKind.STUDIO), description = listOf(post.content, post.excerpt).map { Descriptions.read(it, title, site) }.maxBy { it.length }, added = date(post))
     }
 
     private fun host(url: String) = url.substringAfter("://", "").substringBefore('/').removePrefix("www.").lowercase()

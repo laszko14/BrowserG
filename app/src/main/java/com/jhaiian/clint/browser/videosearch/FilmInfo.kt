@@ -14,7 +14,9 @@ internal data class FilmInfo(
     /** Zdania opisu, każde w osobnym wierszu ([Descriptions]). */
     val description: String = "", val duration: Int = 0,
     /** Działy, do których prowadzą nazwy przy filmie; adresy takie jak w kodzie strony. */
-    val sections: List<SectionAddress> = emptyList()
+    val sections: List<SectionAddress> = emptyList(),
+    /** Data dodania ([FilmDates]). */
+    val added: FilmDate? = null
 ) {
     /** Strona sama nazywa wytwórnią coś, co ma też wśród kanałów. */
     val channelsAreStudios: Boolean get() = studios.certain.any { s -> channels.any { StudioNames.same(s, it) } }
@@ -103,7 +105,7 @@ internal object FilmReader {
     private const val MAX_BLOCK = 6000
 
     /** null, gdy strona jest o innym filmie niż [title]. [pick]: opis wskazany przez użytkownika, np. `div.opis`. */
-    fun read(html: String, title: String, siteName: String, host: String, pick: String = ""): FilmInfo? {
+    fun read(html: String, title: String, siteName: String, host: String, pick: String = "", today: Int = FilmDates.today()): FilmInfo? {
         val own = PageFrame.own(html)
         val tags = TagReader.read(html, title, own) ?: return null
         val data = DurationReader.videoData(html)
@@ -134,7 +136,7 @@ internal object FilmReader {
         val sureTags = tags.certain.filter { StudioNames.key(it) !in known }
         val ownTags = PageTags(sureTags + tags.weak.filter { StudioNames.key(it) !in known }, sureTags.size)
         return FilmInfo(ownTags, pages(names(people, title), names(personLinks, title)) { VideoSearchMatcher.normalize(it) }, s, studioNames(channelLinks),
-            description(html, title, listOf(siteName, host, host.substringBeforeLast('.')), data, pick), DurationReader.read(html, title), sections.distinct())
+            description(html, title, listOf(siteName, host, host.substringBeforeLast('.')), data, pick), DurationReader.read(html, title), sections.distinct(), FilmDates.read(html, title, today, own))
     }
 
     private fun pages(sure: List<String>, links: List<String>, key: (String) -> String): PageTags {
@@ -232,6 +234,8 @@ internal class FilmFacts(infos: List<FilmInfo>) {
     private val studios = own(infos.map { it.studios }) { StudioNames.key(it) }
     val descriptions: Int = Descriptions.common(infos.map { it.description }, 2).let { c -> infos.count { Descriptions.finish(it.description, c).isNotEmpty() } }
     val durations: Int = infos.count { it.duration > 0 }
+    val dates: Int = infos.count { it.added != null }
+    val exactDates: Int = infos.count { it.added?.exact == true }
     val channelsAreStudios: Boolean = infos.any { it.channelsAreStudios }
     private val channels = own(infos.map { PageTags(it.channels, 0) }) { StudioNames.key(it) }
 
@@ -246,7 +250,7 @@ internal class FilmFacts(infos: List<FilmInfo>) {
 
     val fields: Set<FilmField> get() = setOfNotNull(
         FilmField.TAGS.takeIf { count(SectionKind.TAG) > 0 }, FilmField.PEOPLE.takeIf { count(SectionKind.PERSON) > 0 },
-        FilmField.STUDIOS.takeIf { count(SectionKind.STUDIO) > 0 }, FilmField.DESCRIPTION.takeIf { descriptions > 0 }
+        FilmField.STUDIOS.takeIf { count(SectionKind.STUDIO) > 0 }, FilmField.DESCRIPTION.takeIf { descriptions > 0 }, FilmField.DATE.takeIf { dates > 0 }
     )
 
     private fun own(list: List<PageTags>, key: (String) -> String): List<List<String>> {

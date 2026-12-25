@@ -4,6 +4,15 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.84 (versionCode 93)
+
+- Szukaj wideo: sortowanie „Najnowsze” i „Najstarsze” według daty dodania filmu, w oknie sortowania i jako sortowanie domyślne w ustawieniach.
+- Data dodania jest widoczna przy każdym filmie, a po rozwinięciu pozycji osobno dla każdej strony. Gdy strona podaje tylko „7 miesięcy temu”, data jest oznaczona jako przybliżona. Film z kilku stron ma najwcześniejszą z dat, a przy scalaniu po samej długości datę pokazanego filmu.
+- Filmy bez daty są na końcu listy, pod nagłówkiem „Bez daty”.
+- Data jest czytana z listy wyników, ze strony filmu i z WordPressa. Filmom zapamiętanym wcześniej uzupełnia się sama po szukaniu. Data zmiany wpisu i data otwarcia strony nie są brane za datę dodania.
+- Lista nie przestawia się w trakcie przeglądania: nowe daty czekają na „Ułóż”, a sama układa się tylko wtedy, gdy widać jej początek.
+- „Sprawdź stronę” sprawdza datę dodania, a „Dokładny test strony” zapisuje miejsce i zapis dat oraz przyciski sortowania, bez samych dat.
+
 # 0.9.83 (versionCode 92)
 
 - Szukaj wideo, okno tagów: u góry jest przełącznik „Tagi”, „Słowa z opisu”, „Wytwórnie”, więc do słów z opisu nie trzeba przewijać całej listy tagów. Pod każdą nazwą widać, ile pozycji znaleziono i ile jest wybranych. Okno pamięta ostatnio wybraną grupę.

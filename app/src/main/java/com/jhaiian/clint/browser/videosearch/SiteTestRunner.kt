@@ -124,6 +124,8 @@ internal class SiteTester(
         m.optJSONObject("ld")?.let { o -> o.keys().forEach { note("$label ld $it: ${o.optString(it)}") } }
         m.optJSONObject("metas")?.takeIf { it.length() > 0 }?.let { note("$label meta $it") }
         m.optJSONObject("props")?.takeIf { it.length() > 0 }?.let { note("$label itemprop $it") }
+        list(m.optJSONArray("dates")).forEach { d -> note("$label dates ${d.optInt("n")}x ${d.optString("w")} '${d.optString("s")}' at=${d.optString("p").ifEmpty { "-" }}${label(d)}") }
+        list(m.optJSONArray("sorts")).forEach { s -> note("$label sort ${s.optString("f")} ${s.optString("v").ifEmpty { "-" }} byDate=${s.optBoolean("d")} sameQuery=${s.optBoolean("q")} at=${s.optString("p")}${label(s)}") }
         list(m.optJSONArray("groups")).take(groups).forEach { g ->
             note("$label links ${g.optInt("n")}x ${g.optString("f")} kind=${g.optString("k")} at=${g.optString("p")}${label(g)} words=${g.optInt("t")}")
         }
@@ -176,6 +178,8 @@ internal class SiteTester(
         note("$kind list code=${tab.code} items=${main.size} side=${all.size - main.size} moved=${data != null && PagePatterns.canonical(data.optString("url")) != PagePatterns.canonical(source.urlFor(name, 1))} " +
             "inTitle=${main.count { NameMatcher.title(name, it.optString("t")) == NameFit.YES }} maybe=${main.count { NameMatcher.title(name, it.optString("t")) == NameFit.MAYBE }} someoneElse=${main.count { kind == SectionKind.PERSON && NameMatcher.someoneElse(name, it.optString("t")) }}")
         note("$kind list labels people=${with("a")} tags=${with("k")} studios=${with("w")} channels=${with("c")} name in people=${hit("a")} tags=${hit("k")} studios=${hit("w")} channels=${hit("c")} sectionLinks=${data?.optJSONArray("sl")?.length() ?: 0}")
+        val dates = FilmDates.listed(main.map { it.optString("p") }, FilmDates.today()).filterNotNull()
+        note("$kind list dates=${dates.size} of ${main.size} exact=${dates.count { it.exact }} unread=${main.count { it.optString("p").isNotEmpty() } - dates.size}")
         if (data == null) return
         where("$kind list", name)
         map("$kind list", GROUPS)
@@ -250,7 +254,7 @@ internal class SiteTester(
                 .filter { (k, l) -> l.any { same(if (k == SectionKind.PERSON) k else kind, name, it) } }.map { it.first }.toSet()
             val sameFilm = code == null || DurationReader.isAbout(code.read, title)
             if (code != null) note("$label read sameFilm=$sameFilm slim=${code.read.length} " + (info?.let { i ->
-                "tags=${i.tags.names.size}(sure ${i.tags.sure}) people=${i.people.names.size}(sure ${i.people.sure}) studios=${i.studios.names.size} channels=${i.channels.size} desc=${i.description.length} duration=${i.duration}"
+                "tags=${i.tags.names.size}(sure ${i.tags.sure}) people=${i.people.names.size}(sure ${i.people.sure}) studios=${i.studios.names.size} channels=${i.channels.size} desc=${i.description.length} duration=${i.duration} date=${i.added?.precision ?: "-"}"
             } ?: "nothing") + " name as=$readAs inDescription=${info != null && StudioNames.mentioned(name, info.description)}")
             if (code != null && info != null) note("$label description from " + FilmReader.descriptionSources(code.read, title, listOf(source.name, source.host), pick()).entries.joinToString(" ") { "${it.key}=${it.value}" }.ifEmpty { "nothing" })
             FilmTrail(

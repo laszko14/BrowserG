@@ -22,6 +22,27 @@ const pages = {
     html: page(`<main><div class="list">${range(9, tile)}</div>${pager(5, 5, (n) => `/search?q=kot&page=${n}`)}</main>`),
     expected: { items: 9, durations: 9, side: 0, next: '', cur: 5 },
   },
+  // Data dodania na kafelku: zwykły tekst (KVS), <time>, dane strony; tytuł podobny do daty nią nie jest.
+  'dates-ago': {
+    url: 'https://example.com/search?q=kot',
+    html: page(`<main><div class="list">${range(12, (i) => tile(i, `<strong class="title">${i === 3 ? '3 days ago' : title(i)}</strong><div class="added"><em>${i + 1} months ago</em></div>`))}</div></main>`),
+    expected: { items: 12, durations: 12, side: 0, dates: 12 }, first: { p: '2 months ago' },
+  },
+  'dates-time': {
+    url: 'https://example.com/search?q=kot',
+    html: page(`<main><div class="list">${range(12, (i) => tile(i, i % 2 ? `<time datetime="2026-05-${10 + i}T10:00:00">dawno</time>` : `<p class="info">${i}25 views · May ${i}, 2026</p>`))}</div></main>`),
+    expected: { items: 12, durations: 12, side: 0, dates: 12 }, first: { p: '2026-05-11T10:00:00' },
+  },
+  'dates-none': {
+    url: 'https://example.com/search?q=kot',
+    html: page(`<main><div class="list">${range(12, (i) => tile(i, `<strong class="title">Koncert May ${i}, 2026 cały</strong><span>2026 views</span><p>dawno temu nad rzeką</p>`))}</div></main>`),
+    expected: { items: 12, durations: 12, side: 0, dates: 0 },
+  },
+  'dates-data': {
+    url: 'https://example.com/search?q=kot',
+    html: page(`<main><div class="list">${range(12, (i) => tile(i))}</div></main><script type="application/ld+json">[${Array.from({ length: 12 }, (_, i) => `{"@type":"VideoObject","name":"${title(i + 1)}","url":"/video/${1001 + i}/film-${i + 1}/","uploadDate":"2026-05-04T10:00:00Z"}`).join(',')}]</script>`),
+    expected: { items: 12, durations: 12, side: 0, dates: 12 }, first: { p: '2026-05-04T10:00:00Z' },
+  },
   // Każda karta ma własne klasy: to nadal jedna lista, a nie osobne „boczne” grupy.
   wordpress: {
     url: 'https://example.com/?s=kot',

@@ -1104,6 +1104,7 @@ internal class VideoSearchEngine(
         val channels = SiteFieldsStore.get(prefs, c.source.id).channels
         val section = extra?.takeIf { it.trusted }?.target ?: ExtraList.NO_TARGET
         val ownList = ResultFilter.mostlyOwn((0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("u")?.takeIf { u -> u.isNotEmpty() } }, c.source.host)
+        val dates = FilmDates.listed((0 until items.length()).map { items.optJSONObject(it)?.optString("p").orEmpty() }, FilmDates.today())
         for (i in 0 until items.length()) {
             val o = items.optJSONObject(i) ?: continue
             val itemUrl = o.optString("u")
@@ -1131,7 +1132,7 @@ internal class VideoSearchEngine(
                 val sections = if (section >= 0 && !side) setOf(section) else emptySet()
                 val judged = c.request.judge(title, people, tags, sections, side, studios)
                 if (judged == null) { c.seen += key; continue }
-                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, studios, sections, hinted = extra?.hint == true)
+                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, studios, sections, hinted = extra?.hint == true, added = dates[i])
                 c.known[key] = KnownVideo(result, side, false).also { it.sections += sections }
                 candidates += key to result
                 continue
@@ -1143,7 +1144,7 @@ internal class VideoSearchEngine(
                 c.seen += key
                 continue
             }
-            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, studios = studios)
+            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, studios = studios, added = dates[i])
         }
         c.lastJunk = junk
         if (hinted.isNotEmpty()) listener.onUpdate(hinted)

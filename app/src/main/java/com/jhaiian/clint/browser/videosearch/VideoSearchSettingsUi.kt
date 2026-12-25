@@ -329,7 +329,9 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
                 DialogChoice(
                     stringResource(R.string.video_search_default_sort_title),
                     listOf(
-                        ResultSort.RELEVANCE to R.string.video_search_sort_relevance, ResultSort.DURATION_DESC to R.string.video_search_sort_longest,
+                        ResultSort.RELEVANCE to R.string.video_search_sort_relevance,
+                        ResultSort.DATE_DESC to R.string.video_search_sort_newest, ResultSort.DATE_ASC to R.string.video_search_sort_oldest,
+                        ResultSort.DURATION_DESC to R.string.video_search_sort_longest,
                         ResultSort.DURATION_ASC to R.string.video_search_sort_shortest, ResultSort.SOURCES_DESC to R.string.video_search_sort_sources,
                         ResultSort.SOURCE to R.string.video_search_sort_site
                     ).map { it.first.name to stringResource(it.second) }, defaultSort.name

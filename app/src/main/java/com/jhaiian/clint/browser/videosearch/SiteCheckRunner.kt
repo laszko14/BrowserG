@@ -78,6 +78,7 @@ internal class SiteChecker(
                         CheckStep.PAGES -> pages()
                         CheckStep.VIDEO -> video()
                         CheckStep.DESCRIPTION -> description()
+                        CheckStep.DATE -> dates()
                         CheckStep.PERSON -> section(step, SectionKind.PERSON)
                         CheckStep.STUDIO -> section(step, SectionKind.STUDIO)
                         CheckStep.TAG -> section(step, SectionKind.TAG)
@@ -289,6 +290,22 @@ internal class SiteChecker(
         val f = facts ?: return set(CheckStep.DESCRIPTION, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
         if (f.descriptions == 0) set(CheckStep.DESCRIPTION, CheckStatus.NONE, Note(CheckNote.DESCRIPTION_NONE))
         else set(CheckStep.DESCRIPTION, CheckStatus.OK, Note(CheckNote.DESCRIPTION_OK, f.descriptions, f.films))
+    }
+
+    /** Data dodania na liście i na stronach filmów. */
+    private fun dates() {
+        if (reads.isEmpty()) return set(CheckStep.DATE, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
+        val list = reads.flatMap { films(it) }
+        val onList = FilmDates.listed(list.map { it.optString("p") }, FilmDates.today()).filterNotNull()
+        if (onList.isNotEmpty()) listed += FilmField.DATE
+        val f = facts
+        val exact = onList.any { it.exact } || (f?.exactDates ?: 0) > 0
+        tab.note("dates list=${onList.size}/${list.size} film=${f?.dates ?: 0}/${f?.films ?: 0} exact=$exact")
+        val notes = listOfNotNull(
+            Note(CheckNote.DATE_LIST, onList.size, list.size).takeIf { onList.isNotEmpty() }, f?.takeIf { it.dates > 0 }?.let { Note(CheckNote.DATE_FILM, it.dates, it.films) }
+        )
+        if (notes.isEmpty()) set(CheckStep.DATE, if (f == null) CheckStatus.UNCHECKED else CheckStatus.NONE, Note(if (f == null) CheckNote.NOT_REACHED else CheckNote.DATE_NONE))
+        else set(CheckStep.DATE, if (exact) CheckStatus.OK else CheckStatus.PART, *(notes + listOfNotNull(Note(CheckNote.DATE_ROUGH).takeIf { !exact })).toTypedArray())
     }
 
     /** Nazwy rodzaju [kind] przy jednym filmie z listy. */

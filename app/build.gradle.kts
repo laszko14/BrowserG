@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.laszko14.browserg"
         minSdk = 26
         targetSdk = 37
-        versionCode = 92
-        versionName = "0.9.83"
+        versionCode = 93
+        versionName = "0.9.84"
 
         externalNativeBuild {
             cmake {
@@ -175,4 +175,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
 
     testImplementation("junit:junit:4.13.2")
+    // W testach JUnit klasy org.json z Androida są puste.
+    testImplementation("org.json:json:20240303")
 }

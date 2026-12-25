@@ -6,8 +6,8 @@ package com.jhaiian.clint.browser.videosearch
  */
 internal object SiteTestLog {
     const val MAX_CHARS = 17_000
-    private val PLACE = Regex("^test (?:home|\\w+ (?:index|list|film)) (?=(?:links|ld|meta|itemprop|where) )")
-    private val COUNT = Regex("(?<=^links )\\d+x")
+    private val PLACE = Regex("^test (?:home|\\w+ (?:index|list|film)) (?=(?:links|ld|meta|itemprop|where|dates|sort) )")
+    private val COUNT = Regex("(?<=^(?:links|dates) )\\d+x")
     private val NUMBER = Regex("(?<=[-(])\\d+")
     /** Od najmniej ważnych: linki spoza działów, dane opisowe strony, opis kart i czasów. */
     private val DROPS = listOf(Regex("^test .* links .* kind=- "), Regex("^test .* (?:ld|meta|itemprop) "), Regex("^test .* (?:dom|links|where) |^p\\d+ (?:doc|page|paging|items:)"))

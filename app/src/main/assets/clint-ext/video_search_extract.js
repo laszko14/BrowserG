@@ -21,6 +21,10 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     var CHANNEL_SECTION = /^(channels?|kana[lł]y|sites?)$/i;
     var CLOCK = /(?:^|[^\d:])((?:\d{1,2}:)?\d{1,2}:\d{2})(?!\d|:)/;
 
+    // Data dodania na kafelku. Aplikacja sama ją czyta (FilmDates.kt), tu wystarczy znaleźć cały tekst, który na datę wygląda.
+    var DATE_HINT = /\b(ago|temu|today|yesterday|dzisiaj|wczoraj)\b|\d{4}-\d{2}-\d{2}|(19|20)\d{2}/i;
+    var DATE_TEXT = /^(?:(?:added|uploaded|published|posted|submitted|released|dodano|opublikowano|date)\s*(?:on\b)?\s*:?\s*)?(?:(?:about |over |almost |ok\. |ponad |prawie )?(?:\d{1,3}|an?|one)?\s*\p{L}+\.?\s+(?:ago|temu)|today|yesterday|dzisiaj|wczoraj|\d{4}-\d\d-\d\d.{0,15}|\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4}|\d{1,2}(?:st|nd|rd|th|\.)?\s+\p{L}{3,}\.?,?\s+\d{4}|\p{L}{3,}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})$/iu;
+
     function abs(u) {
         if (!u) return '';
         // Podwójnie zakodowane encje w atrybutach (`&amp;amp;`) dają w adresie dosłowne `&amp;`.
@@ -182,6 +186,26 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         var mins = /(?:^|\s)(\d{1,3})\s*(?:min|minut|m)\b/i.exec(card.textContent || '');
         if (mins) return parseInt(mins[1], 10) * 60;
         return 0;
+    }
+
+    /** Data dodania podana na kafelku, tak jak ją zapisano; pusta, gdy jej nie ma. Liczy się tylko cały tekst elementu, a nie kawałek tytułu. */
+    function dateOf(box, title) {
+        var meta = box.querySelector('[itemprop="uploadDate"], [itemprop="datePublished"]');
+        if (meta) {
+            var given = clean(meta.getAttribute('content') || meta.getAttribute('datetime') || meta.textContent);
+            if (DATE_HINT.test(given)) return given.slice(0, 40);
+        }
+        var time = box.querySelector('time[datetime]');
+        if (time && /^\d{4}-\d{2}-\d{2}/.test(time.getAttribute('datetime').trim())) return time.getAttribute('datetime').trim().slice(0, 40);
+        if (!DATE_HINT.test(box.textContent)) return '';
+        var all = box.querySelectorAll('*');
+        for (var i = 0; i < all.length && i < 80; i++) {
+            var text = clean(all[i].textContent);
+            if (text.length < 5 || text.length > 60 || text === title || /^(H\d|SCRIPT|STYLE)$/.test(all[i].tagName)) continue;
+            var parts = text.split(/\s*[·•|]\s*/);
+            for (var j = 0; j < parts.length; j++) if (DATE_TEXT.test(parts[j])) return parts[j].slice(0, 40);
+        }
+        return '';
     }
 
     function linkOf(card, thumb) {
@@ -425,14 +449,14 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         var found = new Map();
         var budget = 5000;
 
-        function put(url, title, image, sec, order, people, tags, studios) {
+        function put(url, title, image, sec, order, people, tags, studios, date) {
             var u = abs(url);
             if (!u || !/^https?:/.test(u) || urlKey(u) === urlKey(location.href)) return;
             var key = urlKey(u);
             var old = found.get(key);
-            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order, a: people || [], k: tags || [], w: studios || [] };
+            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order, a: people || [], k: tags || [], w: studios || [], p: clean(date).slice(0, 40) };
             if (!old) found.set(key, item);
-            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; if (!old.a.length) old.a = item.a; if (!old.k.length) old.k = item.k; if (!old.w.length) old.w = item.w; }
+            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; if (!old.a.length) old.a = item.a; if (!old.k.length) old.k = item.k; if (!old.w.length) old.w = item.w; old.p = old.p || item.p; }
         }
 
         function first(value) {
@@ -462,7 +486,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var image = abs(first(node.thumbnailUrl) || first(node.thumbnail) || first(node.image));
             // Pozycja listy bez typu filmu liczy się tylko z miniaturą, żeby lista działów nie udawała filmów.
             if (types.some(function (t) { return VIDEO.test(t); }) || (inList && image && node.name)) {
-                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size, names(node.actor || node.actors), names(node.keywords, true), names(node.productionCompany));
+                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size, names(node.actor || node.actors), names(node.keywords, true), names(node.productionCompany), string(node.uploadDate) || string(node.datePublished));
             }
             for (var key in node) {
                 if (node[key] && typeof node[key] === 'object') walk(node[key], key === 'itemListElement' || (inList && key === 'item'));
@@ -485,7 +509,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
                 return el.getAttribute('content') || el.getAttribute('href') || el.getAttribute('src') || el.getAttribute('datetime') || clean(el.textContent);
             };
             var link = scopes[s].querySelector('a[href]');
-            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size, names(prop('actor')), names(prop('keywords'), true), names(prop('productionCompany')));
+            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size, names(prop('actor')), names(prop('keywords'), true), names(prop('productionCompany')), prop('uploadDate') || prop('datePublished'));
         }
         return found;
     }
@@ -537,16 +561,20 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var title = fullTitle(titleOf(e.card, e.a, e.node, marked.length > 0), data.t);
             if (!title) return;
             urls.add(e.href);
-            var labels = labelsOf(boxOf(e.card));
+            var box = boxOf(e.card);
+            var labels = labelsOf(box);
             data.a.forEach(function (n) { addName(labels.a, n); });
             data.k.forEach(function (n) { addName(labels.k, n); });
             data.w.forEach(function (n) { addName(labels.w, n); });
-            out.push(labelled({ u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) }, labels));
+            var item = { u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) };
+            var date = data.p || dateOf(box, title);
+            if (date) item.p = date;
+            out.push(labelled(item, labels));
         });
         if (out.length === 0) {
             // Kafelków nie ma albo mają nieznaną budowę, a strona sama podaje listę filmów. Jeden lub dwa to za mało na listę.
             var listed = Array.from(known.values()).filter(function (v) { return v.t; }).sort(function (a, b) { return a.order - b.order; });
-            if (listed.length >= 3) return listed.slice(0, MAX_ITEMS).map(function (v) { return labelled({ u: v.u, t: v.t, i: v.i, d: v.d, g: 0 }, v); });
+            if (listed.length >= 3) return listed.slice(0, MAX_ITEMS).map(function (v) { return labelled(v.p ? { u: v.u, t: v.t, i: v.i, d: v.d, g: 0, p: v.p } : { u: v.u, t: v.t, i: v.i, d: v.d, g: 0 }, v); });
         }
         return out;
     }

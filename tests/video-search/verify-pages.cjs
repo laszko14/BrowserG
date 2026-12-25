@@ -15,7 +15,7 @@ const background = (html, url) => `(function(){var D=new DOMParser().parseFromSt
   `var G=function(){return {visibility:'visible',display:'block',pointerEvents:'auto'};};return (function(document,location,window,getComputedStyle){return ${extract};})(D,L,W,G);})()`;
 
 const summary = (r) => ({
-  items: r.items.length, thumbs: r.items.filter((x) => x.i).length, durations: r.items.filter((x) => x.d > 0).length, side: r.items.filter((x) => x.g > 0).length,
+  items: r.items.length, thumbs: r.items.filter((x) => x.i).length, durations: r.items.filter((x) => x.d > 0).length, side: r.items.filter((x) => x.g > 0).length, dates: r.items.filter((x) => x.p).length,
   next: r.next, pager: r.pl.length, cur: r.cur, more: r.more, wp: r.wp,
 });
 
@@ -53,7 +53,7 @@ const summary = (r) => ({
     const copy = await open(s.html, s.url);
     const again = summary(await copy.evaluate(extract));
     const gate2 = await copy.evaluate(act('gate'));
-    const { next, ...rest } = p.expected;
+    const { next, dates, ...rest } = p.expected;
     compare(name, 'próbka', rest, { ...again, gate: gate2.gate, none: gate2.none });
     if ('next' in p.expected && !!next !== !!again.next) failures.push(`${name} (próbka) next: ${again.next || 'brak'}`);
     for (const secret of ['jeziorem', 'latarnia', 'pociąg', 'gotowanie', 'spacer', '/video/1001/']) if (s.html.toLowerCase().includes(secret)) failures.push(`${name} (próbka) został tekst „${secret}”`);

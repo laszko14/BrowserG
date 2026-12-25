@@ -70,7 +70,9 @@ internal data class SearchResult(
     /** Numery szukanych nazw ([SearchRequest.targets]), w których działach film był. */
     val sections: Set<Int> = emptySet(),
     /** Strona podała film na zapytanie z tagiem, więc jego stronę warto otworzyć wcześniej. Nie jest zapisywane. */
-    val hinted: Boolean = false
+    val hinted: Boolean = false,
+    /** Data dodania filmu na tej stronie ([FilmDates]); null, gdy nieznana. */
+    val added: FilmDate? = null
 ) {
 
     /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */
@@ -97,7 +99,10 @@ internal data class ResultRow(val primary: SearchResult, val alternates: List<Se
     val proof: Proof get() = members.minBy { if (it.proof == Proof.DESCRIPTION) 1 else if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 2 else if (it.proof == Proof.NO_WORDS) 3 else 4 }.proof
 }
 
-internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE }
+internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE, DATE_DESC, DATE_ASC;
+
+    val byDate: Boolean get() = this == DATE_DESC || this == DATE_ASC
+}
 
 /** Etap 2: scalanie wyników z różnych stron w grupy ([ResultMerger]) i sortowanie wierszy. */
 internal object ResultAggregator {
@@ -126,12 +131,17 @@ internal object ResultAggregator {
         return rows.indices.sortedByDescending { i -> (1 - ORDER_WEIGHT) * rows[i].members.maxOf { it.score } + ORDER_WEIGHT * order[i] / top }.map { rows[it] }
     }
 
-    fun sort(rows: List<ResultRow>, sort: ResultSort): List<ResultRow> = when (sort) {
+    /** [date]: data pozycji. Filmy bez daty są na końcu w obu kierunkach, a z tego samego dnia stoją według trafności. */
+    fun sort(rows: List<ResultRow>, sort: ResultSort, date: (ResultRow) -> FilmDate? = { FilmDates.of(it, false) }): List<ResultRow> = when (sort) {
         ResultSort.RELEVANCE -> byRelevance(rows)
         ResultSort.DURATION_DESC -> rows.sortedByDescending { it.primary.durationSec }
         ResultSort.DURATION_ASC -> rows.sortedWith(compareBy<ResultRow> { it.primary.durationSec == 0 }.thenBy { it.primary.durationSec })
         ResultSort.SOURCES_DESC -> rows.sortedWith(compareByDescending<ResultRow> { it.sites }.thenByDescending { it.primary.score })
         ResultSort.SOURCE -> rows.sortedWith(compareBy<ResultRow> { it.primary.sourceName.lowercase() }.thenByDescending { it.primary.score })
+        ResultSort.DATE_DESC, ResultSort.DATE_ASC -> byRelevance(rows).map { it to date(it)?.day }.let { l ->
+            val (dated, undated) = l.partition { it.second != null }
+            (if (sort == ResultSort.DATE_DESC) dated.sortedByDescending { it.second } else dated.sortedBy { it.second }) + undated
+        }.map { it.first }
     }
 }
 
@@ -419,6 +429,7 @@ internal object VideoSearchPrefs {
                     if (it.studios.isNotEmpty()) put("w", JSONArray(it.studios))
                     if (it.sections.isNotEmpty()) put("x", JSONArray(it.sections.toList()))
                     if (it.proof != Proof.NONE) put("e", it.proof.name)
+                    if (it.added != null) put("z", it.added.encode())
                 })
         }
     }
@@ -426,7 +437,7 @@ internal object VideoSearchPrefs {
     fun resultsFromJson(array: JSONArray): List<SearchResult> = (0 until array.length()).map { i ->
         val o = array.getJSONObject(i)
         SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p"),
-            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("w")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet())
+            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("w")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet(), added = FilmDate.decode(o.optString("z")))
     }
 
     /** Napisy z tablicy JSON; pusta lista, gdy jej nie ma. */
