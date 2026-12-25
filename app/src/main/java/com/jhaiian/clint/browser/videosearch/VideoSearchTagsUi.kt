@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -43,7 +45,6 @@ private const val ROW_STUDIOS = 6
 /** Wytwórnie i tagi znalezionych filmów nad listą: dotknięcie zostawia na liście tylko pasujące. */
 @Composable
 internal fun ResultTagsRow(c: VideoSearchController) {
-    val colors = LocalClintColors.current
     val tints = partColors()
     val tint = tints.getValue(PartKind.TAG)
     val violet = tints.getValue(PartKind.STUDIO)
@@ -71,9 +72,8 @@ internal fun ResultTagsRow(c: VideoSearchController) {
                 c.tagCounts.filter { it.key !in used }.take(ROW_TAGS).forEach { t -> TagChip("${t.name} · ${t.count}", t.name, { c.toggleTag(t.name) }) { c.excludeTag(t.name) } }
             }
         }
-        if (checking != null) Text(stringResource(R.string.video_search_tags_progress, checking.first, checking.second), color = colors.secondaryText, fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
-        else if (c.tagsLeft > 0 && (!names || c.tagFilter.isNotEmpty())) CheckMore(c, Modifier.padding(horizontal = 14.dp))
+        if (checking != null) ReadingLine(c, checking, Modifier.padding(start = 14.dp))
+        else if (c.tagsLeft > 0) CheckMore(c, Modifier.padding(horizontal = 14.dp))
     }
 }
 
@@ -107,6 +107,18 @@ private fun ExcludedChip(name: String, tint: Color, onClick: () -> Unit) {
 private fun chosenLabel(name: String, counts: List<TagCount>): String {
     val key = TagIndex.key(name)
     return counts.firstOrNull { it.key == key }?.let { "$name · ${it.count}  ×" } ?: "$name  ×"
+}
+
+/** Trwające wczytywanie danych filmów: kółko, licznik i „×”, które je przerywa. */
+@Composable
+private fun ReadingLine(c: VideoSearchController, progress: Pair<Int, Int>, modifier: Modifier = Modifier) {
+    val colors = LocalClintColors.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.primary)
+        Text(stringResource(R.string.video_search_tags_progress, progress.first, progress.second), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+        Text("×", color = colors.onSurface, fontSize = 20.sp, modifier = Modifier.clip(RoundedCornerShape(50))
+            .clickable(onClickLabel = stringResource(R.string.video_search_tags_stop)) { c.stopReading() }.padding(horizontal = 14.dp, vertical = 6.dp))
+    }
 }
 
 @Composable
@@ -155,7 +167,7 @@ internal fun ResultTagsDialog(c: VideoSearchController) {
                     if (shown.isEmpty() && studios.isEmpty() && c.tagFilter.isEmpty() && c.tagExcluded.isEmpty() && c.studioFilter.isEmpty()) item { Text(stringResource(R.string.video_search_tags_none), color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)) }
                 }
                 val checking = c.tagProgress
-                if (checking != null) Text(stringResource(R.string.video_search_tags_progress, checking.first, checking.second), color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                if (checking != null) ReadingLine(c, checking)
                 else if (c.tagsLeft > 0) CheckMore(c)
             }
         },

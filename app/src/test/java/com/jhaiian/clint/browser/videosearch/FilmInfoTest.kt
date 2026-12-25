@@ -167,6 +167,8 @@ class FilmInfoTest {
         val judged = listOf(film(1, proof = Proof.FIELD), film(2, proof = Proof.OTHER), film(3, proof = Proof.UNSURE, tags = tagged), film(4, proof = Proof.NO_WORDS, tags = tagged), film(5, proof = Proof.FIELD, tags = tagged)).map { ResultRow(it) }
         // Najpierw te, których ocena może się zmienić; pewne z tagami i niepasujące zostają zamknięte.
         assertEquals(listOf("s3", "s4", "s1"), pick(judged, "aktorka:\"Jan Nowak\" rejs", 9, 9))
+        // „Wczytane X z Y”: cała lista bez niepasujących i bez pominiętych stron.
+        assertEquals(listOf(5, 2, 4), listOf(FilmQueue.total(list, emptySet()), FilmQueue.total(list, setOf("a")), FilmQueue.total(judged, emptySet())))
         assertEquals(setOf(FilmField.STUDIOS, FilmField.DESCRIPTION), FilmQueue.needs(judged[2], request("wytwórnia:Inna")))
     }
 

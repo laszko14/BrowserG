@@ -4,6 +4,11 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.78 (versionCode 87)
+
+- Szukaj wideo: po wejściu na stronę nad wynikami wyszukiwarka od razu wczytuje dane (tagi, aktorki, wytwórnie) wszystkich znalezionych na niej filmów, bez limitu. Przy „Wszystkich” stronach nadal sama wczytuje część filmów z każdej, a resztę daje przycisk „Wczytaj pozostałe filmy”, też bez limitu.
+- W trakcie widać kręcące się kółko i „Wczytane 18 z 215”, a „×” obok przerywa. To, co już wczytano, zostaje na liście.
+
 # 0.9.77 (versionCode 86)
 
 - Szukaj wideo, strony na WordPressie: filmy o różnych kategoriach i tagach to znów jedna lista. Wcześniej część trafiała na „boczną”, a niepewne z niej znikały, przez co aktorka z tagiem potrafiła nie dać żadnego filmu.

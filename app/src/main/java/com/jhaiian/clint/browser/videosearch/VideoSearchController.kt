@@ -163,6 +163,10 @@ internal class VideoSearchController(
     private var filmRows: List<ResultRow> = emptyList()
     /** Czy po wybraniu tagu sprawdzono już dalsze filmy tego szukania ([readForTags]). */
     private var moreChecked = false
+    /** Strony, na których użytkownik przerwał wczytywanie filmów; samo rusza tam dopiero po wejściu na stronę albo w nowym szukaniu. */
+    private var stoppedSources: Set<String> = emptySet()
+    /** Czy trwające wczytywanie filmów uruchomił przycisk, czyli ma objąć wszystkie strony bez limitu. */
+    private var readingAll = false
     /** Wytwórnie pokazanych pozycji i wybrane; z kilku wystarczy dowolna, bo film zwykle ma jedną. */
     var studioCounts by mutableStateOf<List<TagCount>>(emptyList())
         private set
@@ -220,7 +224,7 @@ internal class VideoSearchController(
         // Po dokończonym szukaniu filmy sprawdza [runFinished].
         if (searching) return
         moreAvailable = nextEngine.hasMore()
-        if (films) { fillDurations(); readFilms(auto = true) }
+        if (films) { fillDurations(); readFilms(auto = !readingAll, all = readingAll) }
     }
 
     /** Odpina ekran, który znika. Stan zostaje; ukryte karty i praca w tle nie. */
@@ -358,6 +362,10 @@ internal class VideoSearchController(
         selected = next
         VideoSearchPrefs.saveSelected(prefs, next)
         selectionChanged()
+        // Wejście na stronę wczytuje od razu wszystkie jej filmy. Gdy trwa szukanie, zrobi to [runFinished].
+        val entered = chosenIds ?: return
+        stoppedSources = stoppedSources - entered
+        if (searched && !searching && engine != null) readFilms(auto = true, wait = ENTER_DELAY_MS)
     }
 
     /** Odświeża widok pod nowy wybór stron; strony wybrane, a nieprzeszukane dla bieżącego zapytania, dociąga od razu. */
@@ -605,6 +613,7 @@ internal class VideoSearchController(
         if (q != lastInput) { tagChoice = TagChoices.load(prefs, wantedForm); studioFilter = emptyList() }
         filmFiller = FilmFiller(filmStore)
         moreChecked = false
+        stoppedSources = emptySet()
         tagCounts = emptyList()
         matchedTags = emptyMap()
         studioCounts = emptyList()
@@ -870,7 +879,30 @@ internal class VideoSearchController(
         tagProgress = null
     }
 
-    fun readMoreFilms() = readFilms(auto = false)
+    /** Wczytuje wszystkie pozostałe filmy z listy, bez limitu. */
+    fun readMoreFilms() {
+        stoppedSources = emptySet()
+        readFilms(auto = false, all = true)
+    }
+
+    /** „×” przy wczytywaniu: to, co już odczytano, zostaje na liście. */
+    fun stopReading() {
+        val job = tagJob ?: return
+        val search = searchId
+        stoppedSources = stoppedSources + visible(results).map { it.sourceId }
+        readingAll = false
+        stopTags()
+        scope.launch {
+            job.join()
+            if (search == searchId) showFilms()
+        }
+    }
+
+    private suspend fun showFilms() {
+        applyFilms()
+        save(lastInput, results)
+        learnFromResults()
+    }
 
     /** Po wybraniu tagu albo wpisaniu go przy aktorce raz sprawdza dalsze filmy: po samym szukaniu znane są tagi tylko części z nich. */
     private fun readForTags() {
@@ -895,31 +927,41 @@ internal class VideoSearchController(
 
     /**
      * Po szukaniu dopisuje filmom dane zapamiętane wcześniej (tagi, osoby, wytwórnię), a potem odczytuje je ze stron filmów:
-     * najpierw tych, których ocena może się zmienić. [auto]: tylko przy włączonym ustawieniu i po chwili, w której lista się poskłada.
+     * najpierw tych, których ocena może się zmienić. [auto]: tylko przy włączonym ustawieniu i po chwili [wait], w której lista się poskłada.
+     * Na wybranych stronach i przy [all] wczytuje wszystkie filmy, a przy „Wszystkich” tylko część z każdej strony.
      */
-    private fun readFilms(auto: Boolean) {
+    private fun readFilms(auto: Boolean, all: Boolean = false, wait: Long = FILL_DELAY_MS) {
         stopTags()
+        readingAll = all
         val filler = filmFiller
         val lengths = this.filler
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            if (auto) delay(FILL_DELAY_MS)
+            if (auto) delay(wait)
             withContext(Dispatchers.IO) { filmStore.load() }
             applyFilms()
             // Strony otwarte dla długości są potem już znane.
             fillJob?.join()
             applyFilms()
             if (auto && !VideoSearchPrefs.readTags(prefs)) return@launch
+            // Lista musi już odpowiadać wybranym stronom.
+            while (computing) delay(COMPUTE_CHECK_MS)
             val list = filmRows
-            val skip = pausedSources() + filler.refused
+            val skip = pausedSources() + filler.refused + stoppedSources
             val asked = request
-            val films = withContext(Dispatchers.Default) {
+            val whole = all || chosenIds != null || enabledIds.size == 1
+            val (films, start) = withContext(Dispatchers.Default) {
+                val missing = FilmQueue.missing(list, asked, skip, Int.MAX_VALUE, Int.MAX_VALUE, useful())
+                val total = FilmQueue.total(list, skip)
+                val start = (total - missing.size) to total
+                if (whole) return@withContext missing to start
                 // Gdzie lista nie podaje tagów, sześć filmów to za mało, żeby było z czego wybierać.
                 val bare = if (auto) FilmQueue.withoutTags(list) { filmStore.known(it, setOf(FilmField.TAGS)) } else emptySet()
                 FilmQueue.missing(list, asked, skip, { id -> if (!auto) FILMS_PER_SOURCE else if (id in bare) BARE_PER_SOURCE else AUTO_PER_SOURCE },
-                    if (!auto) FILMS_TOTAL else if (bare.isNotEmpty()) BARE_TOTAL else AUTO_TOTAL, useful())
+                    if (!auto) FILMS_TOTAL else if (bare.isNotEmpty()) BARE_TOTAL else AUTO_TOTAL, useful()) to start
             }
             if (films.isEmpty()) return@launch
-            tagProgress = 0 to films.size
+            tagProgress = start
+            var read = 0
             var shown = System.currentTimeMillis()
             var waiting = false
             val durations = HashMap<String, Int>()
@@ -927,25 +969,26 @@ internal class VideoSearchController(
                 coroutineScope {
                     filler.read(films, ::descriptionHint, onDone = { r, sec ->
                         if (sec != null) durations[r.url] = sec
-                        tagProgress = tagProgress?.let { it.first + 1 to it.second }
-                        // Lista zmienia się co kilka sekund, a nie po każdym filmie.
-                        if (!waiting && System.currentTimeMillis() - shown > FILMS_SHOW_MS) {
+                        read++
+                        // Film, którego strona się nie otworzyła, zostaje do wczytania.
+                        if (filmStore.known(r, setOf(FilmField.TAGS))) tagProgress = tagProgress?.let { it.first + 1 to it.second }
+                        // Lista zmienia się co kilka sekund, a nie po każdym filmie; przy długim wczytywaniu jeszcze rzadziej.
+                        if (!waiting && System.currentTimeMillis() - shown > (if (read < FILMS_LONG) FILMS_SHOW_MS else FILMS_SHOW_LONG_MS)) {
                             waiting = true
                             launch { applyFilms(); shown = System.currentTimeMillis(); waiting = false }
                         }
                     }, onLog = ::onLog)
                 }
             } finally {
+                // Także po przerwaniu: odczytane długości mają zostać.
+                if (durations.isNotEmpty()) results = results.map { r -> if (r.durationSec > 0) r else durations[r.url]?.takeIf { it > 0 }?.let { r.copy(durationSec = it) } ?: r }
                 withContext(NonCancellable + Dispatchers.IO) { filmStore.save() }
                 lengths.learn(durations)
             }
             tagProgress = null
             val seen = withContext(Dispatchers.Default) { films.map { it.sourceId }.distinct().associateWith { filmStore.seen(it) } }
             seen.forEach { (id, s) -> SiteFieldsStore.seen(prefs, id, s.first, s.second) }
-            results = results.map { r -> if (r.durationSec > 0) r else durations[r.url]?.takeIf { it > 0 }?.let { r.copy(durationSec = it) } ?: r }
-            applyFilms()
-            save(lastInput, results)
-            learnFromResults()
+            showFilms()
             tagJob = null
             readForTags()
         }
@@ -1250,11 +1293,16 @@ internal class VideoSearchController(
 
     private companion object {
         const val MAX_RESULT_HINTS = 30
-        /** Ile stron filmów otworzyć za jednym razem: z jednej strony i łącznie. */
+        /** Przy „Wszystkich” stronach, po wybraniu tagu: ile stron filmów otworzyć z jednej strony i łącznie. */
         const val FILMS_PER_SOURCE = 20
         const val FILMS_TOTAL = 100
         const val FILMS_SHOW_MS = 6_000L
-        /** Po szukaniu, bez pytania: tylko tyle, żeby ocenić niepewne filmy i zebrać tagi do zawężania; resztę daje przycisk. */
+        /** Od tylu odczytanych filmów lista odświeża się rzadziej, żeby nie zmieniała się ciągle w czasie przeglądania. */
+        const val FILMS_LONG = 30
+        const val FILMS_SHOW_LONG_MS = 15_000L
+        const val ENTER_DELAY_MS = 300L
+        const val COMPUTE_CHECK_MS = 50L
+        /** Przy „Wszystkich” stronach po szukaniu, bez pytania: tylko tyle, żeby ocenić niepewne filmy i zebrać tagi do zawężania; resztę daje przycisk. */
         const val AUTO_PER_SOURCE = 6
         const val AUTO_TOTAL = 30
         /** To samo dla stron, które tagi podają tylko na stronie filmu. */

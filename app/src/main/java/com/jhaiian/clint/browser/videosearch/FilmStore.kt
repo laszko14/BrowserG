@@ -250,6 +250,9 @@ internal object FilmQueue {
         return out
     }
 
+    /** Ile pozycji listy może mieć dane ze stron filmów; bez filmów o kimś innym i ze stron [skipSources]. */
+    fun total(rows: List<ResultRow>, skipSources: Set<String>): Int = rows.count { row -> row.proof != Proof.OTHER && row.members.any { it.sourceId !in skipSources } }
+
     /**
      * Po jednym filmie na pozycję, której czegoś brakuje: najpierw te, których ocena może się zmienić, potem reszta w kolejności
      * listy, najwyżej [perSource] z jednej strony. [useful]: czy strona tego filmu może dać brakujące dane i nie była czytana.
