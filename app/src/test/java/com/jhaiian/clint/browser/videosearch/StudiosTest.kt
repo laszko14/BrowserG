@@ -81,7 +81,7 @@ class StudiosTest {
         fun list(file: String, name: String) = Regex("var $name = /(.*)/i;").find(File("src/main/assets/$file").readText())!!.groupValues[1]
         val extract = "clint-ext/video_search_extract.js"
         val site = "JavaScript/video_search_site.js"
-        mapOf("PERSON" to SectionPatterns.PERSON, "TAG" to SectionPatterns.TAG, "STUDIO" to SectionPatterns.STUDIO, "CHANNEL" to SectionPatterns.CHANNEL).forEach { (name, kotlin) ->
+        mapOf("PERSON" to SectionPatterns.PERSON, "TAG" to SectionPatterns.TAG, "CATEGORY" to SectionPatterns.CATEGORY, "STUDIO" to SectionPatterns.STUDIO, "CHANNEL" to SectionPatterns.CHANNEL).forEach { (name, kotlin) ->
             assertEquals(name, kotlin.pattern, list(extract, "${name}_SECTION"))
             assertEquals(name, kotlin.pattern, list(site, name))
             assertEquals(name, kotlin.pattern, list("JavaScript/video_search_probe.js", name))

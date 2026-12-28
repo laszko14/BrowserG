@@ -154,6 +154,7 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
     val rows = c.rows
     val list = c.listState
     PrefetchThumbnails(list, rows)
+    BrowseOnScroll(c)
     val place = c.placeToRestore
     if (place != null) {
         val ready = rows.isNotEmpty() || c.unsureRows.isNotEmpty() || c.noWordsRows.isNotEmpty() || c.otherRows.isNotEmpty()
@@ -171,6 +172,7 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
             Column(Modifier.heightIn(min = 2.dp)) {
                 ActiveFilterChips(c)
                 ResultNote(c)
+                BrowseNote(c)
             }
         }
         // Ile pozycji jest wyżej, mówi [ROWS_BEFORE_RESULTS].
@@ -193,7 +195,7 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
             Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                 SheetButton(stringResource(R.string.video_search_load_more), strong = false, modifier = Modifier.widthIn(min = 220.dp)) { c.loadMore() }
             }
-        }
+        } else if (c.searching && c.browsing && rows.size >= PLACEHOLDERS) item(key = "loading-more") { BrowseLoading() }
         if (c.untaggedRows.isNotEmpty()) {
             item(key = "untagged") {
                 ResultSectionHeader(stringResource(R.string.video_search_untagged), c.untaggedRows.size, stringResource(R.string.video_search_untagged_help), c.untaggedOpen) { c.untaggedOpen = !c.untaggedOpen }

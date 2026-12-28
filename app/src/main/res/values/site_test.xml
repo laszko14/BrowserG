@@ -39,4 +39,11 @@
     <string name="site_test_both_after_pages">Actress with the tag: confirmed only after opening video pages (%1$s).</string>
     <string name="site_test_both_none">Actress with the tag: no confirmed video.</string>
     <string name="site_test_both_no_tag">Actress with the tag: none of the %1$s checked videos has this tag on its page. Give the address of a video that has both.</string>
+    <string name="site_test_category">Category on this site</string>
+    <string name="site_test_stage_category">Looking for the category…</string>
+    <string name="site_test_group_category">Category</string>
+    <string name="site_test_category_ok">Actress with the category: %1$s videos right away.</string>
+    <string name="site_test_category_after_pages">Actress with the category: confirmed only after opening video pages (%1$s).</string>
+    <string name="site_test_category_none">Actress with the category: no confirmed video.</string>
+    <string name="site_test_category_no_name">Actress with the category: none of the %1$s checked videos has this category on its page. Give the address of a video that has both.</string>
 </resources>

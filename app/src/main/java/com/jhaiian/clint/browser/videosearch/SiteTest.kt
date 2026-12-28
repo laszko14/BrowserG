@@ -1,7 +1,7 @@
 package com.jhaiian.clint.browser.videosearch
 
 /** Części „Dokładnego testu strony”, w kolejności przebiegu. */
-internal enum class TestStage { SITE, PERSON, TAG, BOTH }
+internal enum class TestStage { SITE, PERSON, TAG, CATEGORY, BOTH }
 
 /** Wniosek testu; teksty w `SiteTestUi.kt`. */
 internal enum class TestFinding {
@@ -21,8 +21,8 @@ internal enum class TestFinding {
     val good: Boolean get() = this == SEARCH_OK || this == SECTION_OK || this == FILM_READ || this == BOTH_OK || this == BOTH_AFTER_PAGES
 }
 
-/** [name]: której nazwy dotyczy wniosek; null przy całej stronie. */
-internal data class TestResult(val name: SectionKind?, val finding: TestFinding, val detail: String = "")
+/** [name]: której nazwy dotyczy wniosek; null przy całej stronie. [with]: z czym połączono aktorkę przy wnioskach BOTH. */
+internal data class TestResult(val name: SectionKind?, val finding: TestFinding, val detail: String = "", val with: SectionKind = SectionKind.TAG)
 
 /** Co wiadomo o jednej nazwie na stronie filmu. */
 internal data class FilmTrail(

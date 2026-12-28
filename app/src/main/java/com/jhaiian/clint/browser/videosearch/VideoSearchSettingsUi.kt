@@ -109,7 +109,7 @@ internal fun VideoSearchSettingsContent(prefs: SharedPreferences, onBack: () -> 
     when (page) {
         SettingsPage.MAIN -> MainSettings(prefs, sources, back) { page = it }
         SettingsPage.SITES -> SitesSettings(prefs, sources, check, sitesList, back, onAdd = { addSheet = true }, onChange = ::update) { siteId = it; page = SettingsPage.SITE }
-        SettingsPage.SITE -> if (site != null) SiteSettings(prefs, site, check, back, onChange = ::update, onDelete = { delete(site.id) }, onAdvanced = { page = SettingsPage.ADVANCED },
+        SettingsPage.SITE -> if (site != null) SiteSettings(prefs, site, check, tester, back, onChange = ::update, onDelete = { delete(site.id) }, onAdvanced = { page = SettingsPage.ADVANCED },
             onOwnTest = { check?.stop(); ownTest = site }, onFullTest = { check?.stop(); test?.show(site) })
         else LaunchedEffect(Unit) { page = SettingsPage.SITES }
         SettingsPage.ADVANCED -> if (site != null) AdvancedSettings(prefs, site, back, ::update) else LaunchedEffect(Unit) { page = SettingsPage.SITES }

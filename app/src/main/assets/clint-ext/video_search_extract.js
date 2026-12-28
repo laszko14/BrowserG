@@ -14,9 +14,10 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     var MORE_TEXT = /^\s*(\+\s*)?(pokaż więcej|pokaz wiecej|załaduj więcej|zaladuj wiecej|wczytaj więcej|więcej wyników|wiecej wynikow|więcej filmów|więcej|load more|show more|more results|see more|view more|more videos|load more videos|mehr laden|mehr anzeigen|plus de résultats|voir plus|cargar más|ver más|carica altri|mostra altri|carregar mais|ещё|показать ещё|загрузить ещё)\s*(…|\.\.\.)?\s*$/i;
     var NONE_TEXT = /(no results|no matches|nothing found|nothing matched|no videos (were )?found|\b0 results|brak wyników|brak wynikow|nie znaleziono|keine ergebnisse|aucun résultat|sin resultados|no se encontraron|nessun risultato|nenhum resultado|ничего не найдено)/i;
     var PAGER = /(pagination|paginat|pager|paging|page-numbers|pagenav|page-nav|pages|stronicow)/i;
-    // Nazwy działów w adresach i klasach: osoby, tagi, wytwórnie i kanały (bywają wytwórniami). Muszą odpowiadać VideoSearchSections.kt.
+    // Nazwy działów w adresach i klasach: osoby, tagi, kategorie, wytwórnie i kanały (bywają wytwórniami). Muszą odpowiadać VideoSearchSections.kt.
     var PERSON_SECTION = /^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$/i;
-    var TAG_SECTION = /^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
+    var TAG_SECTION = /^(tags?|tagi)$/i;
+    var CATEGORY_SECTION = /^(categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
     var STUDIO_SECTION = /^(studios?|studia|wytw[oó]rni[ae]|productions?|producers?|labels?|networks?|paysites?|brands?)$/i;
     var CHANNEL_SECTION = /^(channels?|kana[lł]y|sites?)$/i;
     var CLOCK = /(?:^|[^\d:])((?:\d{1,2}:)?\d{1,2}:\d{2})(?!\d|:)/;
@@ -294,16 +295,16 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     }
 
     /**
-     * Osoby ([a]), tagi ([k]), wytwórnie ([w]) i kanały ([c]) kafelka: linki do działów i klasy wpisów WordPressa (`actors-jan-nowak`, `tag-koncert`).
+     * Osoby ([a]), tagi ([k]), kategorie ([y]), wytwórnie ([w]) i kanały ([c]) kafelka: linki do działów i klasy wpisów WordPressa (`actors-jan-nowak`, `tag-koncert`).
      * [box] to największy fragment strony należący tylko do tego filmu.
      */
     function labelsOf(box) {
-        var out = { a: [], k: [], w: [], c: [] };
+        var out = { a: [], k: [], w: [], c: [], y: [] };
         var as = box.querySelectorAll('a[href]');
         for (var i = 0; i < as.length && i < 40; i++) {
             var parts = pathOf(abs(as[i].getAttribute('href')));
             for (var j = 0; j + 1 < parts.length; j++) {
-                var list = PERSON_SECTION.test(parts[j]) ? out.a : TAG_SECTION.test(parts[j]) ? out.k : STUDIO_SECTION.test(parts[j]) ? out.w : CHANNEL_SECTION.test(parts[j]) ? out.c : null;
+                var list = PERSON_SECTION.test(parts[j]) ? out.a : TAG_SECTION.test(parts[j]) ? out.k : CATEGORY_SECTION.test(parts[j]) ? out.y : STUDIO_SECTION.test(parts[j]) ? out.w : CHANNEL_SECTION.test(parts[j]) ? out.c : null;
                 if (!list) continue;
                 var text = clean(as[i].textContent);
                 addName(list, text.length >= 2 && text.length <= 60 ? text : parts[parts.length - 1].replace(/[-_+]+/g, ' '));
@@ -322,6 +323,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
                 if (/^(rating|ratings|card|item|items|list|link|name|names|box|wrap|wrapper|thumb|grid|info|count|label|title|block|\d+)( |$)/i.test(name)) return;
                 if (PERSON_SECTION.test(kind)) addName(out.a, name);
                 else if (TAG_SECTION.test(kind)) addName(out.k, name);
+                else if (CATEGORY_SECTION.test(kind)) { if (name !== 'uncategorized') addName(out.y, name); }
                 else if (/^(studios?|wytwornia)$/i.test(kind)) addName(out.w, name);
             });
             break;
@@ -372,13 +374,44 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         return out;
     }
 
-    function isSection(word) {
-        return PERSON_SECTION.test(word) || TAG_SECTION.test(word) || STUDIO_SECTION.test(word) || CHANNEL_SECTION.test(word);
+    /**
+     * Filtry samej strony: linki z szukaną nazwą, które zostają na tej samej liście, tylko ją zawężają
+     * (`/search/jan/?category=pop` na `/search/jan/` albo `/models/jan/pop/` na `/models/jan/`).
+     */
+    function filterLinks() {
+        var want = window.__bgvsWant;
+        if (!want || want.length < 2) return [];
+        var out = [];
+        var seen = {};
+        var base = location.pathname.replace(/\/$/, '');
+        if (!base && !location.search) return out;
+        var as = document.querySelectorAll('a[href]');
+        for (var i = 0; i < as.length && i < 5000 && out.length < 12; i++) {
+            var text = clean(as[i].textContent);
+            if (text.length < 2 || text.length > 80) continue;
+            var n = Math.max(want.indexOf(plain(text)), want.indexOf(plain(text.replace(/\s*\(?\d[\d.,]*\)?$/, ''))));
+            if (n < 0) continue;
+            var u = sameOrigin(as[i].getAttribute('href'));
+            if (!u || seen[u] || u === here()) continue;
+            var to = new URL(u);
+            var path = to.pathname.replace(/\/$/, '');
+            var kept = true;
+            // Zapytanie wpisane w adresie musi zostać, inaczej to zwykły dział, a nie filtr tej listy.
+            new URLSearchParams(location.search).forEach(function (v, k) { if (v && !/^(page|p|paged)$/i.test(k) && to.searchParams.get(k) !== v) kept = false; });
+            if (!kept || (path !== base && (!base || path.indexOf(base + '/') !== 0)) || (path === base && to.search.length <= location.search.length)) continue;
+            seen[u] = 1;
+            out.push({ u: u, n: n });
+        }
+        return out;
     }
 
-    /** Spisy osób (p), tagów (t) i wytwórni (s), np. `/models`: tam szukamy działu, którego linku nie ma na tej stronie. */
+    function isSection(word) {
+        return PERSON_SECTION.test(word) || TAG_SECTION.test(word) || CATEGORY_SECTION.test(word) || STUDIO_SECTION.test(word) || CHANNEL_SECTION.test(word);
+    }
+
+    /** Spisy osób (p), tagów (t), wytwórni (s) i kategorii (g), np. `/models`: tam szukamy działu, którego linku nie ma na tej stronie. */
     function indexLinks() {
-        var out = { p: [], t: [], s: [] };
+        var out = { p: [], t: [], s: [], g: [] };
         if (!window.__bgvsWant || !window.__bgvsWant.length) return out;
         var as = document.querySelectorAll('a[href]');
         for (var i = 0; i < as.length && i < 5000; i++) {
@@ -387,7 +420,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var parts = pathOf(u);
             if (!parts.length || parts.length > 3) continue;
             var last = parts[parts.length - 1];
-            var list = PERSON_SECTION.test(last) ? out.p : TAG_SECTION.test(last) ? out.t : STUDIO_SECTION.test(last) ? out.s : null;
+            var list = PERSON_SECTION.test(last) ? out.p : TAG_SECTION.test(last) ? out.t : STUDIO_SECTION.test(last) ? out.s : CATEGORY_SECTION.test(last) ? out.g : null;
             if (list && list.length < 3 && list.indexOf(u) < 0) list.push(u);
         }
         return out;
@@ -552,7 +585,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         var urls = new Set();
         var boxOf = boxesOf(entries);
         function labelled(item, l) {
-            ['a', 'k', 'w', 'c'].forEach(function (key) { if (l[key] && l[key].length) item[key] = l[key]; });
+            ['a', 'k', 'w', 'c', 'y'].forEach(function (key) { if (l[key] && l[key].length) item[key] = l[key]; });
             return item;
         }
         entries.forEach(function (e) {
@@ -783,7 +816,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     return {
         rs: document.readyState, code: httpCode(), url: location.href, title: document.title || '', items: items, next: findNext(pg),
         pl: pg.links, cur: pg.cur, more: findMore(), doc: window.__bgvsDoc, quiet: Date.now() - (window.__bgvsMut || 0),
-        hd: heading ? clean(heading.textContent).slice(0, 150) : '', sl: wantedLinks(), ix: indexLinks(),
+        hd: heading ? clean(heading.textContent).slice(0, 150) : '', sl: wantedLinks(), fl: filterLinks(), ix: indexLinks(),
         wp: isWordPress(), lz: lazyCount(), none: nothingFound(), h: scroller ? scroller.scrollHeight : 0, y: scroller ? scroller.scrollTop : 0
     };
 };

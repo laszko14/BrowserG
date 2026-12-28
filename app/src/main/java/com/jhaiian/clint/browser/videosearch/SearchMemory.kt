@@ -23,6 +23,8 @@ internal object SearchMemory {
             VideoSearchCache.clear(app)
             FilmStore(File(app.filesDir, FilmStore.FILE), File(app.filesDir, FilmStore.OLD_FILE)).clear()
             SectionMemory.clear()
+            SiteCatalogs.init(app)
+            SiteCatalogs.clear()
             VideoSearchThumbs.clear()
         }
     }

@@ -4,7 +4,8 @@
     // 'map' (grupy linków, dane strony, spisy) albo 'where:nazwa' (gdzie na stronie jest ta nazwa).
     // Muszą odpowiadać listom w VideoSearchSections.kt.
     var PERSON = /^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$/i;
-    var TAG = /^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
+    var TAG = /^(tags?|tagi)$/i;
+    var CATEGORY = /^(categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
     var STUDIO = /^(studios?|studia|wytw[oó]rni[ae]|productions?|producers?|labels?|networks?|paysites?|brands?)$/i;
     var CHANNEL = /^(channels?|kana[lł]y|sites?)$/i;
     var MAX_GROUPS = 25;
@@ -32,6 +33,7 @@
         for (var i = 0; i + 1 < p.length; i++) {
             if (PERSON.test(p[i])) return 'P';
             if (TAG.test(p[i])) return 'T';
+            if (CATEGORY.test(p[i])) return 'G';
             if (STUDIO.test(p[i])) return 'S';
             if (CHANNEL.test(p[i])) return 'C';
         }

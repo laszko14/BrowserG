@@ -118,8 +118,8 @@ private fun Summary(results: List<CheckResult>, profile: SiteProfile?) {
         Text(stringResource(R.string.video_search_check_score, score.ok, score.of), color = colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Medium)
         if (profile != null) Text(if (profile.suspect) stringResource(R.string.video_search_check_suspect) else stringResource(R.string.video_search_site_checked, ago(profile.at)),
             color = if (profile.suspect) colors.colorError else colors.secondaryText, fontSize = 13.5.sp)
-        // Wynik z wersji, która nie sprawdzała jeszcze daty dodania.
-        if (profile != null && results.none { it.step == CheckStep.DATE }) Text(stringResource(R.string.video_search_check_outdated), color = colors.primary, fontSize = 13.5.sp)
+        // Wynik z wersji, która nie sprawdzała jeszcze kategorii.
+        if (profile != null && results.none { it.step == CheckStep.CATEGORY }) Text(stringResource(R.string.video_search_check_outdated), color = colors.primary, fontSize = 13.5.sp)
     }
 }
 
@@ -180,6 +180,8 @@ internal fun stepLabel(step: CheckStep): Int = when (step) {
     CheckStep.PERSON -> R.string.video_search_step_person
     CheckStep.STUDIO -> R.string.video_search_step_studio
     CheckStep.TAG -> R.string.video_search_step_tag
+    CheckStep.CATEGORY -> R.string.video_search_step_category
+    CheckStep.COMBINE -> R.string.video_search_step_combine
     CheckStep.SPEED -> R.string.video_search_step_speed
 }
 
@@ -261,6 +263,19 @@ private fun plainNote(id: CheckNote): Int = when (id) {
     CheckNote.NO_LABELS -> R.string.video_search_note_no_labels
     CheckNote.JOINED -> R.string.video_search_note_joined
     CheckNote.NOT_JOINED -> R.string.video_search_note_not_joined
+    CheckNote.CATALOG -> R.string.video_search_note_catalog
+    CheckNote.CATALOG_COUNTS -> R.string.video_search_note_catalog_counts
+    CheckNote.CATEGORY_OK -> R.string.video_search_note_category_ok
+    CheckNote.CATEGORY_SHORT -> R.string.video_search_note_category_short
+    CheckNote.CATEGORY_ONE_PAGE -> R.string.video_search_note_category_one_page
+    CheckNote.CATEGORY_FAILED -> R.string.video_search_note_category_failed
+    CheckNote.PAIR_PERSON -> R.string.video_search_note_pair_person
+    CheckNote.PAIR_PERSON_UNSURE -> R.string.video_search_note_pair_person_unsure
+    CheckNote.PAIR_PERSON_NONE -> R.string.video_search_note_pair_person_none
+    CheckNote.PAIR_TAG -> R.string.video_search_note_pair_tag
+    CheckNote.PAIR_TAG_UNSURE -> R.string.video_search_note_pair_tag_unsure
+    CheckNote.PAIR_TAG_NONE -> R.string.video_search_note_pair_tag_none
+    CheckNote.PAIR_NO_FILM -> R.string.video_search_note_pair_no_film
     CheckNote.LIGHT_OK -> R.string.video_search_note_light_ok
     CheckNote.LIGHT_DIFFERENT -> R.string.video_search_note_light_different
     CheckNote.LIGHT_IMAGES -> R.string.video_search_note_light_images

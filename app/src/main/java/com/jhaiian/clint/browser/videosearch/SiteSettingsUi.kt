@@ -93,11 +93,11 @@ internal fun SitesSettings(prefs: SharedPreferences, sources: List<SearchSource>
     }
 }
 
-private enum class SiteEdit { NAME, ADDRESS, TESTS, DELETE }
+private enum class SiteEdit { NAME, ADDRESS, KINDS, TESTS, DELETE }
 
 /** Jedna strona: wynik sprawdzenia, nazwa, adres i wejścia do testów oraz ustawień zaawansowanych. */
 @Composable
-internal fun SiteSettings(prefs: SharedPreferences, site: SearchSource, check: SiteCheckModel?, onBack: () -> Unit, onChange: (SearchSource) -> Unit, onDelete: () -> Unit, onAdvanced: () -> Unit, onOwnTest: () -> Unit, onFullTest: () -> Unit) {
+internal fun SiteSettings(prefs: SharedPreferences, site: SearchSource, check: SiteCheckModel?, engine: VideoSearchEngine?, onBack: () -> Unit, onChange: (SearchSource) -> Unit, onDelete: () -> Unit, onAdvanced: () -> Unit, onOwnTest: () -> Unit, onFullTest: () -> Unit) {
     val context = LocalContext.current
     var edit by rememberSaveable { mutableStateOf<SiteEdit?>(null) }
     // Po wskazaniu filmów na stronie od razu sprawdza ją od nowa.
@@ -107,6 +107,7 @@ internal fun SiteSettings(prefs: SharedPreferences, site: SearchSource, check: S
         SettingEdit(stringResource(R.string.video_search_source_name), site.name) { edit = SiteEdit.NAME }
         SettingEdit(stringResource(R.string.video_search_source_template), site.template.substringAfter("://")) { edit = SiteEdit.ADDRESS }
         SettingSwitch(stringResource(R.string.video_search_trust_order), stringResource(R.string.video_search_trust_order_help), site.trustOrder) { onChange(site.copy(trustOrder = it)) }
+        SettingLink(stringResource(R.string.video_search_kinds_title), kindsSummary(prefs, site, check?.version ?: 0, edit)) { edit = SiteEdit.KINDS }
         SettingsDivider()
         if (check != null) {
             SettingLink(stringResource(R.string.video_search_site_point), stringResource(R.string.video_search_site_point_summary)) { point.launch(SitePickActivity.intent(context, site.id, site.urlFor("video", 1), true)) }
@@ -122,6 +123,7 @@ internal fun SiteSettings(prefs: SharedPreferences, site: SearchSource, check: S
         SiteEdit.ADDRESS -> TextSheet(stringResource(R.string.video_search_source_template), site.template, stringResource(R.string.video_search_source_template_hint),
             stringResource(R.string.video_search_source_template_help) + " " + stringResource(R.string.video_search_site_address_changed), 500, close, KeyboardType.Uri, lines = 5,
             problem = { if (VideoSearchPrefs.isValidTemplate(it)) null else stringResource(R.string.video_search_source_invalid) }) { onChange(site.copy(template = it)) }
+        SiteEdit.KINDS -> KindsSheet(prefs, site, engine, busy = check?.running != null, onDismiss = close)
         SiteEdit.TESTS -> SearchSheet(stringResource(R.string.video_search_site_tests), close) { done ->
             TestLine(Icons.Filled.PlayArrow, R.string.video_search_check_own_test, R.string.video_search_site_own_test_summary) { done { close(); onOwnTest() } }
             TestLine(Icons.Filled.BugReport, R.string.site_test_open, R.string.video_search_site_full_test_summary) { done { close(); onFullTest() } }
@@ -225,6 +227,7 @@ internal fun AdvancedSettings(prefs: SharedPreferences, site: SearchSource, onBa
         if (learned != null || fields || sections.values.any { it.isNotEmpty() }) SettingLine(stringResource(R.string.video_search_forget_learned), stringResource(R.string.video_search_forget_learned_summary)) {
             VideoSearchPrefs.saveLearnedPaging(prefs, site.id, null)
             SectionKind.entries.forEach { VideoSearchPrefs.saveSection(prefs, site.id, it, null) }
+            VideoSearchPrefs.forgetSectionPaging(prefs, site.id)
             SiteFieldsStore.save(prefs, site.id, null)
             version++
             Toast.makeText(context, R.string.video_search_forget_learned_done, Toast.LENGTH_SHORT).show()
@@ -235,15 +238,16 @@ internal fun AdvancedSettings(prefs: SharedPreferences, site: SearchSource, onBa
     editSection?.let { kind ->
         TextSheet(stringResource(sectionName(kind)), site.sectionTemplate(kind), sections[kind].orEmpty().ifEmpty { "https://…/{name}/" }, stringResource(R.string.video_search_section_help), 500, { editSection = null }, KeyboardType.Uri, lines = 5,
             problem = { if (it.isEmpty() || SectionPatterns.isValid(it)) null else stringResource(R.string.video_search_section_wrong) }) {
-            onChange(when (kind) { SectionKind.PERSON -> site.copy(personTemplate = it); SectionKind.TAG -> site.copy(tagTemplate = it); SectionKind.STUDIO -> site.copy(studioTemplate = it) })
+            onChange(site.withSection(kind, it))
         }
     }
 }
 
-private fun sectionName(kind: SectionKind) = when (kind) {
+internal fun sectionName(kind: SectionKind) = when (kind) {
     SectionKind.PERSON -> R.string.video_search_section_person_short
     SectionKind.TAG -> R.string.video_search_section_tag_short
     SectionKind.STUDIO -> R.string.video_search_section_studio_short
+    SectionKind.CATEGORY -> R.string.video_search_section_category_short
 }
 
 /** Nauczony sposób przechodzenia dalej razem z wzorem adresu, gdy jest znany. */

@@ -17,7 +17,7 @@
     <string name="video_search_sort_short_sources">Liczba stron</string>
     <string name="video_search_sort_short_site">Według strony</string>
     <string name="video_search_split_different">To różne filmy, rozdziel</string>
-    <string name="video_search_open_tags">Tagi, słowa i wytwórnie</string>
+    <string name="video_search_open_tags">Tagi, kategorie, słowa, wytwórnie</string>
     <string name="video_search_thumbs_title">Miniatury</string>
     <string name="video_search_thumbs_summary">Wielkość obrazków na liście wyników.</string>
     <string name="video_search_thumbs_small">Małe</string>
@@ -186,4 +186,25 @@
         <item quantity="other">%1$d strony naraz</item>
     </plurals>
     <string name="video_search_marked">Oznaczony film</string>
+    <string name="video_search_pick_categories">Film musi być w dowolnej zaznaczonej kategorii.</string>
+    <string name="video_search_section_category_short">Kategoria</string>
+    <string name="video_search_kinds_title">Co można szukać</string>
+    <string name="video_search_kinds_summary">Aktorki, tagi, wytwórnie i kategorie tej strony</string>
+    <string name="video_search_kinds_help">Rodzaj, którego strona nie ma, nie pokazuje się, gdy wybrana jest tylko ona. Tutaj można to zmienić.</string>
+    <string name="video_search_kinds_auto">Samo</string>
+    <string name="video_search_kinds_show">Pokaż</string>
+    <string name="video_search_kinds_hide">Ukryj</string>
+    <string name="video_search_kinds_yes">działa</string>
+    <string name="video_search_kinds_no">strona tego nie ma</string>
+    <string name="video_search_kinds_narrow">tylko razem z czymś innym</string>
+    <string name="video_search_kinds_unknown">niesprawdzone</string>
+    <string name="video_search_catalog_refresh">Odśwież spis strony</string>
+    <string name="video_search_catalog_at">Odczytany %1$s</string>
+    <string name="video_search_catalog_none">Jeszcze nieodczytany</string>
+    <plurals name="video_search_kinds_listed">
+        <item quantity="one">%1$d nazwa</item>
+        <item quantity="few">%1$d nazwy</item>
+        <item quantity="many">%1$d nazw</item>
+        <item quantity="other">%1$d nazwy</item>
+    </plurals>
 </resources>

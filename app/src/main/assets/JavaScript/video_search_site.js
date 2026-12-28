@@ -4,7 +4,8 @@
     // 'home' (opis strony, wyszukiwarka i spisy działów), 'links' (linki z nazwami) albo 'submit:słowo' (wpisanie w pole szukania).
     // Muszą odpowiadać listom w VideoSearchSections.kt.
     var PERSON = /^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$/i;
-    var TAG = /^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
+    var TAG = /^(tags?|tagi)$/i;
+    var CATEGORY = /^(categor(y|ies)|genres?|kategori[ae]|gatunki)$/i;
     var STUDIO = /^(studios?|studia|wytw[oó]rni[ae]|productions?|producers?|labels?|networks?|paysites?|brands?)$/i;
     var CHANNEL = /^(channels?|kana[lł]y|sites?)$/i;
     var QUERY = /^(q|query|s|search|search_query|searchquery|keywords?|k|kw|term|text|find|wd|w|key|searchword|search_keyword)$/i;
@@ -75,9 +76,9 @@
         return '';
     }
 
-    /** Spisy osób, tagów, wytwórni i kanałów: linki, których ostatnia część adresu to sama nazwa działu (`/models/`). */
+    /** Spisy osób, tagów, wytwórni, kategorii i kanałów: linki, których ostatnia część adresu to sama nazwa działu (`/models/`). */
     function indexes() {
-        var out = { p: [], t: [], s: [], c: [] };
+        var out = { p: [], t: [], s: [], g: [], c: [] };
         var seen = {};
         var as = document.querySelectorAll('a[href]');
         for (var i = 0; i < as.length && i < 5000; i++) {
@@ -87,11 +88,9 @@
             var p = parts(u);
             if (!p.length || p.length > 3 || u.search) continue;
             var last = p[p.length - 1];
-            var list = PERSON.test(last) ? out.p : TAG.test(last) ? out.t : STUDIO.test(last) ? out.s : CHANNEL.test(last) ? out.c : null;
+            var list = PERSON.test(last) ? out.p : TAG.test(last) ? out.t : STUDIO.test(last) ? out.s : CATEGORY.test(last) ? out.g : CHANNEL.test(last) ? out.c : null;
             if (list && list.length < 4) list.push(u.href);
         }
-        // „Tagi” są zwykle pełniejsze niż „kategorie”.
-        out.t.sort(function (a, b) { return (/tag/i.test(b) ? 1 : 0) - (/tag/i.test(a) ? 1 : 0); });
         return out;
     }
 
@@ -116,7 +115,7 @@
             if (!u || seen[u.href]) continue;
             var p = parts(u);
             if (!p.length) continue;
-            var section = p.slice(0, -1).some(function (s) { return PERSON.test(s) || TAG.test(s) || STUDIO.test(s) || CHANNEL.test(s); });
+            var section = p.slice(0, -1).some(function (s) { return PERSON.test(s) || TAG.test(s) || CATEGORY.test(s) || STUDIO.test(s) || CHANNEL.test(s); });
             if (!section && a.closest('nav, header, footer')) continue;
             var img = a.querySelector('img[alt]');
             var text = clean(a.getAttribute('title')) || clean(a.textContent) || (img ? clean(img.getAttribute('alt')) : '');

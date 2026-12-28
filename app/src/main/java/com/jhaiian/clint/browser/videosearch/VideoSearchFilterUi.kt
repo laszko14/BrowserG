@@ -26,6 +26,7 @@ private const val TYPING_DELAY_MS = 300L
 /** Tyle najczęstszych pozycji jest w oknie; reszta na pełnej liście. */
 private const val TAG_CHIPS = 8
 private const val STUDIO_CHIPS = 4
+private const val CATEGORY_CHIPS = 6
 /** Po „Zaznacz wszystko” wybranych może być bardzo dużo. */
 private const val MAX_CHIPS = 24
 
@@ -54,6 +55,7 @@ internal fun FilterSheet(c: VideoSearchController) {
             SheetButton(pluralStringResource(R.plurals.video_search_show_films, c.rows.size, c.rows.size), strong = true, modifier = Modifier.weight(1.2f)) { apply(typed()); close { c.closePanel() } }
         }
     ) { close ->
+        if (c.browsing && c.moreAvailable) SheetNote(stringResource(R.string.video_search_browse_filters))
         SheetSection(stringResource(R.string.video_search_length))
         Chips {
             LengthRange.entries.forEach { range ->
@@ -91,6 +93,17 @@ internal fun FilterSheet(c: VideoSearchController) {
         }
         if (tags.isNotEmpty()) SheetNote(stringResource(R.string.video_search_tag_hold), Modifier.padding(top = 6.dp))
         if (c.tagProgress != null || c.tagsLeft > 0) ReadingStatus(c, Modifier.padding(horizontal = 18.dp))
+
+        if (c.categoryCounts.isNotEmpty() || c.categoryFilter.isNotEmpty()) {
+            val categoryCounts = remember(c.categoryCounts) { c.categoryCounts.associate { it.key to it.count } }
+            SheetSection(stringResource(R.string.video_search_names_category), allLabel(c.categoryCounts.size)) { close { showAll(TagGroup.CATEGORIES) } }
+            Chips {
+                val wanted = c.categoryFilter.mapTo(HashSet()) { TagIndex.key(it) }
+                chipNames(c.categoryFilter, c.categoryCounts.map { it.name }, CATEGORY_CHIPS, TagIndex::key).forEach { s ->
+                    SheetChip(s, TagIndex.key(s) in wanted, tints.getValue(PartKind.CATEGORY), categoryCounts[TagIndex.key(s)]) { c.toggleCategory(s) }
+                }
+            }
+        }
 
         if (c.studioCounts.isNotEmpty() || c.studioFilter.isNotEmpty()) {
             val studioCounts = remember(c.studioCounts) { c.studioCounts.associate { StudioNames.key(it.name) to it.count } }

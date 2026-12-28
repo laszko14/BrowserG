@@ -4,7 +4,7 @@ package com.jhaiian.clint.browser.videosearch
 internal enum class SearchPanel { NONE, FILTERS, TAGS, SORT, SITES }
 
 /** Stan filtrów w chwili otwarcia okna; przywraca go „Anuluj”. */
-internal data class FilterState(val tags: TagChoice, val studios: List<String>, val view: ViewFilter)
+internal data class FilterState(val tags: TagChoice, val studios: List<String>, val categories: List<String>, val view: ViewFilter)
 
 /** Gotowe przedziały długości, w minutach; 0 oznacza brak granicy. */
 internal enum class LengthRange(val from: Int, val to: Int) {

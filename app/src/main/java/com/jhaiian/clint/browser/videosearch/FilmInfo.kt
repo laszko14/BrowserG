@@ -16,7 +16,9 @@ internal data class FilmInfo(
     /** Działy, do których prowadzą nazwy przy filmie; adresy takie jak w kodzie strony. */
     val sections: List<SectionAddress> = emptyList(),
     /** Data dodania ([FilmDates]). */
-    val added: FilmDate? = null
+    val added: FilmDate? = null,
+    /** Kategorie, osobno od [tags]. */
+    val categories: PageTags = PageTags.NONE
 ) {
     /** Strona sama nazywa wytwórnią coś, co ma też wśród kanałów. */
     val channelsAreStudios: Boolean get() = studios.certain.any { s -> channels.any { StudioNames.same(s, it) } }
@@ -93,6 +95,7 @@ internal object FilmReader {
     private val NAME = Regex("\"name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
     /** Podpisany wiersz, np. `<b>Studio:</b> <a>Nazwa</a>`. */
     private val LABEL = Regex(">\\s*(?:studios?|wytw[óo]rni[ae]|network|label|producer|production(?: company)?)\\s*(?:</\\w+>\\s*)*:\\s*", RegexOption.IGNORE_CASE)
+    private val CATEGORY_LABEL = Regex(">\\s*(?:categor(?:y|ies)|kategori[ae])\\s*(?:</\\w+>\\s*)*:\\s*", RegexOption.IGNORE_CASE)
     /** Opis podpisany w wierszu, np. `<div>Description: <em>…</em></div>` (serwisy KVS). */
     private val DESCRIPTION_LABEL = Regex(">\\s*(?:video\\s+)?(?:description|opis(?: filmu)?|synopsis|beschreibung|descripci[óo]n|descri[çc][ãa]o|descrizione)\\s*(?:</\\w+>\\s*)*:\\s*", RegexOption.IGNORE_CASE)
     private val DESCRIPTION_END = Regex("</?(?:div|li|tr|td|dd|dt|ul|section|article|table|form|h\\d)\\b", RegexOption.IGNORE_CASE)
@@ -110,20 +113,27 @@ internal object FilmReader {
         val tags = TagReader.read(html, title, own) ?: return null
         val data = DurationReader.videoData(html)
         val people = data.flatMap { d -> LD_ACTOR.findAll(d).flatMap { values(it.groupValues[1]) }.toList() }
-        val studios = data.flatMap { d -> LD_STUDIO.findAll(d).flatMap { values(it.groupValues[1]) }.toList() } + item(html, "productionCompany") + labelled(html)
+        val studios = data.flatMap { d -> LD_STUDIO.findAll(d).flatMap { values(it.groupValues[1]) }.toList() } + item(html, "productionCompany") + labelled(LABEL, html)
         val personLinks = ArrayList<String>()
         val studioLinks = ArrayList<String>()
         val channelLinks = ArrayList<String>()
+        val categoryLinks = ArrayList<String>()
+        val sureCategories = ArrayList<String>()
         val sections = ArrayList<SectionAddress>()
         for (m in LINK.findAll(own)) {
-            val href = DurationReader.attributes(m.groupValues[1])["href"].orEmpty().replace("&amp;", "&").let { if ("://" in it || it.startsWith("/")) it else "/$it" }
-            if (!SectionPatterns.usable(href)) continue
+            val attributes = DurationReader.attributes(m.groupValues[1])
+            val rel = attributes["rel"].orEmpty().lowercase().split(' ')
+            val href = attributes["href"].orEmpty().replace("&amp;", "&").let { if ("://" in it || it.startsWith("/")) it else "/$it" }
             val text = m.groupValues[2].replace(MARKUP, " ")
+            // WordPress oznacza kategorie filmu jako rel="category tag", także gdy ich adres nie ma nazwy działu.
+            if ("category" in rel) sureCategories += text
+            if (!SectionPatterns.usable(href)) continue
             val kind = SectionKind.entries.firstOrNull { SectionPatterns.rank(href, it) == 0 }
             if (kind != null && sections.size < MAX_SECTIONS) names(listOf(text), title).firstOrNull()?.let { sections += SectionAddress(kind, it, href) }
             val into = when {
                 SectionPatterns.rank(href, SectionKind.PERSON) == 0 -> personLinks
                 SectionPatterns.rank(href, SectionKind.STUDIO) == 0 -> studioLinks
+                SectionPatterns.rank(href, SectionKind.CATEGORY) == 0 -> if ("tag" in rel) sureCategories else categoryLinks
                 SectionPatterns.isChannel(href) -> channelLinks
                 else -> continue
             }
@@ -132,11 +142,13 @@ internal object FilmReader {
         fun studioNames(list: List<String>) = StudioNames.clean(names(list, title), siteName, host)
         val s = pages(studioNames(studios), studioNames(studioLinks)) { StudioNames.key(it) }
         val known = s.names.mapTo(HashSet()) { StudioNames.key(it) }
+        val categories = pages(names(sureCategories + labelled(CATEGORY_LABEL, own), title), names(categoryLinks, title)) { TagIndex.key(it) }
         // Ta sama nazwa nie może być jednocześnie wytwórnią i tagiem.
         val sureTags = tags.certain.filter { StudioNames.key(it) !in known }
         val ownTags = PageTags(sureTags + tags.weak.filter { StudioNames.key(it) !in known }, sureTags.size)
         return FilmInfo(ownTags, pages(names(people, title), names(personLinks, title)) { VideoSearchMatcher.normalize(it) }, s, studioNames(channelLinks),
-            description(html, title, listOf(siteName, host, host.substringBeforeLast('.')), data, pick), DurationReader.read(html, title), sections.distinct(), FilmDates.read(html, title, today, own))
+            description(html, title, listOf(siteName, host, host.substringBeforeLast('.')), data, pick), DurationReader.read(html, title), sections.distinct(), FilmDates.read(html, title, today, own),
+            PageTags(categories.names.filter { StudioNames.key(it) !in known }, categories.certain.count { StudioNames.key(it) !in known }))
     }
 
     private fun pages(sure: List<String>, links: List<String>, key: (String) -> String): PageTags {
@@ -155,7 +167,7 @@ internal object FilmReader {
 
     private fun item(html: String, prop: String): List<String> = blocks(html) { it["itemprop"].equals(prop, ignoreCase = true) }.map { it.replace(MARKUP, " ") }
 
-    private fun labelled(html: String): List<String> = LABEL.findAll(html).take(5).flatMap { m ->
+    private fun labelled(label: Regex, html: String): List<String> = label.findAll(html).take(5).flatMap { m ->
         val rest = html.substring(m.range.last + 1, minOf(html.length, m.range.last + 800)).replace(LEADING, "")
         val row = rest.substring(0, ROW_END.find(rest)?.range?.first ?: rest.length)
         val links = LINK.findAll(row).map { it.groupValues[2].replace(MARKUP, " ") }.toList()
@@ -232,6 +244,7 @@ internal class FilmFacts(infos: List<FilmInfo>) {
     private val people = own(infos.map { it.people }) { VideoSearchMatcher.normalize(it) }
     private val tags = own(infos.map { it.tags }) { TagIndex.key(it) }
     private val studios = own(infos.map { it.studios }) { StudioNames.key(it) }
+    private val categories = own(infos.map { it.categories }) { TagIndex.key(it) }
     val descriptions: Int = Descriptions.common(infos.map { it.description }, 2).let { c -> infos.count { Descriptions.finish(it.description, c).isNotEmpty() } }
     val durations: Int = infos.count { it.duration > 0 }
     val dates: Int = infos.count { it.added != null }
@@ -243,6 +256,7 @@ internal class FilmFacts(infos: List<FilmInfo>) {
     fun names(kind: SectionKind): List<List<String>> = when (kind) {
         SectionKind.PERSON -> people
         SectionKind.TAG -> tags
+        SectionKind.CATEGORY -> categories
         SectionKind.STUDIO -> if (channelsAreStudios) studios.zip(channels) { a, b -> a.ifEmpty { b } } else studios
     }
 
@@ -250,7 +264,7 @@ internal class FilmFacts(infos: List<FilmInfo>) {
 
     val fields: Set<FilmField> get() = setOfNotNull(
         FilmField.TAGS.takeIf { count(SectionKind.TAG) > 0 }, FilmField.PEOPLE.takeIf { count(SectionKind.PERSON) > 0 },
-        FilmField.STUDIOS.takeIf { count(SectionKind.STUDIO) > 0 }, FilmField.DESCRIPTION.takeIf { descriptions > 0 }, FilmField.DATE.takeIf { dates > 0 }
+        FilmField.STUDIOS.takeIf { count(SectionKind.STUDIO) > 0 }, FilmField.DESCRIPTION.takeIf { descriptions > 0 }, FilmField.DATE.takeIf { dates > 0 }, FilmField.CATEGORIES.takeIf { count(SectionKind.CATEGORY) > 0 }
     )
 
     private fun own(list: List<PageTags>, key: (String) -> String): List<List<String>> {

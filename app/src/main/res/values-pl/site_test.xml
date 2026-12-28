@@ -39,4 +39,11 @@
     <string name="site_test_both_after_pages">Aktorka z tagiem: potwierdzone dopiero po otwarciu stron filmów (%1$s).</string>
     <string name="site_test_both_none">Aktorka z tagiem: żadnego potwierdzonego filmu.</string>
     <string name="site_test_both_no_tag">Aktorka z tagiem: żaden z %1$s sprawdzonych filmów nie ma tego tagu na swojej stronie. Podaj adres filmu, przy którym widać oboje.</string>
+    <string name="site_test_category">Kategoria, która jest na stronie</string>
+    <string name="site_test_stage_category">Szukam kategorii…</string>
+    <string name="site_test_group_category">Kategoria</string>
+    <string name="site_test_category_ok">Aktorka z kategorią: od razu %1$s filmów.</string>
+    <string name="site_test_category_after_pages">Aktorka z kategorią: potwierdzone dopiero po otwarciu stron filmów (%1$s).</string>
+    <string name="site_test_category_none">Aktorka z kategorią: żadnego potwierdzonego filmu.</string>
+    <string name="site_test_category_no_name">Aktorka z kategorią: żaden z %1$s sprawdzonych filmów nie ma tej kategorii na swojej stronie. Podaj adres filmu, przy którym widać oboje.</string>
 </resources>

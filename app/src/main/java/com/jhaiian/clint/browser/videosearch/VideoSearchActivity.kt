@@ -45,6 +45,7 @@ internal class VideoSearchActivity : ClintActivity(), VideoSearchController.Scre
         WindowCompat.setDecorFitsSystemWindows(window, false)
         ClintGecko.init(this)
         VideoSearchThumbs.init(applicationContext)
+        SiteCatalogs.init(this)
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val profile = ActiveProfile.id(this)
         val theme = prefs.getString("app_theme", "system") ?: "system"

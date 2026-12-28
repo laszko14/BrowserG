@@ -40,7 +40,7 @@ const pages = {
   const home = await run('home');
   check('strona główna', home, {
     ok: true, url: `${O}/`, origin: O, platform: 'wp', api: `${O}/wp-json/`, osd: `${O}/osd.xml`, action: `${O}/?s={q}`, input: true,
-    index: { p: [`${O}/models/`], t: [`${O}/tags/`, `${O}/categories/`], s: [`${O}/wytw%C3%B3rnie/`], c: [`${O}/channels/`] },
+    index: { p: [`${O}/models/`], t: [`${O}/tags/`], s: [`${O}/wytw%C3%B3rnie/`], g: [`${O}/categories/`], c: [`${O}/channels/`] },
   });
   check('wysłanie', (await run('submit:dwa slowa')).ok, true);
   await page.waitForURL('**/szukaj/**', { timeout: 5000 }).catch(() => {});

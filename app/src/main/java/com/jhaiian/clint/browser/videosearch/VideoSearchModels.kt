@@ -27,13 +27,22 @@ internal data class SearchSource(
     val tagTemplate: String = "",
     /** Zawsze czytaj w ukrytej karcie, nigdy z samego pobranego HTML. */
     val alwaysTab: Boolean = false,
-    val studioTemplate: String = ""
+    val studioTemplate: String = "",
+    val categoryTemplate: String = ""
 ) {
     /** Ręcznie wpisany adres działu [kind]. */
     fun sectionTemplate(kind: SectionKind): String = when (kind) {
         SectionKind.PERSON -> personTemplate
         SectionKind.TAG -> tagTemplate
         SectionKind.STUDIO -> studioTemplate
+        SectionKind.CATEGORY -> categoryTemplate
+    }
+
+    fun withSection(kind: SectionKind, template: String): SearchSource = when (kind) {
+        SectionKind.PERSON -> copy(personTemplate = template)
+        SectionKind.TAG -> copy(tagTemplate = template)
+        SectionKind.STUDIO -> copy(studioTemplate = template)
+        SectionKind.CATEGORY -> copy(categoryTemplate = template)
     }
 
     val host: String
@@ -72,7 +81,8 @@ internal data class SearchResult(
     /** Strona podała film na zapytanie z tagiem, więc jego stronę warto otworzyć wcześniej. Nie jest zapisywane. */
     val hinted: Boolean = false,
     /** Data dodania filmu na tej stronie ([FilmDates]); null, gdy nieznana. */
-    val added: FilmDate? = null
+    val added: FilmDate? = null,
+    val categories: List<String> = emptyList()
 ) {
 
     /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */
@@ -243,7 +253,7 @@ internal object VideoSearchPrefs {
                         SearchSource(
                             o.optString("id").ifEmpty { newId() }, o.optString("name").ifBlank { template }, template, o.optBoolean("enabled", true),
                             PagingMode.parse(o.optString("mode")), o.optInt("start", 1).coerceIn(0, 1), o.optInt("step", 1).coerceIn(1, 1000),
-                            o.optBoolean("order", true), o.optString("person"), o.optString("tag"), o.optBoolean("tab"), o.optString("studio")
+                            o.optBoolean("order", true), o.optString("person"), o.optString("tag"), o.optBoolean("tab"), o.optString("studio"), o.optString("category")
                         )
                     )
                 }
@@ -257,7 +267,7 @@ internal object VideoSearchPrefs {
             array.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("template", it.template).put("enabled", it.enabled)
                     .put("mode", it.mode.name).put("start", it.pageStart).put("step", it.pageStep).put("order", it.trustOrder)
-                    .put("person", it.personTemplate).put("tag", it.tagTemplate).put("tab", it.alwaysTab).put("studio", it.studioTemplate)
+                    .put("person", it.personTemplate).put("tag", it.tagTemplate).put("tab", it.alwaysTab).put("studio", it.studioTemplate).put("category", it.categoryTemplate)
             )
         }
         prefs.edit().putString(PREF_SOURCES, array.toString()).apply()
@@ -342,6 +352,7 @@ internal object VideoSearchPrefs {
     /** Usunięta albo zmieniona strona: zapomina wszystko, czego aplikacja się o niej nauczyła. */
     fun forgetSource(prefs: SharedPreferences, id: String) {
         saveLearnedPaging(prefs, id, null)
+        forgetSectionPaging(prefs, id)
         saveCooldown(prefs, id, null)
         saveNeedsImages(prefs, id, null)
         SectionKind.entries.forEach { saveSection(prefs, id, it, null) }
@@ -349,6 +360,7 @@ internal object VideoSearchPrefs {
         SiteFieldsStore.save(prefs, id, null)
         SiteProfileStore.forget(prefs, id)
         SectionMemory.clear(id)
+        SiteCatalogs.forget(id)
     }
 
     /** Przerwa po odmowie strony; także już miniona, bo jej stopień decyduje o długości następnej. */
@@ -364,6 +376,11 @@ internal object VideoSearchPrefs {
         else root.put(id, JSONObject().put("u", cooldown.until).put("l", cooldown.level))
         prefs.edit().apply { if (root.length() == 0) remove(PREF_COOLDOWNS) else putString(PREF_COOLDOWNS, root.toString()) }.apply()
     }
+
+    /** Przedrostek klucza, pod którym strona ma osobno zapamiętane przechodzenie dalej w działach: bywa inne niż w wynikach szukania. */
+    const val SECTION_PAGING = "s:"
+
+    fun forgetSectionPaging(prefs: SharedPreferences, id: String) = saveLearnedPaging(prefs, SECTION_PAGING + id, null)
 
     fun newId(): String = UUID.randomUUID().toString().take(8)
 
@@ -427,6 +444,7 @@ internal object VideoSearchPrefs {
                     if (it.people.isNotEmpty()) put("a", JSONArray(it.people))
                     if (it.tags.isNotEmpty()) put("g", JSONArray(it.tags))
                     if (it.studios.isNotEmpty()) put("w", JSONArray(it.studios))
+                    if (it.categories.isNotEmpty()) put("k", JSONArray(it.categories))
                     if (it.sections.isNotEmpty()) put("x", JSONArray(it.sections.toList()))
                     if (it.proof != Proof.NONE) put("e", it.proof.name)
                     if (it.added != null) put("z", it.added.encode())
@@ -437,7 +455,7 @@ internal object VideoSearchPrefs {
     fun resultsFromJson(array: JSONArray): List<SearchResult> = (0 until array.length()).map { i ->
         val o = array.getJSONObject(i)
         SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p"),
-            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("w")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet(), added = FilmDate.decode(o.optString("z")))
+            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("w")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet(), added = FilmDate.decode(o.optString("z")), categories = strings(o.optJSONArray("k")))
     }
 
     /** Napisy z tablicy JSON; pusta lista, gdy jej nie ma. */

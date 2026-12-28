@@ -92,27 +92,31 @@ internal fun SitesLine(c: VideoSearchController, onOpen: () -> Unit) {
 internal fun StartList(c: VideoSearchController, onFound: (String) -> Unit, onHistory: (String) -> Unit) {
     val colors = LocalClintColors.current
     val hints = remember(c.query, c.kind, c.chips, c.history) { c.hints() }
-    val found = remember(c.query, c.kind, c.chips, c.tagCounts, c.tagFilter, c.studioCounts, c.studioFilter) { c.resultHints() }
+    val found = remember(c.query, c.kind, c.chips, c.tagCounts, c.tagFilter, c.studioCounts, c.studioFilter, c.categoryCounts, c.categoryFilter) { c.resultHints() }
+    val site = c.site
+    val listed = c.siteHints()
     val history = remember(c.query, c.history) { HistoryPick.matching(c.history, c.query) }
     val kind = hints.firstOrNull()?.kind ?: c.kind ?: PartKind.TAG
     val tint = partColors().getValue(kind)
     val studio = kind == PartKind.STUDIO
-    val typed = c.query.trim().trimStart('#', '@')
+    val typed = c.query.trim().trimStart('#', '@', '~')
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (found.isNotEmpty()) {
-            item(key = "found") { SheetSection(stringResource(if (studio) R.string.video_search_studios_found else R.string.video_search_tags_found)) }
+            item(key = "found") { SheetSection(stringResource(if (studio) R.string.video_search_studios_found else if (kind == PartKind.CATEGORY) R.string.video_search_categories_found else R.string.video_search_tags_found)) }
             items(found, key = { "found-" + it.key }) { t -> HintRow(t.name, typed, tint, t.count) { onFound(t.name) } }
         }
         if (hints.isNotEmpty()) {
             item(key = "hints") {
                 SheetSection(stringResource(when {
                     kind == PartKind.PERSON -> R.string.video_search_names_person
+                    kind == PartKind.CATEGORY -> R.string.video_search_names_category_recent
                     studio -> if (found.isEmpty()) R.string.video_search_names_studio else R.string.video_search_studios_other
                     else -> if (found.isEmpty()) R.string.video_search_names_tag else R.string.video_search_tags_other
                 }))
             }
             items(hints, key = { "hint-" + it.key }) { h -> HintRow(h.name, typed, tint, null) { c.pickHint(h) } }
         }
+        siteList(c, site, listed, typed, tint)
         if (history.isNotEmpty()) {
             item(key = "history") { SheetSection(stringResource(R.string.video_search_recent), if (typed.isEmpty()) stringResource(R.string.video_search_clear_short) else null) { c.clearHistoryDialog = true } }
             items(history, key = { "history-" + it.query }) { entry ->
@@ -125,7 +129,7 @@ internal fun StartList(c: VideoSearchController, onFound: (String) -> Unit, onHi
                 }
             }
         }
-        if (found.isEmpty() && hints.isEmpty() && c.history.isEmpty() && typed.isEmpty()) item(key = "intro") {
+        if (found.isEmpty() && hints.isEmpty() && listed.isEmpty() && c.history.isEmpty() && typed.isEmpty()) item(key = "intro") {
             Text(stringResource(R.string.video_search_intro), color = colors.secondaryText, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
         }
     }
@@ -133,7 +137,7 @@ internal fun StartList(c: VideoSearchController, onFound: (String) -> Unit, onHi
 
 /** Podpowiedź; wpisane litery są pogrubione. [count]: ile znalezionych filmów ma ten tag, null przy nazwach do dołożenia. */
 @Composable
-private fun HintRow(name: String, typed: String, tint: Color, count: Int?, onClick: () -> Unit) {
+internal fun HintRow(name: String, typed: String, tint: Color, count: Int?, onClick: () -> Unit) {
     val colors = LocalClintColors.current
     val text = remember(name, typed) {
         buildAnnotatedString {

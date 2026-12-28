@@ -133,8 +133,8 @@ class FastFilmsTest {
         assertEquals(listOf("film-1", "film-2", "", "", ""), listOf("https://a.pl/film-1/", "https://a.pl/x/film-2?a=1", "https://a.pl/", "https://a.pl/77/", "https://a.pl/film.html").map { WordPressFilms.slug(it) })
         val post = WordPressFilms.Post("", listOf("post-5", "type-post", "format-video", "category-uncategorized", "category-na-zywo", "tag-lato", "actors-anna-nowak"), "<p>Długi spacer po plaży o świcie.</p>")
         val info = WordPressFilms.info(post, "Spacer numer 1", listOf("a.pl"))
-        assertEquals(listOf(listOf("na zywo", "lato"), listOf("anna nowak")), listOf(info.tags.names, info.people.names))
-        assertEquals(2, info.tags.sure)
+        assertEquals(listOf(listOf("lato"), listOf("na zywo"), listOf("anna nowak")), listOf(info.tags.names, info.categories.names, info.people.names))
+        assertEquals(1 to 1, info.tags.sure to info.categories.sure)
         assertTrue(info.description.isNotEmpty())
     }
 

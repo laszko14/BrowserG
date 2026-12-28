@@ -34,8 +34,8 @@ const lists = [
 ];
 const cases = [
   ['linki', `<h1>Jan Nowak</h1><ul>${linked}</ul>${cloud}`, ['Jan Nowak', 'ola lis'], ['koncert'], 2],
-  ['numery w adresach', `<h1>Jan Nowak</h1><ul>${linked}</ul>${numbered}`, ['Jan Nowak', 'ola lis'], ['koncert'], 4, undefined, undefined, { p: ['https://a.com/models'], t: ['https://a.com/categories/', 'https://a.com/tags'], s: [] }],
-  ['klasy WordPressa', `<main>${classes}</main>`, ['jan nowak'], ['na zywo', 'pop'], 0],
+  ['numery w adresach', `<h1>Jan Nowak</h1><ul>${linked}</ul>${numbered}`, ['Jan Nowak', 'ola lis'], ['koncert'], 4, undefined, undefined, { p: ['https://a.com/models'], t: ['https://a.com/tags'], s: [], g: ['https://a.com/categories/'] }],
+  ['klasy WordPressa', `<main>${classes}</main>`, ['jan nowak'], ['na zywo'], 0, undefined, undefined, undefined, ['pop']],
   ['zwykłe klasy', `<div>${plain}</div>`, undefined, undefined, 0],
   ['JSON-LD', ld, ['Jan Nowak'], ['pop', 'na żywo'], 0],
   ['wytwórnie', `<ul>${studio}</ul>`, undefined, undefined, 0, ['Dobra Wytwórnia'], ['Kanał Pierwszy']],
@@ -50,10 +50,17 @@ const offered = [
   ['ukryty napis', '<p style="display:none">No results</p><template><p>No results</p></template>', false],
 ];
 
+// Filtry strony: [nazwa, adres strony, linki, oczekiwane [adres, numer szukanej nazwy]].
+const filters = [
+  ['filtr w zapytaniu', 'https://a.com/search/?q=jan', '<a href="/search/?q=jan&cat=pop">Pop (12)</a><a href="/search/?cat=pop">Pop</a><a href="/category/pop/">Pop</a><a href="/search/?q=jan&cat=rock">Rock</a>', [['https://a.com/search/?q=jan&cat=pop', 1]]],
+  ['filtr w ścieżce', 'https://a.com/models/jan-nowak/', '<a href="/models/jan-nowak/pop/">pop</a><a href="/models/jan-nowak/">Jan Nowak</a><a href="https://b.com/models/jan-nowak/pop/">Pop</a>', [['https://a.com/models/jan-nowak/pop/', 1]]],
+  ['strona główna', 'https://a.com/', '<a href="/pop/">Pop</a>', []],
+];
+
 (async () => {
   const browser = await chromium.launch();
   const failures = [];
-  for (const [name, body, people, tags, links, studios, channels, index] of cases) {
+  for (const [name, body, people, tags, links, studios, channels, index, categories] of cases) {
     const html = `<!DOCTYPE html><html><head><title>t</title></head><body>${body}</body></html>`;
     const page = await browser.newPage({ viewport: { width: 412, height: 900 } });
     const url = 'https://a.com/search/jan-nowak/';
@@ -65,7 +72,7 @@ const offered = [
     for (const [how, r] of [['karta', live], ['w tle', back]]) {
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       if (r.items.length !== 4) failures.push(`${name} (${how}): filmów ${r.items.length}`);
-      for (const it of r.items) if (!same(it.a, people) || !same(it.k, tags) || !same(it.w, studios) || !same(it.c, channels)) { failures.push(`${name} (${how}): ${JSON.stringify(it)}`); break; }
+      for (const it of r.items) if (!same(it.a, people) || !same(it.k, tags) || !same(it.w, studios) || !same(it.c, channels) || !same(it.y, categories)) { failures.push(`${name} (${how}): ${JSON.stringify(it)}`); break; }
       if (index && !same(r.ix, index)) failures.push(`${name} (${how}): spisy ${JSON.stringify(r.ix)}`);
       if (r.sl.length !== links) failures.push(`${name} (${how}): linki ${JSON.stringify(r.sl)}`);
     }
@@ -89,6 +96,15 @@ const offered = [
       const r = await page.evaluate(code);
       if (r.none !== empty || r.items.length !== 6) failures.push(`${name} (${how}): none=${r.none} filmów ${r.items.length}`);
     }
+    await page.close();
+  }
+  for (const [name, url, links, expected] of filters) {
+    const html = `<html><body>${links}<ul>${linked}</ul></body></html>`;
+    const page = await browser.newPage();
+    await page.route('**/*', (r) => r.request().isNavigationRequest() ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }) : r.abort());
+    await page.goto(url);
+    const found = (await page.evaluate(`window.__bgvsWant=["jan nowak","pop"];\n${extract}`)).fl.map((x) => [x.u, x.n]);
+    if (JSON.stringify(found) !== JSON.stringify(expected)) failures.push(`${name}: ${JSON.stringify(found)}`);
     await page.close();
   }
   await browser.close();

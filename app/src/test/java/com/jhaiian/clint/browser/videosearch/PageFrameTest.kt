@@ -27,7 +27,8 @@ class PageFrameTest {
             // Działa od pierwszego filmu, a nie dopiero po poznaniu menu.
             val l = store.labels(r, listOf(star, topic), false)
             assertEquals("film $i", listOf(star), l.people)
-            assertEquals("film $i", listOf(topic), l.tags)
+            assertEquals("film $i", listOf(topic), l.categories)
+            assertEquals("film $i", emptyList<String>(), l.tags)
         }
         assertTrue(films.all { FilmJudge.apply(it, store.labels(it, listOf(star), false), request).proof.confirmed })
     }
@@ -73,7 +74,8 @@ class PageFrameTest {
         FilmStore(file).apply { FilmFiller.read(this, r, html, ""); save() }
         fun check() {
             assertEquals("https://a.example/model/ewka-900", SectionMemory.get("s", SectionKind.PERSON, "Ewka"))
-            assertEquals("https://a.example/category/nw-901", SectionMemory.get("s", SectionKind.TAG, "nad wodą"))
+            assertEquals("https://a.example/category/nw-901", SectionMemory.get("s", SectionKind.CATEGORY, "nad wodą"))
+            assertEquals(null, SectionMemory.get("s", SectionKind.TAG, "nad wodą"))
             assertEquals(null, SectionMemory.get("s", SectionKind.TAG, "obcy"))
             assertEquals("stopka", null, SectionMemory.get("s", SectionKind.TAG, topics[3]))
         }

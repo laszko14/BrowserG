@@ -45,6 +45,8 @@ internal class SiteChecker(
     private var taxonomies: JSONObject? = null
     /** Druga nazwa działu, gdy pierwsza zawiodła: raz na całe sprawdzenie, żeby nie obciążać strony. */
     private var secondTry = true
+    private var catalogRead = false
+    private var catalog: SiteCatalog? = null
 
     private fun set(step: CheckStep, status: CheckStatus, vararg notes: Note) {
         results = results.map { if (it.step == step) CheckResult(step, status, notes.toList()) else it }
@@ -82,6 +84,8 @@ internal class SiteChecker(
                         CheckStep.PERSON -> section(step, SectionKind.PERSON)
                         CheckStep.STUDIO -> section(step, SectionKind.STUDIO)
                         CheckStep.TAG -> section(step, SectionKind.TAG)
+                        CheckStep.CATEGORY -> category()
+                        CheckStep.COMBINE -> combine()
                         CheckStep.SPEED -> speed()
                     }
                 } catch (h: Halt) {
@@ -312,6 +316,7 @@ internal class SiteChecker(
     private fun labels(item: JSONObject, kind: SectionKind): List<String> = when (kind) {
         SectionKind.PERSON -> VideoSearchPrefs.strings(item.optJSONArray("a"))
         SectionKind.TAG -> VideoSearchPrefs.strings(item.optJSONArray("k"))
+        SectionKind.CATEGORY -> VideoSearchPrefs.strings(item.optJSONArray("y"))
         SectionKind.STUDIO -> StudioNames.clean(
             VideoSearchPrefs.strings(item.optJSONArray("w")).ifEmpty { if (facts?.channelsAreStudios == true) VideoSearchPrefs.strings(item.optJSONArray("c")) else emptyList() }, name, source.host)
     }
@@ -338,11 +343,7 @@ internal class SiteChecker(
         if (reads.isEmpty()) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
         val onFilms = facts?.names(kind).orEmpty().flatten().distinct()
         val labels = reads.flatMap { all(it) }.flatMap { labels(it, kind) }.distinct()
-        if (reads.any { r -> films(r).any { labels(it, kind).isNotEmpty() } }) listed += when (kind) {
-            SectionKind.PERSON -> FilmField.PEOPLE
-            SectionKind.TAG -> FilmField.TAGS
-            SectionKind.STUDIO -> FilmField.STUDIOS
-        }
+        if (reads.any { r -> films(r).any { labels(it, kind).isNotEmpty() } }) listed += kind.field
         if (!VideoSearchPrefs.useSections(prefs)) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.SECTION_OFF), *whereNotes(kind).toTypedArray())
         val manual = source.sectionTemplate(kind)
         val index = indexUrls(kind)
@@ -406,6 +407,81 @@ internal class SiteChecker(
         set(step, status, *notes.toTypedArray())
     }
 
+    /** Spis strony odczytany od nowa, raz na całe sprawdzenie. */
+    private suspend fun catalog(): SiteCatalog? {
+        if (catalogRead) return catalog
+        catalogRead = true
+        catalog = SiteCatalogs.current(source, force = true, render = { url ->
+            open(url)?.let { links().map { (u, text) -> CatalogReader.split(text).let { (n, count) -> CatalogReader.Link(u, n, count) } } }
+        }) { tab.note(it) }
+        return catalog
+    }
+
+    /** Spis kategorii i jedna z nich otwarta tak, jak przy wybraniu jej w wyszukiwarce, razem z drugą stroną. */
+    private suspend fun category() {
+        val step = CheckStep.CATEGORY
+        val kind = SectionKind.CATEGORY
+        if (reads.isEmpty()) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
+        if (reads.any { r -> films(r).any { labels(it, kind).isNotEmpty() } }) listed += kind.field
+        if (!VideoSearchPrefs.useSections(prefs)) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.SECTION_OFF), *whereNotes(kind).toTypedArray())
+        val entries = catalog()?.entries(kind).orEmpty()
+        val manual = source.sectionTemplate(kind)
+        val known = entries.map { it.name }.ifEmpty { reads.flatMap { all(it) }.flatMap { labels(it, kind) }.distinct() }.ifEmpty { facts?.names(kind).orEmpty().flatten().distinct() }
+        if (entries.isNotEmpty()) indexed[kind] = known.take(MAX_INDEXED)
+        // Największa bywa zbiorem wszystkiego, a ostatnie prawie puste, więc próbą jest jedna z pierwszych.
+        val name = SiteNames.sample(known.take(5), kind)
+        tab.note("category names=${known.size} catalog=${entries.size} counts=${entries.count { it.count > 0 }} manual=${manual.isNotEmpty()}")
+        if (name == null) return set(step, CheckStatus.NONE, Note(CheckNote.SECTION_NO_INDEX))
+        secrets += name
+        delay(PAUSE_MS)
+        val run = tab.run(source, SearchRequest(SearchForm(SearchMode.CATEGORY, SearchChips.bare(name))), 2)
+        stopIfRefused(run)
+        val found = run.results.count { it.proof.confirmed }
+        val size = entries.firstOrNull { it.name == name }?.count ?: 0
+        tab.note("category opened=${run.opened} pages=${run.pages} films=$found of $size")
+        val notes = ArrayList<Note>()
+        val status = when {
+            !run.opened || found == 0 -> { notes += Note(CheckNote.CATEGORY_FAILED); CheckStatus.FAIL }
+            run.pages >= 2 -> { notes += Note(CheckNote.CATEGORY_OK, found); CheckStatus.OK }
+            // Mała kategoria ma jedną stronę i to też jest komplet.
+            (size in 1..found) || found < SHORT_LIST -> { notes += Note(CheckNote.CATEGORY_SHORT, found); CheckStatus.OK }
+            else -> { notes += Note(CheckNote.CATEGORY_ONE_PAGE, found); CheckStatus.PART }
+        }
+        if (entries.isNotEmpty()) notes += Note(if (entries.any { it.count > 0 }) CheckNote.CATALOG_COUNTS else CheckNote.CATALOG, entries.size)
+        notes += whereNotes(kind)
+        set(step, status, *notes.toTypedArray())
+    }
+
+    /** Kategoria razem z aktorką i razem z tagiem, na nazwach z prawdziwego filmu, więc co najmniej jeden film musi pasować. */
+    private suspend fun combine() {
+        val step = CheckStep.COMBINE
+        val f = facts ?: return set(step, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
+        if (!VideoSearchPrefs.useSections(prefs)) return set(step, CheckStatus.UNCHECKED, Note(CheckNote.SECTION_OFF))
+        val categories = f.names(SectionKind.CATEGORY)
+        val notes = ArrayList<Note>()
+        val states = ArrayList<CheckStatus>()
+        for ((kind, part) in listOf(SectionKind.PERSON to PartKind.PERSON, SectionKind.TAG to PartKind.TAG)) {
+            // Tag o tej samej nazwie co kategoria niczego by nie sprawdził.
+            val pair = categories.zip(f.names(kind)).firstNotNullOfOrNull { (c, n) -> c.firstNotNullOfOrNull { cat -> n.firstOrNull { TagIndex.key(it) != TagIndex.key(cat) }?.let { cat to it } } } ?: continue
+            secrets += listOf(pair.first, pair.second)
+            delay(PAUSE_MS)
+            val form = SearchChips.form(listOf(SearchChip(part, SearchChips.bare(pair.second)), SearchChip(PartKind.CATEGORY, SearchChips.bare(pair.first))), false)
+            val run = tab.run(source, SearchRequest(form), 1)
+            stopIfRefused(run)
+            val sure = run.results.count { it.proof.confirmed }
+            val unsure = run.results.count { it.proof == Proof.UNSURE }
+            tab.note("combine $kind confirmed=$sure unsure=$unsure opened=${run.opened}")
+            val person = kind == SectionKind.PERSON
+            states += when {
+                sure > 0 -> { notes += Note(if (person) CheckNote.PAIR_PERSON else CheckNote.PAIR_TAG, sure); CheckStatus.OK }
+                unsure > 0 -> { notes += Note(if (person) CheckNote.PAIR_PERSON_UNSURE else CheckNote.PAIR_TAG_UNSURE, unsure); CheckStatus.PART }
+                else -> { notes += Note(if (person) CheckNote.PAIR_PERSON_NONE else CheckNote.PAIR_TAG_NONE); CheckStatus.FAIL }
+            }
+        }
+        if (states.isEmpty()) return set(step, if (categories.all { it.isEmpty() }) CheckStatus.NONE else CheckStatus.UNCHECKED, Note(CheckNote.PAIR_NO_FILM))
+        set(step, if (states.all { it == CheckStatus.OK }) CheckStatus.OK else if (states.all { it == CheckStatus.FAIL }) CheckStatus.FAIL else CheckStatus.PART, *notes.toTypedArray())
+    }
+
     private fun path(template: String) = template.substringAfter("://").substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
 
     /** Spis działów z interfejsu WordPressa: własna taksonomia (np. „actors”) i jej najczęstsze nazwy. */
@@ -462,5 +538,7 @@ internal class SiteChecker(
         const val MAX_TEMPLATES = 8
         /** Krótsza lista bez paginacji to po prostu mało wyników. */
         const val SHORT_LIST = 12
+        /** Tyle kategorii ze spisu trafia do podpowiedzi; pełny spis i tak jest zapisany osobno. */
+        const val MAX_INDEXED = 200
     }
 }

@@ -37,6 +37,7 @@ internal class VideoSearchSettingsActivity : ClintActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         ClintGecko.init(this)
+        SiteCatalogs.init(this)
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val theme = prefs.getString("app_theme", "system") ?: "system"
         val hidden = HiddenHost(this)

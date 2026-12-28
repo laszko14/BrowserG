@@ -19,6 +19,8 @@ internal object SiteProfileStore {
     private const val PREF = "video_search_profiles"
     const val PREF_HINTS = "video_search_hints"
     const val PREF_FIELDS = "video_search_fields"
+    /** Rodzaje szukania pokazywane lub ukrywane ręcznie ([SiteAbilities]). */
+    const val PREF_KINDS = "video_search_kinds"
     /** Magazyny „strona → dane”, które razem tworzą nauczone ustawienia. */
     private val LEARNED = listOf(
         VideoSearchPrefs.PREF_LEARNED_PAGING, VideoSearchPrefs.PREF_SECTIONS, VideoSearchPrefs.PREF_ROUTES, VideoSearchPrefs.PREF_NEEDS_IMAGES, PREF_HINTS, PREF_FIELDS
@@ -86,6 +88,7 @@ internal object SiteProfileStore {
 
     fun forget(prefs: SharedPreferences, id: String) {
         put(prefs, PREF, id, null)
+        put(prefs, PREF_KINDS, id, null)
         clearHints(prefs, id)
     }
 }

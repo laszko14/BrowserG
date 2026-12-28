@@ -27,10 +27,11 @@ internal object TagReader {
         for (m in LINK.findAll(own)) {
             val a = DurationReader.attributes(m.groupValues[1])
             val href = a["href"].orEmpty().replace("&amp;", "&").let { if ("://" in it || it.startsWith("/")) it else "/$it" }
-            val marked = a["rel"].orEmpty().lowercase().split(' ').contains("tag")
+            val rel = a["rel"].orEmpty().lowercase().split(' ')
+            val marked = "tag" in rel
             if (!marked && !(SectionPatterns.usable(href) && SectionPatterns.rank(href, SectionKind.TAG) == 0)) continue
-            // Bez tego link do działu aktorki lub wytwórni oznaczony rel="tag" (WordPress) stałby się tagiem.
-            if (SectionPatterns.usable(href) && listOf(SectionKind.PERSON, SectionKind.STUDIO).any { SectionPatterns.rank(href, it) == 0 }) continue
+            // Bez tego link do działu aktorki, wytwórni lub kategorii oznaczony rel="tag" (WordPress) stałby się tagiem.
+            if ("category" in rel || SectionPatterns.usable(href) && listOf(SectionKind.PERSON, SectionKind.STUDIO, SectionKind.CATEGORY).any { SectionPatterns.rank(href, it) == 0 }) continue
             (if (marked) sure else links) += m.groupValues[2].replace(MARKUP, " ").replace(COUNT, "")
         }
         val first = clean(sure, title)
@@ -82,7 +83,8 @@ internal object TagIndex {
         val texts: List<DescriptionText> = titleTexts + descriptions
 
         // Liczone dopiero przy porównaniu: podczas szukania nikt o to nie pyta.
-        private val tags by lazy(LazyThreadSafetyMode.NONE) { row.members.flatMap { it.tags }.map { stems(it) } }
+        // Kategoria o tej samej nazwie też wystarcza: przy jednych filmach strony podają ją jako tag, przy innych jako kategorię.
+        private val tags by lazy(LazyThreadSafetyMode.NONE) { row.members.flatMap { it.tags + it.categories }.map { stems(it) } }
         private val keys by lazy(LazyThreadSafetyMode.NONE) { tags.mapTo(HashSet()) { it.joinToString("") } }
         private val titles by lazy(LazyThreadSafetyMode.NONE) { row.members.map { m -> " " + stems(m.title).joinToString(" ") + " " } }
         val hasTags: Boolean get() = row.members.any { it.tags.isNotEmpty() }

@@ -17,7 +17,7 @@
     <string name="video_search_sort_short_sources">Most sites</string>
     <string name="video_search_sort_short_site">By site</string>
     <string name="video_search_split_different">Different films, split them</string>
-    <string name="video_search_open_tags">Tags, words and studios</string>
+    <string name="video_search_open_tags">Tags, categories, words, studios</string>
     <string name="video_search_thumbs_title">Thumbnails</string>
     <string name="video_search_thumbs_summary">Size of pictures in the list of results.</string>
     <string name="video_search_thumbs_small">Small</string>
@@ -170,4 +170,23 @@
         <item quantity="other">%1$d sites at once</item>
     </plurals>
     <string name="video_search_marked">Marked video</string>
+    <string name="video_search_pick_categories">A film needs any of the checked categories.</string>
+    <string name="video_search_section_category_short">Category</string>
+    <string name="video_search_kinds_title">What can be searched</string>
+    <string name="video_search_kinds_summary">Actresses, tags, studios and categories of this site</string>
+    <string name="video_search_kinds_help">A kind the site does not have is not shown when only this site is chosen. You can change that here.</string>
+    <string name="video_search_kinds_auto">Automatic</string>
+    <string name="video_search_kinds_show">Show</string>
+    <string name="video_search_kinds_hide">Hide</string>
+    <string name="video_search_kinds_yes">works</string>
+    <string name="video_search_kinds_no">not on this site</string>
+    <string name="video_search_kinds_narrow">only together with something else</string>
+    <string name="video_search_kinds_unknown">unchecked</string>
+    <string name="video_search_catalog_refresh">Refresh the list of the site</string>
+    <string name="video_search_catalog_at">Read %1$s</string>
+    <string name="video_search_catalog_none">Not read yet</string>
+    <plurals name="video_search_kinds_listed">
+        <item quantity="one">%1$d name</item>
+        <item quantity="other">%1$d names</item>
+    </plurals>
 </resources>

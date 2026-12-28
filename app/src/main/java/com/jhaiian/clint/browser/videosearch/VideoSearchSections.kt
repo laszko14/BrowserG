@@ -3,20 +3,37 @@ package com.jhaiian.clint.browser.videosearch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Rodzaj działu strony: filmy jednej osoby, jednego tagu albo jednej wytwórni. */
+/** Rodzaj działu strony: filmy jednej osoby, jednego tagu, jednej wytwórni albo jednej kategorii. Klucz „c” jest zajęty przez kanały. */
 internal enum class SectionKind(val key: String) {
-    PERSON("p"), TAG("t"), STUDIO("s");
+    PERSON("p"), TAG("t"), STUDIO("s"), CATEGORY("g");
 
     val mode: SearchMode get() = when (this) {
         PERSON -> SearchMode.PERSON
         TAG -> SearchMode.TAG
         STUDIO -> SearchMode.STUDIO
+        CATEGORY -> SearchMode.CATEGORY
+    }
+
+    /** Dane filmu, w których strona podaje nazwy tego rodzaju. */
+    val field: FilmField get() = when (this) {
+        PERSON -> FilmField.PEOPLE
+        TAG -> FilmField.TAGS
+        STUDIO -> FilmField.STUDIOS
+        CATEGORY -> FilmField.CATEGORIES
+    }
+
+    /** Rodzaj, który na części stron pełni tę samą rolę: tagi bywają kategoriami i odwrotnie. */
+    val twin: SectionKind? get() = when (this) {
+        TAG -> CATEGORY
+        CATEGORY -> TAG
+        PERSON, STUDIO -> null
     }
 
     companion object {
         fun of(mode: SearchMode): SectionKind = when (mode) {
             SearchMode.TAG, SearchMode.TITLE -> TAG
             SearchMode.STUDIO -> STUDIO
+            SearchMode.CATEGORY -> CATEGORY
             SearchMode.PERSON, SearchMode.ALL -> PERSON
         }
     }
@@ -28,17 +45,19 @@ internal enum class SectionKind(val key: String) {
  */
 internal object SectionPatterns {
     private val TOKENS = mapOf('-' to "{name}", '_' to "{name_}", '+' to "{name+}")
-    // Muszą odpowiadać listom w video_search_extract.js i video_search_site.js; pilnuje tego test.
+    // Muszą odpowiadać listom w video_search_extract.js, video_search_site.js i video_search_probe.js; pilnuje tego test.
     fun kindOf(word: String): SectionKind? = SectionKind.entries.firstOrNull { regex(it).matches(word) }
 
     private fun regex(kind: SectionKind) = when (kind) {
         SectionKind.PERSON -> PERSON
         SectionKind.TAG -> TAG
         SectionKind.STUDIO -> STUDIO
+        SectionKind.CATEGORY -> CATEGORY
     }
 
     val PERSON = Regex("^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$", RegexOption.IGNORE_CASE)
-    val TAG = Regex("^(tags?|tagi|categor(y|ies)|genres?|kategori[ae]|gatunki)$", RegexOption.IGNORE_CASE)
+    val TAG = Regex("^(tags?|tagi)$", RegexOption.IGNORE_CASE)
+    val CATEGORY = Regex("^(categor(y|ies)|genres?|kategori[ae]|gatunki)$", RegexOption.IGNORE_CASE)
     val STUDIO = Regex("^(studios?|studia|wytw[oó]rni[ae]|productions?|producers?|labels?|networks?|paysites?|brands?)$", RegexOption.IGNORE_CASE)
     /** Działy, które bywają wytwórniami, ale też profilami albo kategoriami ([SiteFields.channels]). */
     val CHANNEL = Regex("^(channels?|kana[lł]y|sites?)$", RegexOption.IGNORE_CASE)
@@ -93,7 +112,7 @@ internal object SectionPatterns {
     /** Czy link może być działem, a nie wyszukiwarką strony. */
     fun usable(url: String): Boolean = segments(url).let { p -> p.size >= 2 && p.none { SEARCH.matches(it) } }
 
-    /** Kolejność prób: 0 dział właściwego rodzaju, 1 nieznany, 2 drugi rodzaj. */
+    /** Kolejność prób: 0 dział właściwego rodzaju, 1 nieznany, 2 innego rodzaju. */
     fun rank(url: String, kind: SectionKind): Int {
         val before = segments(url).dropLast(1).map { decode(it) }
         return when {
@@ -103,11 +122,17 @@ internal object SectionPatterns {
         }
     }
 
-    /** Dział, który na pewno jest czymś innym niż [kind] (np. aktorki przy szukaniu wytwórni). Osoby i wytwórnie bywają natomiast w tagach. */
+    /**
+     * Dział, który na pewno jest czymś innym niż [kind] (np. aktorki przy szukaniu wytwórni). Osoby i wytwórnie bywają natomiast
+     * w tagach i kategoriach, a tagi w kategoriach.
+     */
     fun otherKind(url: String, kind: SectionKind): Boolean {
         val kinds = segments(url).dropLast(1).mapNotNull { kindOf(decode(it)) }
-        return kinds.isNotEmpty() && kind !in kinds && (kind == SectionKind.TAG || SectionKind.TAG !in kinds)
+        return kinds.isNotEmpty() && kind !in kinds && if (kind.twin != null) kind.twin !in kinds else SectionKind.TAG !in kinds && SectionKind.CATEGORY !in kinds
     }
+
+    /** Dział zapasowego rodzaju, np. `/category/` przy szukaniu tagu: dobry tylko dla nazwy, dla której zadziałał. */
+    fun borrowed(url: String, kind: SectionKind): Boolean = kind.twin?.let { rank(url, it) == 0 && rank(url, kind) != 0 } == true
 
     /** Link do jednego kanału, np. `/channels/nazwa/`. */
     fun isChannel(url: String): Boolean = segments(url).dropLast(1).any { CHANNEL.matches(decode(it)) }

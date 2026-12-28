@@ -15,7 +15,15 @@ internal class ExtraList(
     /** Adres znaleziony przed chwilą na stronie: gdy zawiedzie, nie ma już czego szukać. */
     val fresh: Boolean = false,
     /** Zapytanie z tagiem: jego filmy mają pierwszeństwo przy czytaniu stron filmów. */
-    val hint: Boolean = false
+    val hint: Boolean = false,
+    /** Rodzaj działu, gdy inny niż wynika z trybu szukania: przy dodatkowej kategorii lub tagu [target] to numer z [SearchRequest.conditions]. */
+    val kind: SectionKind? = null,
+    /** Lista dodatkowego warunku: mówi, które filmy go spełniają, a na ekran trafiają z niej tylko potwierdzone pod każdym względem. */
+    val member: Boolean = false,
+    /** Filtr samej strony: lista zawężona z tej, na której były filmy [base0]. Taka sama lista oznacza, że filtr nie działa. */
+    val base0: Set<String>? = null,
+    /** Dział, z którego filtr zawęził listę, więc jego filmy należą też do niego. */
+    val also: Int = NO_TARGET
 ) {
     val address: String = next.orEmpty()
     /** Dział okazał się zły albo go nie ma i nie szukano jeszcze innego. */
@@ -26,6 +34,8 @@ internal class ExtraList(
     /** Dowodem jest dział, który zgadza się z nazwą i ma choć jeden film potwierdzony w inny sposób. */
     var trusted = false
     val isSection: Boolean get() = target >= 0
+    /** Numery nazw, których dotyczą filmy zaufanej listy. */
+    val proves: Set<Int> get() = if (trusted) setOf(target, also).filterTo(HashSet()) { it >= 0 } else emptySet()
 
     companion object {
         const val NO_TARGET = -1
@@ -99,6 +109,18 @@ internal object ExtraLists {
         return (listOf(next) + numbered.filter { it.second == page + 1 }.map { it.first })
             .firstOrNull { it.startsWith("http") && PagePatterns.canonical(it).startsWith(base) && PagePatterns.canonical(it) !in setOf(PagePatterns.canonical(first), PagePatterns.canonical(current)) }
     }
+
+    /** Adres [url] zawężony parametrami, które WordPress rozumie na każdej liście: `category_name` i `tag`. Kilka nazw po przecinku: dowolna. */
+    fun wordPressFilter(url: String, categories: List<String>, tags: List<String>): String? {
+        fun value(names: List<String>) = names.joinToString(",") { java.net.URLEncoder.encode(it, "UTF-8") }
+        val args = listOfNotNull(value(categories).takeIf { it.isNotEmpty() }?.let { "category_name=$it" }, value(tags).takeIf { it.isNotEmpty() }?.let { "tag=$it" })
+        return if (args.isEmpty()) null else url.substringBefore('#') + (if ('?' in url) "&" else "?") + args.joinToString("&")
+    }
+
+    /** Skrót nazwy używany przez stronę: z adresu jej działu, a bez niego zbudowany z samej nazwy. */
+    fun slug(address: String?, name: String): String =
+        address?.substringBefore('#')?.substringBefore('?')?.trimEnd('/')?.substringAfterLast('/')?.let { runCatching { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrDefault(it) }?.takeIf { it.isNotEmpty() && ':' !in it }
+            ?: VideoSearchMatcher.tokens(name).joinToString("-")
 
     /** Adresy działów z odpowiedzi WordPressa (`/wp/v2/search?type=term`), których nazwa to dokładnie [name]. */
     fun wordPressTerms(json: String, name: String): List<String> = runCatching {

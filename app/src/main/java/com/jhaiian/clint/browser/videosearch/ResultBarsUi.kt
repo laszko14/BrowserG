@@ -141,6 +141,7 @@ internal fun ActiveFilterChips(c: VideoSearchController) {
             items(filters) { f ->
                 val (text, tint) = when (f) {
                     is ActiveFilter.Studio -> f.name to tints.getValue(PartKind.STUDIO)
+                    is ActiveFilter.Category -> f.name to tints.getValue(PartKind.CATEGORY)
                     is ActiveFilter.Tag -> f.name to tints.getValue(PartKind.TAG)
                     // Cudzysłów odróżnia słowo z opisu od tagu.
                     is ActiveFilter.Word -> "„${WordPick(f.stored).label}”" to tints.getValue(PartKind.TAG)

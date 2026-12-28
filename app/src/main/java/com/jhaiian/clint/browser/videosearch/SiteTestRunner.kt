@@ -9,8 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** O co pyta test: aktorka, tag i film, które na pewno są na stronie. Puste pola test uzupełnia sam. */
-internal data class TestInput(val person: String = "", val tag: String = "", val film: String = "")
+/** O co pyta test: aktorka, tag, kategoria i film, które na pewno są na stronie. Puste pola test uzupełnia sam. */
+internal data class TestInput(val person: String = "", val tag: String = "", val category: String = "", val film: String = "")
 
 /**
  * „Dokładny test strony”: zbiera do logu, jak strona pokazuje aktorki i tagi oraz na którym etapie szukanie je gubi
@@ -52,12 +52,12 @@ internal class SiteTester(
             onStage(TestStage.SITE)
             settings()
             site()
-            for (kind in listOf(SectionKind.PERSON, SectionKind.TAG)) {
-                onStage(if (kind == SectionKind.PERSON) TestStage.PERSON else TestStage.TAG)
+            for (kind in TESTED) {
+                onStage(when (kind) { SectionKind.PERSON -> TestStage.PERSON; SectionKind.CATEGORY -> TestStage.CATEGORY; else -> TestStage.TAG })
                 step(kind.name) { name(kind) }
             }
             onStage(TestStage.BOTH)
-            if (names.size == 2) step("BOTH") { both() }
+            if (SectionKind.PERSON in names) for (kind in listOf(SectionKind.TAG, SectionKind.CATEGORY)) if (kind in names) step("BOTH $kind") { both(kind) }
         } catch (h: Halt) {
             note("stopped: http=${tab.code} challenge=${tab.challenge}")
             onResult(TestResult(null, TestFinding.BLOCKED))
@@ -113,7 +113,7 @@ internal class SiteTester(
         home = tab.script("JavaScript/video_search_site.js", "__bgvsSite", "home") ?: JSONObject()
         val index = home.optJSONObject("index")
         note("home platform=${home.optString("platform").ifEmpty { "-" }} api=${home.optString("api").isNotEmpty()} input=${home.optBoolean("input")} " +
-            "index P=${index?.optJSONArray("p")?.length()} T=${index?.optJSONArray("t")?.length()} S=${index?.optJSONArray("s")?.length()} C=${index?.optJSONArray("c")?.length()}")
+            "index P=${index?.optJSONArray("p")?.length()} T=${index?.optJSONArray("t")?.length()} S=${index?.optJSONArray("s")?.length()} G=${index?.optJSONArray("g")?.length()} C=${index?.optJSONArray("c")?.length()}")
         map("home", GROUPS)
     }
 
@@ -141,10 +141,10 @@ internal class SiteTester(
         return places
     }
 
-    // Jedna nazwa: aktorka albo tag
+    // Jedna nazwa: aktorka, tag albo kategoria
 
     private suspend fun name(kind: SectionKind) {
-        val typed = (if (kind == SectionKind.PERSON) input.person else input.tag).trim()
+        val typed = when (kind) { SectionKind.PERSON -> input.person; SectionKind.CATEGORY -> input.category; else -> input.tag }.trim()
         val index = home.optJSONObject("index")?.optJSONArray(kind.key)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         var fromIndex: String? = null
         index.firstOrNull()?.let { url ->
@@ -159,6 +159,8 @@ internal class SiteTester(
             }
         }
         val name = typed.ifEmpty { fromIndex.orEmpty() }
+        // Strona bez kategorii to nie błąd.
+        if (name.isEmpty() && kind == SectionKind.CATEGORY) return note("$kind none on the site")
         if (name.isEmpty()) return onResult(TestResult(kind, TestFinding.NO_NAME))
         secrets += name
         names[kind] = name
@@ -177,7 +179,7 @@ internal class SiteTester(
         fun hit(key: String) = main.count { o -> VideoSearchPrefs.strings(o.optJSONArray(key)).any { same(kind, name, it) } }
         note("$kind list code=${tab.code} items=${main.size} side=${all.size - main.size} moved=${data != null && PagePatterns.canonical(data.optString("url")) != PagePatterns.canonical(source.urlFor(name, 1))} " +
             "inTitle=${main.count { NameMatcher.title(name, it.optString("t")) == NameFit.YES }} maybe=${main.count { NameMatcher.title(name, it.optString("t")) == NameFit.MAYBE }} someoneElse=${main.count { kind == SectionKind.PERSON && NameMatcher.someoneElse(name, it.optString("t")) }}")
-        note("$kind list labels people=${with("a")} tags=${with("k")} studios=${with("w")} channels=${with("c")} name in people=${hit("a")} tags=${hit("k")} studios=${hit("w")} channels=${hit("c")} sectionLinks=${data?.optJSONArray("sl")?.length() ?: 0}")
+        note("$kind list labels people=${with("a")} tags=${with("k")} categories=${with("y")} studios=${with("w")} channels=${with("c")} name in people=${hit("a")} tags=${hit("k")} categories=${hit("y")} studios=${hit("w")} channels=${hit("c")} sectionLinks=${data?.optJSONArray("sl")?.length() ?: 0}")
         val dates = FilmDates.listed(main.map { it.optString("p") }, FilmDates.today()).filterNotNull()
         note("$kind list dates=${dates.size} of ${main.size} exact=${dates.count { it.exact }} unread=${main.count { it.optString("p").isNotEmpty() } - dates.size}")
         if (data == null) return
@@ -250,36 +252,36 @@ internal class SiteTester(
             // Link z samą nazwą mówi więcej niż tytuł innego filmu, w którym ona też jest.
             val link = own.filter { it.optString("f").let { f -> f.isNotEmpty() && f != "other-host" } }.sortedByDescending { it.optBoolean("e") }.firstOrNull { it.optBoolean("e") || "{name" in it.optString("f") }
             val info = code?.let { FilmReader.read(it.read, title, source.name, source.host, pick()) }
-            val readAs = if (info == null) emptySet() else listOf(SectionKind.PERSON to info.people.names, SectionKind.TAG to info.tags.names, SectionKind.STUDIO to info.studios.names + info.channels)
+            val readAs = if (info == null) emptySet() else listOf(SectionKind.PERSON to info.people.names, SectionKind.TAG to info.tags.names, SectionKind.CATEGORY to info.categories.names, SectionKind.STUDIO to info.studios.names + info.channels)
                 .filter { (k, l) -> l.any { same(if (k == SectionKind.PERSON) k else kind, name, it) } }.map { it.first }.toSet()
             val sameFilm = code == null || DurationReader.isAbout(code.read, title)
             if (code != null) note("$label read sameFilm=$sameFilm slim=${code.read.length} " + (info?.let { i ->
-                "tags=${i.tags.names.size}(sure ${i.tags.sure}) people=${i.people.names.size}(sure ${i.people.sure}) studios=${i.studios.names.size} channels=${i.channels.size} desc=${i.description.length} duration=${i.duration} date=${i.added?.precision ?: "-"}"
+                "tags=${i.tags.names.size}(sure ${i.tags.sure}) categories=${i.categories.names.size}(sure ${i.categories.sure}) people=${i.people.names.size}(sure ${i.people.sure}) studios=${i.studios.names.size} channels=${i.channels.size} desc=${i.description.length} duration=${i.duration} date=${i.added?.precision ?: "-"}"
             } ?: "nothing") + " name as=$readAs inDescription=${info != null && StudioNames.mentioned(name, info.description)}")
             if (code != null && info != null) note("$label description from " + FilmReader.descriptionSources(code.read, title, listOf(source.name, source.host), pick()).entries.joinToString(" ") { "${it.key}=${it.value}" }.ifEmpty { "nothing" })
             FilmTrail(
                 shown = own.isNotEmpty(), inScript = places.any { it.optString("w").startsWith("script") }, fetched = code != null,
                 inCode = code != null && TestJudge.contains(code.full, name), inReadPart = code != null && TestJudge.contains(code.read, name), sameFilm = sameFilm, readAs = readAs,
-                link = link?.optString("f").orEmpty(), linkKind = when (link?.optString("k")) { "P" -> SectionKind.PERSON; "T" -> SectionKind.TAG; "S" -> SectionKind.STUDIO; else -> null }
+                link = link?.optString("f").orEmpty(), linkKind = when (link?.optString("k")) { "P" -> SectionKind.PERSON; "T" -> SectionKind.TAG; "S" -> SectionKind.STUDIO; "G" -> SectionKind.CATEGORY; else -> null }
             )
         }
         note("$label trail shown=${trail.shown} script=${trail.inScript} code=${trail.inCode} readPart=${trail.inReadPart} link=${trail.link.ifEmpty { "-" }} linkKind=${trail.linkKind ?: "-"}")
         val result = TestJudge.film(kind, trail)
         onResult(result)
-        val field = if (kind == SectionKind.PERSON) FilmField.PEOPLE else FilmField.TAGS
-        if (result.finding == TestFinding.FILM_READ && SiteFieldsStore.get(prefs, source.id).lacks(field, System.currentTimeMillis())) onResult(TestResult(kind, TestFinding.SKIPPED_FIELD))
+        if (result.finding == TestFinding.FILM_READ && SiteFieldsStore.get(prefs, source.id).lacks(kind.field, System.currentTimeMillis())) onResult(TestResult(kind, TestFinding.SKIPPED_FIELD))
     }
 
-    // Aktorka i tag razem
+    // Aktorka razem z tagiem albo kategorią
 
-    /** Szukanie aktorki z tagiem, a potem odczyt stron kilku filmów i ponowna ocena, tak jak po zwykłym szukaniu. */
-    private suspend fun both() {
-        val tag = names.getValue(SectionKind.TAG)
-        val request = SearchRequest(SearchForm(SearchMode.PERSON, names.getValue(SectionKind.PERSON), "#\"$tag\""))
+    /** Szukanie aktorki z nazwą rodzaju [kind], a potem odczyt stron kilku filmów i ponowna ocena, tak jak po zwykłym szukaniu. */
+    private suspend fun both(kind: SectionKind) {
+        val tag = names.getValue(kind)
+        val category = kind == SectionKind.CATEGORY
+        val request = SearchRequest(SearchChips.form(listOf(SearchChip(PartKind.PERSON, names.getValue(SectionKind.PERSON)), SearchChip(if (category) PartKind.CATEGORY else PartKind.TAG, SearchChips.bare(tag))), false))
         delay(PAUSE_MS)
         val run = tab.run(source, request, 1)
         if (run.reason == StopReason.BLOCKED) throw Halt()
-        note("BOTH search results=${run.results.size} ${proofs(run.results.map { it.proof })} withTags=${run.results.count { it.tags.isNotEmpty() }} withPeople=${run.results.count { it.people.isNotEmpty() }}")
+        note("BOTH $kind search results=${run.results.size} ${proofs(run.results.map { it.proof })} withTags=${run.results.count { it.tags.isNotEmpty() }} withPeople=${run.results.count { it.people.isNotEmpty() }}")
         val ready = run.results.count { it.proof.confirmed }
         // Podany film idzie pierwszy: przy nim użytkownik widzi oboje, a pozostałe mogą po prostu nie mieć tego tagu.
         val given = ownFilm?.let { own -> run.results.firstOrNull { PagePatterns.canonical(it.url) == PagePatterns.canonical(own.url) } ?: own.also { note("BOTH given film is not in results") } }
@@ -294,24 +296,25 @@ internal class SiteTester(
         val confirmed = withContext(Dispatchers.Default) {
             note("BOTH menu tags=${store.menu(source.id, FilmField.TAGS).size} people=${store.menu(source.id, FilmField.PEOPLE).size}")
             read.count { r ->
-                val labels = store.labels(r, request.targets + request.tags, false)
-                val hasTag = labels.tags.any { same(SectionKind.TAG, tag, it) }
+                val labels = store.labels(r, request.targets + request.tags + request.categories, false)
+                val hasTag = (if (category) labels.categories.ifEmpty { labels.tags } else labels.tags).any { same(kind, tag, it) }
                 if (hasTag) withTag++
                 val judged = FilmJudge.apply(r, labels, request).proof
-                note("BOTH film given=${r === given} tags=${labels.tags.size} people=${labels.people.size} tagFound=$hasTag personFound=${labels.people.any { same(SectionKind.PERSON, names.getValue(SectionKind.PERSON), it) }} proof ${r.proof} -> $judged")
+                note("BOTH film given=${r === given} tags=${labels.tags.size} categories=${labels.categories.size} people=${labels.people.size} tagFound=$hasTag personFound=${labels.people.any { same(SectionKind.PERSON, names.getValue(SectionKind.PERSON), it) }} proof ${r.proof} -> $judged")
                 judged.confirmed
             }
         }
         onResult(when {
-            ready > 0 -> TestResult(null, TestFinding.BOTH_OK, ready.toString())
-            confirmed > 0 -> TestResult(null, TestFinding.BOTH_AFTER_PAGES, confirmed.toString())
-            read.isNotEmpty() && withTag == 0 -> TestResult(null, TestFinding.BOTH_NO_TAG, read.size.toString())
-            else -> TestResult(null, TestFinding.BOTH_NONE, "0")
+            ready > 0 -> TestResult(null, TestFinding.BOTH_OK, ready.toString(), kind)
+            confirmed > 0 -> TestResult(null, TestFinding.BOTH_AFTER_PAGES, confirmed.toString(), kind)
+            read.isNotEmpty() && withTag == 0 -> TestResult(null, TestFinding.BOTH_NO_TAG, read.size.toString(), kind)
+            else -> TestResult(null, TestFinding.BOTH_NONE, "0", kind)
         })
     }
 
     private companion object {
         const val PAUSE_MS = 700L
+        val TESTED = listOf(SectionKind.PERSON, SectionKind.TAG, SectionKind.CATEGORY)
         const val GROUPS = 25
         const val INDEX_GROUPS = 8
         const val JUDGED = 8

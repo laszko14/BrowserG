@@ -96,7 +96,7 @@ internal class SiteTestModel(private val engine: VideoSearchEngine, private val 
             append("[").append(source.name).append("] ").append(source.template).append('\n')
             SiteTestLog.compact(lines.toList()).forEach { append("  ").append(it).append('\n') }
         }
-        val secrets = (listOf(input.person, input.tag) + tester?.secrets.orEmpty()).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
+        val secrets = (listOf(input.person, input.tag, input.category) + tester?.secrets.orEmpty()).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
         return VideoSearchLogRedactor(secrets, sources().map { it.name to it.template }).redact(raw)
     }
 
@@ -117,6 +117,7 @@ internal fun SiteTestScreen(m: SiteTestModel) {
         Text(stringResource(R.string.site_test_intro), color = colors.secondaryText, fontSize = 14.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
         Field(R.string.site_test_person, m.input.person, !running) { m.input = m.input.copy(person = it.take(60)) }
         Field(R.string.site_test_tag, m.input.tag, !running) { m.input = m.input.copy(tag = it.take(60)) }
+        Field(R.string.site_test_category, m.input.category, !running) { m.input = m.input.copy(category = it.take(60)) }
         Field(R.string.site_test_film, m.input.film, !running, KeyboardType.Uri) { m.input = m.input.copy(film = it.take(500)) }
         val stage = m.stage
         if (stage == null) SheetButton(stringResource(R.string.site_test_start), strong = m.results.isEmpty(), modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) { m.start() }
@@ -124,10 +125,10 @@ internal fun SiteTestScreen(m: SiteTestModel) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.primary)
             Text(stringResource(stageLabel(stage)), color = colors.onSurface, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
         }
-        listOf(SectionKind.PERSON, SectionKind.TAG, null).forEach { kind ->
+        listOf(SectionKind.PERSON, SectionKind.TAG, SectionKind.CATEGORY, null).forEach { kind ->
             val own = m.results.filter { it.name == kind }
             if (own.isEmpty()) return@forEach
-            SettingsGroup(stringResource(when (kind) { SectionKind.PERSON -> R.string.site_test_group_person; SectionKind.TAG -> R.string.site_test_group_tag; else -> R.string.site_test_group_both }))
+            SettingsGroup(stringResource(when (kind) { SectionKind.PERSON -> R.string.site_test_group_person; SectionKind.TAG -> R.string.site_test_group_tag; SectionKind.CATEGORY -> R.string.site_test_group_category; else -> R.string.site_test_group_both }))
             own.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
                     Icon(if (r.finding.good) Icons.Filled.Check else Icons.Filled.Close, null, tint = checkColor(if (r.finding.good) CheckStatus.OK else CheckStatus.FAIL), modifier = Modifier.size(20.dp))
@@ -149,6 +150,7 @@ private fun stageLabel(stage: TestStage): Int = when (stage) {
     TestStage.SITE -> R.string.site_test_stage_site
     TestStage.PERSON -> R.string.site_test_stage_person
     TestStage.TAG -> R.string.site_test_stage_tag
+    TestStage.CATEGORY -> R.string.site_test_stage_category
     TestStage.BOTH -> R.string.site_test_stage_both
 }
 
@@ -174,8 +176,8 @@ private fun findingText(r: TestResult): String = stringResource(when (r.finding)
     TestFinding.NOT_READ -> R.string.site_test_not_read
     TestFinding.SKIPPED_FIELD -> R.string.site_test_skipped_field
     TestFinding.SECTION_PAUSED -> R.string.site_test_section_paused
-    TestFinding.BOTH_OK -> R.string.site_test_both_ok
-    TestFinding.BOTH_AFTER_PAGES -> R.string.site_test_both_after_pages
-    TestFinding.BOTH_NONE -> R.string.site_test_both_none
-    TestFinding.BOTH_NO_TAG -> R.string.site_test_both_no_tag
+    TestFinding.BOTH_OK -> if (r.with == SectionKind.CATEGORY) R.string.site_test_category_ok else R.string.site_test_both_ok
+    TestFinding.BOTH_AFTER_PAGES -> if (r.with == SectionKind.CATEGORY) R.string.site_test_category_after_pages else R.string.site_test_both_after_pages
+    TestFinding.BOTH_NONE -> if (r.with == SectionKind.CATEGORY) R.string.site_test_category_none else R.string.site_test_both_none
+    TestFinding.BOTH_NO_TAG -> if (r.with == SectionKind.CATEGORY) R.string.site_test_category_no_name else R.string.site_test_both_no_tag
 }, r.detail)

@@ -3,7 +3,7 @@ package com.jhaiian.clint.browser.videosearch
 import android.content.SharedPreferences
 
 /** Dane filmu, które strona może podawać na liście albo na stronie filmu. [FilmStore] zapisuje numery, więc nowe dopisuj na końcu. */
-internal enum class FilmField { TAGS, PEOPLE, STUDIOS, DESCRIPTION, DATE }
+internal enum class FilmField { TAGS, PEOPLE, STUDIOS, DESCRIPTION, DATE, CATEGORIES }
 
 /**
  * Gdzie strona podaje które dane, według „Sprawdź stronę” ([at]). To wskazówka: „brak” obowiązuje przez [KEEP_MS] albo do
@@ -16,8 +16,8 @@ internal data class SiteFields(val at: Long = 0L, val list: Set<FilmField> = emp
     fun encode(): String = listOf(at, list.joinToString(","), film.joinToString(","), if (channels) 1 else 0).joinToString("|")
 
     companion object {
-        /** Od 0.9.81 (25.12.2026) opis czytamy też z podpisanego wiersza, a od 0.9.84 (26.12.2026) datę, więc wcześniejszy ich brak nic nie znaczy. */
-        private val SINCE = mapOf(FilmField.DESCRIPTION to 1_798_156_800_000L, FilmField.DATE to 1_798_243_200_000L)
+        /** Od 0.9.81 (25.12.2026) opis czytamy też z podpisanego wiersza, od 0.9.84 (26.12.2026) datę, a od 0.9.96 (29.12.2026) kategorie osobno od tagów, więc wcześniejszy ich brak nic nie znaczy. */
+        private val SINCE = mapOf(FilmField.DESCRIPTION to 1_798_156_800_000L, FilmField.DATE to 1_798_243_200_000L, FilmField.CATEGORIES to 1_798_502_400_000L)
         const val KEEP_MS = 30L * 24 * 3_600_000L
 
         fun parse(text: String): SiteFields {

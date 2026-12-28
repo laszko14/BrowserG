@@ -19,7 +19,7 @@ class VideoTagsTest {
                 "<a href=\"/kategoria/x\" rel=\"tag\">Natura &amp; woda</a><a href=\"/models/jan-nowak\" rel=\"tag\">Jan Nowak</a><a href=\"/film/7\">Inny film</a><a href=\"/tag/sam\">$title</a>",
             "<script type=\"application/ld+json\">{\"@type\":\"VideoObject\",\"name\":\"$title\",\"keywords\":\"lato, \\u0142\\u00f3dka\",\"genre\":[\"Przyroda\"]}</script><meta property=\"video:tag\" content=\"Kajak\">")
         val tags = TagReader.read(html, title)!!
-        assertEquals(listOf("lato", "łódka", "Przyroda", "Kajak", "Natura & woda"), tags.names.take(tags.sure))
+        assertEquals(listOf("lato", "łódka", "Przyroda", "Kajak"), tags.names.take(tags.sure))
         assertEquals(listOf("Jezioro", "Na żywo"), tags.names.drop(tags.sure))
         assertNull(TagReader.read(page("<a href=\"/tag/lato\">lato</a>", name = "Zaloguj się"), title))
         assertEquals(PageTags(emptyList(), 0), TagReader.read(page("bez tagów"), title))

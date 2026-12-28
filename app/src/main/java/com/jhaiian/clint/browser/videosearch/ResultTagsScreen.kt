@@ -61,13 +61,13 @@ private const val WORDS_DELAY_MS = 150L
 
 /** Grupy na ekranie tagów; na raz widać jedną, żeby nie przewijać całej listy tagów. */
 internal enum class TagGroup(val label: Int) {
-    TAGS(R.string.video_search_names_tag), WORDS(R.string.video_search_names_words), STUDIOS(R.string.video_search_names_studio)
+    TAGS(R.string.video_search_names_tag), CATEGORIES(R.string.video_search_names_category), WORDS(R.string.video_search_names_words), STUDIOS(R.string.video_search_names_studio)
 }
 
 /** Jedna pozycja listy: nazwa, liczba filmów i czy jest zaznaczona albo ukryta. */
 private class PickRow(val key: String, val name: String, val count: Int?, val on: Boolean, val hidden: Boolean = false, val onHide: (() -> Unit)? = null, val onToggle: () -> Unit)
 
-/** Wszystkie tagi, słowa z opisów i wytwórnie. Zaznaczenia działają od razu, więc przycisk na dole zna liczbę filmów; strzałka wraca do okna filtrów. */
+/** Wszystkie tagi, kategorie, słowa z opisów i wytwórnie. Zaznaczenia działają od razu, więc przycisk na dole zna liczbę filmów; strzałka wraca do okna filtrów. */
 @Composable
 internal fun ResultTagsScreen(c: VideoSearchController) {
     val colors = LocalClintColors.current
@@ -89,6 +89,7 @@ internal fun ResultTagsScreen(c: VideoSearchController) {
     }
     val tags = tagRows(c, typed, ::fits)
     val studios = studioRows(c, typed, ::fits)
+    val categories = categoryRows(c, typed, ::fits)
     val found = wordRows(c, words, start)
 
     Column(Modifier.fillMaxSize().background(colors.background)) {
@@ -96,22 +97,23 @@ internal fun ResultTagsScreen(c: VideoSearchController) {
             IconButton(onClick = { c.backToFilters() }, modifier = Modifier.size(44.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.video_search_back), tint = colors.onSurface) }
             Text(stringResource(R.string.video_search_open_tags), color = colors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() })
-            if (c.tagFilter.isNotEmpty() || c.tagExcluded.isNotEmpty() || c.studioFilter.isNotEmpty() || c.wordFilter.isNotEmpty()) SheetLink(stringResource(R.string.video_search_clear_short)) { c.clearTags() }
+            if (c.tagFilter.isNotEmpty() || c.tagExcluded.isNotEmpty() || c.studioFilter.isNotEmpty() || c.categoryFilter.isNotEmpty() || c.wordFilter.isNotEmpty()) SheetLink(stringResource(R.string.video_search_clear_short)) { c.clearTags() }
         }
-        val switch = @Composable { modifier: Modifier -> GroupSwitch(group, listOf(c.tagCounts.count { fits(it.name) }, if (start == null) null else words.size, c.studioCounts.count { fits(it.name) }),
-            listOf(c.tagFilter.size + c.tagExcluded.size, c.wordFilter.size, c.studioFilter.size), modifier) { c.tagGroup = it } }
+        val switch = @Composable { modifier: Modifier -> GroupSwitch(group, listOf(c.tagCounts.count { fits(it.name) }, c.categoryCounts.count { fits(it.name) }, if (start == null) null else words.size, c.studioCounts.count { fits(it.name) }),
+            listOf(c.tagFilter.size + c.tagExcluded.size, c.categoryFilter.size, c.wordFilter.size, c.studioFilter.size), modifier) { c.tagGroup = it } }
         if (!low) switch(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = if (low) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (low) switch(Modifier.weight(1.4f).padding(end = 10.dp))
             SheetField(text, stringResource(if (group == TagGroup.WORDS) R.string.video_search_words_field else R.string.video_search_list_field), Modifier.weight(1f)) { text = it.take(60) }
             if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Filled.Close, stringResource(R.string.video_search_clear_short), tint = colors.secondaryText, modifier = Modifier.size(19.dp)) }
         }
-        val rows = when (group) { TagGroup.TAGS -> tags; TagGroup.WORDS -> found; TagGroup.STUDIOS -> studios }
+        val rows = when (group) { TagGroup.TAGS -> tags; TagGroup.CATEGORIES -> categories; TagGroup.WORDS -> found; TagGroup.STUDIOS -> studios }
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when (group) {
                     TagGroup.TAGS -> stringResource(R.string.video_search_pick_tags)
                     TagGroup.WORDS -> if (c.describable > 0) stringResource(R.string.video_search_words_known, c.described.size, c.describable) else ""
+                    TagGroup.CATEGORIES -> stringResource(R.string.video_search_pick_categories)
                     TagGroup.STUDIOS -> stringResource(R.string.video_search_pick_studios)
                 }, color = colors.secondaryText, fontSize = 12.5.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f).padding(vertical = 6.dp)
             )
@@ -122,16 +124,16 @@ internal fun ResultTagsScreen(c: VideoSearchController) {
                 // Wszystkie znalezione słowa to po prostu wpisane litery, więc obejmą też filmy wczytane później.
                 if (start != null && free.isNotEmpty()) SheetLink(stringResource(R.string.video_search_select_all)) { c.toggleWord(start.stored) }
             } else if (typed.isNotEmpty() && rows.isNotEmpty()) {
-                if (free.isNotEmpty()) SheetLink(stringResource(R.string.video_search_select_all)) { free.map { it.name }.let { if (group == TagGroup.TAGS) c.chooseTags(it) else c.chooseStudios(it) } }
-                else if (chosen.isNotEmpty()) SheetLink(stringResource(R.string.video_search_select_none)) { chosen.map { it.name }.let { if (group == TagGroup.TAGS) c.dropTags(it) else c.dropStudios(it) } }
+                if (free.isNotEmpty()) SheetLink(stringResource(R.string.video_search_select_all)) { free.map { it.name }.let { when (group) { TagGroup.TAGS -> c.chooseTags(it); TagGroup.CATEGORIES -> c.chooseCategories(it); else -> c.chooseStudios(it) } } }
+                else if (chosen.isNotEmpty()) SheetLink(stringResource(R.string.video_search_select_none)) { chosen.map { it.name }.let { when (group) { TagGroup.TAGS -> c.dropTags(it); TagGroup.CATEGORIES -> c.dropCategories(it); else -> c.dropStudios(it) } } }
             }
         }
         // Po zmianie grupy albo tekstu lista zaczyna się od góry.
         key(group, typed) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                pickRows(rows, tints.getValue(if (group == TagGroup.STUDIOS) PartKind.STUDIO else PartKind.TAG))
+                pickRows(rows, tints.getValue(when (group) { TagGroup.STUDIOS -> PartKind.STUDIO; TagGroup.CATEGORIES -> PartKind.CATEGORY; else -> PartKind.TAG }))
                 if (rows.isEmpty()) item(key = "empty") {
-                    Text(stringResource(if (group == TagGroup.WORDS && start == null) R.string.video_search_words_type else if (typed.isNotEmpty()) R.string.video_search_tags_no_match else if (group == TagGroup.STUDIOS) R.string.video_search_studios_none else R.string.video_search_tags_none),
+                    Text(stringResource(if (group == TagGroup.WORDS && start == null) R.string.video_search_words_type else if (typed.isNotEmpty()) R.string.video_search_tags_no_match else if (group == TagGroup.STUDIOS) R.string.video_search_studios_none else if (group == TagGroup.CATEGORIES) R.string.video_search_categories_none else R.string.video_search_tags_none),
                         color = colors.secondaryText, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
                 }
             }
@@ -172,6 +174,16 @@ private fun studioRows(c: VideoSearchController, typed: String, fits: (String) -
     return steady(typed, c.tagProgress != null, c.studioFilter.filter(fits), c.studioCounts.map { it.name }.filter(fits), StudioNames::key).map { name ->
         val key = StudioNames.key(name)
         PickRow("s-$key", name, counts[key], key in wanted) { c.toggleStudio(name) }
+    }
+}
+
+@Composable
+private fun categoryRows(c: VideoSearchController, typed: String, fits: (String) -> Boolean): List<PickRow> {
+    val counts = remember(c.categoryCounts) { c.categoryCounts.associate { it.key to it.count } }
+    val wanted = c.categoryFilter.mapTo(HashSet()) { TagIndex.key(it) }
+    return steady(typed, c.tagProgress != null, c.categoryFilter.filter(fits), c.categoryCounts.map { it.name }.filter(fits), TagIndex::key).map { name ->
+        val key = TagIndex.key(name)
+        PickRow("g-$key", name, counts[key], key in wanted) { c.toggleCategory(name) }
     }
 }
 
@@ -222,11 +234,13 @@ private fun GroupSwitch(group: TagGroup, found: List<Int?>, chosen: List<Int>, m
     Row(modifier.clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(3.dp)) {
         TagGroup.entries.forEachIndexed { i, g ->
             val on = g == group
+            val label = stringResource(g.label)
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) colors.primary else Color.Transparent).selectable(selected = on, role = Role.Tab) { onPick(g) }.padding(horizontal = 2.dp, vertical = 5.dp),
+                // Dłuższa nazwa dostaje więcej miejsca, żeby nie była ucinana.
+                Modifier.weight(label.length + 6f).clip(RoundedCornerShape(9.dp)).background(if (on) colors.primary else Color.Transparent).selectable(selected = on, role = Role.Tab) { onPick(g) }.padding(horizontal = 2.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(stringResource(g.label), color = if (on) colors.onPrimary else colors.onSurface, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, color = if (on) colors.onPrimary else colors.onSurface, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(found[i]?.toString(), chosen[i].takeIf { it > 0 }?.let { "✓ $it" }).joinToString(" · ").ifEmpty { "–" }, color = if (on) colors.onPrimary else colors.secondaryText, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
             }
         }

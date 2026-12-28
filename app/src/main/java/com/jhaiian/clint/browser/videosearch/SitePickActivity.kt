@@ -53,6 +53,7 @@ private enum class PickKind(val key: String, val label: Int, val help: Int) {
     PERSON("person", R.string.video_search_pick_person, R.string.video_search_pick_help_person),
     TAG("tag", R.string.video_search_pick_tag, R.string.video_search_pick_help_tag),
     STUDIO("studio", R.string.video_search_pick_studio, R.string.video_search_pick_help_studio),
+    CATEGORY("category", R.string.video_search_pick_category, R.string.video_search_pick_help_category),
     DESCRIPTION("desc", R.string.video_search_pick_description, R.string.video_search_pick_help_description);
 
     /** Dział, którego adres wynika ze wskazanego linku. */
@@ -60,6 +61,7 @@ private enum class PickKind(val key: String, val label: Int, val help: Int) {
         PERSON -> SectionKind.PERSON
         TAG -> SectionKind.TAG
         STUDIO -> SectionKind.STUDIO
+        CATEGORY -> SectionKind.CATEGORY
         NONE, FILM, NEXT, DESCRIPTION -> null
     }
 }
@@ -141,7 +143,7 @@ internal class SitePickActivity : ClintActivity() {
         PickKind.NONE -> false
         PickKind.FILM -> (picked?.optInt("count") ?: 0) >= MIN_CARDS
         PickKind.NEXT, PickKind.DESCRIPTION -> true
-        PickKind.PERSON, PickKind.TAG, PickKind.STUDIO -> template != null
+        PickKind.PERSON, PickKind.TAG, PickKind.STUDIO, PickKind.CATEGORY -> template != null
     }
 
     @Composable
@@ -168,7 +170,7 @@ internal class SitePickActivity : ClintActivity() {
                 VideoSearchPrefs.saveLearnedPaging(prefs, id, LearnedPaging(if (p.optString("href").startsWith("http")) PagingMode.NEXT else PagingMode.BUTTON))
             }
             PickKind.DESCRIPTION -> SiteProfileStore.saveHint(prefs, id, "desc", p.optString("sel"))
-            PickKind.PERSON, PickKind.TAG, PickKind.STUDIO -> template?.let { t -> kind.section?.let { VideoSearchPrefs.saveSection(prefs, id, it, LearnedSection(t)) } }
+            PickKind.PERSON, PickKind.TAG, PickKind.STUDIO, PickKind.CATEGORY -> template?.let { t -> kind.section?.let { VideoSearchPrefs.saveSection(prefs, id, it, LearnedSection(t)) } }
             PickKind.NONE -> return
         }
         // Układ strony mógł się zmienić razem ze wskazaniem, więc szybki odczyt trzeba sprawdzić od nowa.

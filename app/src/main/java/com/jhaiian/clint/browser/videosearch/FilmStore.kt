@@ -19,7 +19,9 @@ internal data class FilmLabels(
     /** Cały opis; [description] jest skrócony. */
     val about: String = "",
     /** Data ze strony filmu. [fakeFrom]: od tego dnia daty tej strony to chwila jej otwarcia, a nie dodania filmu. */
-    val added: FilmDate? = null, val fakeFrom: Int = Int.MAX_VALUE
+    val added: FilmDate? = null, val fakeFrom: Int = Int.MAX_VALUE,
+    /** [allCategories]: to wszystkie kategorie filmu, a nie część z listy wyników. [ownTags]: strona ma tagi osobno od kategorii. */
+    val categories: List<String> = emptyList(), val allCategories: Boolean = false, val ownTags: Boolean = false
 )
 
 /**
@@ -35,10 +37,11 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
     private val menus = HashMap<String, Map<FilmField, Set<String>>>()
     /** Strona → działy ze stron jej filmów, od najdawniej widzianych. */
     private val sections = HashMap<String, LinkedHashMap<String, SectionAddress>>()
-    /** Strona → nazwa tagu i jej zapis w adresie, gdy się różnią (klucze [TagIndex.key]). */
-    private val aliases = HashMap<String, Map<String, Set<String>>>()
+    /** Strona i rodzaj → nazwa tagu lub kategorii i jej zapis w adresie, gdy się różnią (klucze [TagIndex.key]). */
+    private val aliases = HashMap<Pair<String, SectionKind>, Map<String, Set<String>>>()
     /** Strona → od którego dnia jej daty są tylko chwilą odczytu ([fakeFrom]). */
     private val fakes = HashMap<String, Int>()
+    private val own = HashMap<String, Boolean>()
     private var loaded = false
     private var changed = false
 
@@ -74,6 +77,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         list.remove(k)
         list[k] = entry
         menus.remove(sourceId)
+        own.remove(sourceId)
         fakes.remove(sourceId)
         changed = true
     }
@@ -89,14 +93,14 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             SectionMemory.offer(sourceId, a)
         }
         while (list.size > MAX_SECTIONS) list.remove(list.keys.first())
-        aliases.remove(sourceId)
+        aliases.keys.removeAll { it.first == sourceId }
         changed = true
     }
 
-    /** Inne zapisy tagów strony: lista podaje bywa skrót z adresu działu, a strona filmu pełną nazwę. */
-    private fun aliases(sourceId: String): Map<String, Set<String>> = aliases.getOrPut(sourceId) {
+    /** Inne zapisy tagów albo kategorii strony: lista podaje bywa skrót z adresu działu, a strona filmu pełną nazwę. */
+    private fun aliases(sourceId: String, kind: SectionKind): Map<String, Set<String>> = aliases.getOrPut(sourceId to kind) {
         val out = HashMap<String, HashSet<String>>()
-        sections[sourceId]?.values.orEmpty().filter { it.kind == SectionKind.TAG }.forEach { a ->
+        sections[sourceId]?.values.orEmpty().filter { it.kind == kind }.forEach { a ->
             val name = TagIndex.key(a.name)
             val address = TagIndex.key(SectionPatterns.label(a.url))
             // Sam numer w adresie niczego nie mówi.
@@ -119,6 +123,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             FilmField.TAGS to repeated(all.map { it.tags.weak }) { TagIndex.key(it) },
             FilmField.PEOPLE to repeated(all.map { it.people.weak }) { VideoSearchMatcher.normalize(it) },
             FilmField.STUDIOS to repeated(all.map { it.studios.weak + it.channels }) { StudioNames.key(it) },
+            FilmField.CATEGORIES to repeated(all.map { it.categories.weak }) { TagIndex.key(it) },
             FilmField.DESCRIPTION to Descriptions.common(all.map { it.description }, MIN_PAGES)
         )
     }.getValue(field)
@@ -148,16 +153,27 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         val persons = people.mapTo(HashSet()) { VideoSearchMatcher.normalize(it) }
         val tags = merge(FilmField.TAGS, r.tags, info?.tags ?: PageTags.NONE, MAX_UNSURE) { TagIndex.key(it) }
             .filter { StudioNames.key(it) !in taken && VideoSearchMatcher.normalize(it) !in persons }.take(MAX_TAGS)
-            .let { list ->
-                val keys = list.mapTo(HashSet()) { TagIndex.key(it) }
-                val other = aliases(r.sourceId)
-                // Szukany tag pod innym zapisem dopisujemy tak, jak go wpisano, więc pasuje do niego i ocena, i zawężanie.
-                list + asked.filter { a -> TagIndex.key(a).let { k -> k !in keys && other[k].orEmpty().any { it in keys } } }
-            }
+            .let { otherNames(r.sourceId, SectionKind.TAG, it, asked) }
+        val categories = merge(FilmField.CATEGORIES, r.categories, info?.categories ?: PageTags.NONE, MAX_UNSURE) { TagIndex.key(it) }
+            .filter { VideoSearchMatcher.normalize(it) !in persons }.take(MAX_TAGS).let { otherNames(r.sourceId, SectionKind.CATEGORY, it, asked) }.let { SiteCatalogs.get(r.sourceId)?.withParents(it) ?: it }
         val about = Descriptions.whole(info?.description.orEmpty(), menu(r.sourceId, FilmField.DESCRIPTION))
         val fake = fakeFrom(r.sourceId)
         return FilmLabels(tags, people, studios, Descriptions.shown(about),
-            settled = pages >= MIN_PAGES || (info?.people?.weak.isNullOrEmpty() && page.weak.isEmpty()), about = about, added = info?.added?.takeIf { it.day < fake }, fakeFrom = fake)
+            settled = pages >= MIN_PAGES || (info?.people?.weak.isNullOrEmpty() && page.weak.isEmpty()), about = about, added = info?.added?.takeIf { it.day < fake }, fakeFrom = fake,
+            categories = categories, allCategories = info != null && info.categories.names.isNotEmpty() && (pages >= MIN_PAGES || info.categories.weak.isEmpty()), ownTags = ownTags(r.sourceId))
+    }
+
+    /** Szukaną nazwę zapisaną na stronie inaczej dopisujemy tak, jak ją wpisano, więc pasuje do niej i ocena, i zawężanie. */
+    private fun otherNames(sourceId: String, kind: SectionKind, list: List<String>, asked: List<String>): List<String> {
+        val keys = list.mapTo(HashSet()) { TagIndex.key(it) }
+        val other = aliases(sourceId, kind)
+        return list + asked.filter { a -> TagIndex.key(a).let { k -> k !in keys && (other[k].orEmpty().any { it in keys } || SectionMemory.get(sourceId, kind, a)?.let { TagIndex.key(SectionPatterns.label(it)) in keys } == true) } }
+    }
+
+    /** Czy filmy tej strony mają tagi osobno od kategorii. Wpisy sprzed 0.9.96 mieszały jedne z drugimi, więc nic nie mówią. */
+    private fun ownTags(sourceId: String): Boolean = own.getOrPut(sourceId) {
+        val menu = menu(sourceId, FilmField.TAGS)
+        sites[sourceId]?.values.orEmpty().any { e -> e.full && FilmField.CATEGORIES !in e.lacks && e.info.tags.let { t -> t.sure > 0 || t.weak.any { TagIndex.key(it) !in menu } } }
     }
 
     /** Pola, które podały strony filmów serwisu, i czy jego kanały okazały się wytwórniami. */
@@ -167,7 +183,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             field.takeIf { menu(sourceId, field).let { m -> all.any { i -> names(i).let { p -> p.sure > 0 || (all.size >= MIN_PAGES && p.weak.any { key(it) !in m }) } } } }
         val common = menu(sourceId, FilmField.DESCRIPTION)
         return setOfNotNull(
-            any(FilmField.TAGS, { it.tags }) { TagIndex.key(it) }, any(FilmField.PEOPLE, { it.people }) { VideoSearchMatcher.normalize(it) }, any(FilmField.STUDIOS, { it.studios }) { StudioNames.key(it) },
+            any(FilmField.TAGS, { it.tags }) { TagIndex.key(it) }, any(FilmField.CATEGORIES, { it.categories }) { TagIndex.key(it) }, any(FilmField.PEOPLE, { it.people }) { VideoSearchMatcher.normalize(it) }, any(FilmField.STUDIOS, { it.studios }) { StudioNames.key(it) },
             FilmField.DESCRIPTION.takeIf { all.size >= MIN_PAGES && all.any { Descriptions.finish(it.description, common).isNotEmpty() } },
             FilmField.DATE.takeIf { fakeFrom(sourceId).let { f -> all.any { i -> i.added != null && i.added.day < f } } }
         ) to all.any { it.channelsAreStudios }
@@ -199,13 +215,15 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
                     // Dawny wiersz: skrót, czas, liczba pewnych, tagi.
                     "f" -> if (now - p[2].toLong() in 0..KEEP_MS) list.putIfAbsent(p[1], Entry(p[2].toLong(), FilmInfo(read(p[3] + ";" + p[4])), false))
                     "g", "h", "i" -> if (now - p[2].toLong() in 0..KEEP_MS) {
-                        val info = FilmInfo(read(p[3]), read(p[4]), read(p[5]), read("0;" + p[6]).names, p[7].replace(LINE, '\n'), added = FilmDate.decode(p.getOrNull(9).orEmpty()))
+                        val info = FilmInfo(read(p[3]), read(p[4]), read(p[5]), read("0;" + p[6]).names, p[7].replace(LINE, '\n'), added = FilmDate.decode(p.getOrNull(9).orEmpty()), categories = read(p.getOrNull(10) ?: "0;"))
                         // Wiersze „g” (do 0.9.75) mają też nazwy ze stopki strony; długie listy trzeba odczytać od nowa.
                         if (p[0] != "g" || (info.people.weak.size <= MAX_PEOPLE && info.tags.weak.size <= MAX_UNSURE)) {
                             // Do 0.9.80 opisy były ucinane, więc przed szukaniem w nich trzeba je doczytać. Reszta danych jest dobra.
                             // Do 0.9.83 nie było daty (brak kolumny); pusta kolumna oznacza, że strona jej nie podaje.
                             val noDate = if (p.size > 9) emptySet() else setOf(FilmField.DATE)
-                            val lacks = noDate + if (p[0] != "i") setOf(FilmField.DESCRIPTION) else p.getOrNull(8).orEmpty().mapNotNull { FilmField.entries.getOrNull(it - '0') }.toSet()
+                            // Do 0.9.95 kategorie były zapisywane razem z tagami; osobno są dopiero po ponownym odczycie.
+                            val mixed = if (p.size > 10) emptySet() else setOf(FilmField.CATEGORIES)
+                            val lacks = noDate + mixed + if (p[0] != "i") setOf(FilmField.DESCRIPTION) else p.getOrNull(8).orEmpty().mapNotNull { FilmField.entries.getOrNull(it - '0') }.toSet()
                             list.putIfAbsent(p[1], Entry(p[2].toLong(), info, true, lacks))
                         }
                     }
@@ -213,11 +231,12 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             }
         }
         menus.clear()
+        own.clear()
         aliases.clear()
         fakes.clear()
     }
 
-    /** Zapis: wiersz `s` to strona i jej nazwy, kolejne `i` to filmy z numerami nazw, opisem, numerami brakujących pól i datą dodania. */
+    /** Zapis: wiersz `s` to strona i jej nazwy, kolejne `i` to filmy z numerami nazw, opisem, numerami brakujących pól, datą dodania i kategoriami. */
     @Synchronized fun save() {
         if (!changed) return
         // Inaczej dane zapisane przed odczytem pliku by go zastąpiły.
@@ -231,7 +250,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
             val films = list.filterValues { it.at >= oldest }.map { (k, e) ->
                 val i = e.info
                 if (!e.full) listOf("f", k, e.at, i.tags.sure, numbers(i.tags.names)).joinToString("\t")
-                else listOf("i", k, e.at, write(i.tags), write(i.people), write(i.studios), numbers(i.channels), i.description.replace('\t', ' ').replace('\r', ' ').replace('\n', LINE), e.lacks.joinToString("") { it.ordinal.toString() }, i.added?.encode().orEmpty()).joinToString("\t")
+                else listOf("i", k, e.at, write(i.tags), write(i.people), write(i.studios), numbers(i.channels), i.description.replace('\t', ' ').replace('\r', ' ').replace('\n', LINE), e.lacks.joinToString("") { it.ordinal.toString() }, i.added?.encode().orEmpty(), write(i.categories)).joinToString("\t")
             }
             if (films.isNotEmpty()) out.append((listOf("s", id) + index.keys).joinToString("\t")).append('\n').append(films.joinToString("\n")).append('\n')
         }
@@ -243,6 +262,7 @@ internal class FilmStore(private val file: File, private val old: File? = null) 
         sites.clear()
         sections.clear()
         menus.clear()
+        own.clear()
         aliases.clear()
         fakes.clear()
         changed = false
@@ -278,12 +298,13 @@ internal object FilmJudge {
      * przy pewnych danych, okazać się filmem kogoś innego. W zwykłym szukaniu opis może tylko podnieść trafność.
      */
     fun apply(r: SearchResult, labels: FilmLabels, request: SearchRequest): SearchResult {
-        val next = r.copy(tags = labels.tags, people = labels.people, studios = labels.studios, added = FilmDates.better(r.added?.takeIf { !it.exact || it.day < labels.fakeFrom }, labels.added))
+        val next = r.copy(tags = labels.tags, people = labels.people, studios = labels.studios, added = FilmDates.better(r.added?.takeIf { !it.exact || it.day < labels.fakeFrom }, labels.added), categories = labels.categories)
         if (!request.sorted) return next.copy(score = request.raised(r.title, labels.description, r.score))
         if (r.proof.confirmed) return next
         // Film „bez szukanych słów” był już potwierdzony pod każdym innym względem.
-        val sections = if (r.proof == Proof.NO_WORDS) request.targets.indices.toSet() else r.sections
-        val judged = request.judge(r.title, next.people, next.tags, sections, false, next.studios, labels.description) ?: return next
+        val sections = if (r.proof == Proof.NO_WORDS) (request.targets.indices + request.conditions.map { it.at }).toSet() else r.sections
+        val tags = if (request.mode == SearchMode.TAG) SearchRequest.tagLabels(next.tags, next.categories, labels.ownTags) else next.tags
+        val judged = request.judge(r.title, next.people, tags, sections, false, next.studios, labels.description, next.categories, labels.allCategories) ?: return next
         val better = judged.proof.confirmed || (r.proof == Proof.UNSURE && judged.proof == Proof.OTHER && labels.settled)
         return if (better) next.copy(proof = judged.proof, score = judged.score) else next
     }
@@ -307,17 +328,19 @@ internal object FilmQueue {
                 SearchMode.PERSON -> out += FilmField.PEOPLE
                 SearchMode.STUDIO -> out += FilmField.STUDIOS
                 SearchMode.TAG, SearchMode.TITLE -> out += FilmField.TAGS
+                SearchMode.CATEGORY -> out += FilmField.CATEGORIES
                 SearchMode.ALL -> {}
             }
             if (request.studios.isNotEmpty()) out += FilmField.STUDIOS
             if (request.tags.isNotEmpty()) out += FilmField.TAGS
+            if (request.categories.isNotEmpty()) out += FilmField.CATEGORIES
         }
         if (!row.proof.confirmed) out += FilmField.DESCRIPTION
         return out
     }
 
     private fun onlyPeopleHelp(row: ResultRow, request: SearchRequest): Boolean {
-        val open = request.targets.indices.filter { i -> row.members.none { m -> i in m.sections || request.judgeOne(i, m.title, m.people, m.tags).confirmed } }
+        val open = request.targets.indices.filter { i -> row.members.none { m -> i in m.sections || request.judgeOne(i, m.title, m.people, m.tags, categories = m.categories).confirmed } }
         return if (request.anyTarget) open.size == request.targets.size && open.all { single(request.targets[it]) } else open.any { single(request.targets[it]) }
     }
 
@@ -479,7 +502,7 @@ internal class FilmFiller(
             }
         }
         fun count(f: FilmField) = counts.fields[f] ?: 0
-        onLog(source, "video pages: " + notes.entries.joinToString(", ") { "${it.key} x${it.value}" } + " tags=${count(FilmField.TAGS)} people=${count(FilmField.PEOPLE)} studios=${count(FilmField.STUDIOS)} desc=${count(FilmField.DESCRIPTION)} dates=${count(FilmField.DATE)}" +
+        onLog(source, "video pages: " + notes.entries.joinToString(", ") { "${it.key} x${it.value}" } + " tags=${count(FilmField.TAGS)} categories=${count(FilmField.CATEGORIES)} people=${count(FilmField.PEOPLE)} studios=${count(FilmField.STUDIOS)} desc=${count(FilmField.DESCRIPTION)} dates=${count(FilmField.DATE)}" +
             " skipped=$skipped parallel=$most medianMs=${times.sorted().getOrNull(times.size / 2) ?: 0} totalMs=${(System.nanoTime() - from) / 1_000_000}")
     }
 
@@ -507,7 +530,7 @@ internal class FilmFiller(
             val there = infos.flatMapTo(HashSet()) { fields(it.second) }
             // Pole jest pełne, gdy odpowiedź je podaje albo nie ma go też na stronie filmu.
             val sure = FilmField.entries.filterTo(HashSet()) { it in there || it !in fields(known) }
-            if (FilmField.TAGS !in there) return done
+            if (FilmField.TAGS !in there && FilmField.CATEGORIES !in there) return done
             infos.forEach { (r, info) ->
                 // Uciętą zajawkę trzeba będzie doczytać, gdy opis okaże się potrzebny.
                 val whole = if (byUrl[PagePatterns.canonical(r.url)]?.cut == true) sure - FilmField.DESCRIPTION else sure
@@ -538,7 +561,8 @@ internal class FilmFiller(
 
     private fun fields(info: FilmInfo): Set<FilmField> = setOfNotNull(
         FilmField.TAGS.takeIf { info.tags.names.isNotEmpty() }, FilmField.PEOPLE.takeIf { info.people.names.isNotEmpty() },
-        FilmField.STUDIOS.takeIf { info.studios.names.isNotEmpty() || info.channels.isNotEmpty() }, FilmField.DESCRIPTION.takeIf { info.description.isNotEmpty() }, FilmField.DATE.takeIf { info.added != null })
+        FilmField.STUDIOS.takeIf { info.studios.names.isNotEmpty() || info.channels.isNotEmpty() }, FilmField.DESCRIPTION.takeIf { info.description.isNotEmpty() }, FilmField.DATE.takeIf { info.added != null },
+        FilmField.CATEGORIES.takeIf { info.categories.names.isNotEmpty() })
 
     companion object {
         /** Czyta kod strony filmu [r] i zapamiętuje wynik, także pusty; null, gdy to strona o czymś innym. */

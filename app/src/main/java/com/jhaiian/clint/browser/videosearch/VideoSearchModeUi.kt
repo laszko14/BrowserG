@@ -41,6 +41,7 @@ internal fun partColors(): Map<PartKind, Color> {
             PartKind.TITLE to if (dark) Color(0xFFFF8A80) else Color(0xFFC5221F),
             PartKind.TAG to if (dark) Color(0xFF8AB4F8) else Color(0xFF1A56C4),
             PartKind.STUDIO to if (dark) Color(0xFFC58AF9) else Color(0xFF8430CE),
+            PartKind.CATEGORY to if (dark) Color(0xFFFFB074) else Color(0xFFB3500A),
             PartKind.EXCLUDED to colors.secondaryText
         )
     }
@@ -102,6 +103,7 @@ internal fun proofLabel(proof: Proof, mode: SearchMode): String? = when (proof) 
         SectionKind.PERSON -> R.string.video_search_proof_section_person
         SectionKind.TAG -> R.string.video_search_proof_section_tag
         SectionKind.STUDIO -> R.string.video_search_proof_section_studio
+        SectionKind.CATEGORY -> R.string.video_search_proof_section_category
     })
     Proof.FIELD -> stringResource(R.string.video_search_proof_field)
     Proof.DESCRIPTION -> stringResource(R.string.video_search_proof_description)

@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -74,6 +79,7 @@ private fun kindLabel(kind: PartKind): Int = when (kind) {
     PartKind.PERSON -> R.string.video_search_kind_person
     PartKind.TAG -> R.string.video_search_kind_tag
     PartKind.STUDIO -> R.string.video_search_kind_studio
+    PartKind.CATEGORY -> R.string.video_search_kind_category
     PartKind.TITLE, PartKind.EXCLUDED -> R.string.video_search_kind_title
 }
 
@@ -83,9 +89,7 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
     val colors = LocalClintColors.current
     val tints = partColors()
     val kind = c.kind
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        PartKind.FILTERS.forEach { k -> KindButton(stringResource(kindLabel(k)), tints.getValue(k), k == kind) { c.chooseKind(k) } }
-    }
+    KindButtons(c, tints)
     val tint = kind?.let { tints.getValue(it) } ?: colors.primary
     val requester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -107,6 +111,7 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
                 PartKind.TITLE -> R.string.video_search_hint_title
                 PartKind.TAG -> R.string.video_search_hint_tag
                 PartKind.STUDIO -> R.string.video_search_hint_studio
+                PartKind.CATEGORY -> R.string.video_search_hint_category
                 PartKind.EXCLUDED, null -> R.string.video_search_hint_any
             }), color = colors.secondaryText, fontSize = 16.sp, maxLines = 1)
             BasicTextField(
@@ -146,14 +151,32 @@ internal fun SearchedBar(c: VideoSearchController) {
     }
 }
 
+/** Rodzaje, które mają sens na wybranych stronach. Przyciski mają szerokość napisu, a gdy się nie mieszczą, rząd się przewija do wybranego. */
 @Composable
-private fun RowScope.KindButton(text: String, tint: Color, selected: Boolean, onClick: () -> Unit) {
+private fun KindButtons(c: VideoSearchController, tints: Map<PartKind, Color>) {
+    val kinds = c.kinds
+    val list = rememberLazyListState()
+    LaunchedEffect(c.kind, kinds) {
+        val at = kinds.indexOf(c.kind)
+        if (at >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == at && it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset - list.layoutInfo.afterContentPadding }) list.animateScrollToItem(at)
+    }
+    LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), state = list, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(kinds, key = { it.name }) { k -> KindButton(stringResource(kindLabel(k)), tints.getValue(k), k == c.kind, if (c.uncheckedKind(k)) stringResource(R.string.video_search_kind_unchecked) else null) { c.chooseKind(k) } }
+    }
+}
+
+/** [note]: mały dopisek pod nazwą. */
+@Composable
+private fun KindButton(text: String, tint: Color, selected: Boolean, note: String?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Box(
-        Modifier.weight(1f).height(44.dp).clip(shape).background(if (selected) tint.copy(alpha = 0.16f) else LocalClintColors.current.surface)
+    Column(
+        Modifier.height(44.dp).widthIn(min = 64.dp).clip(shape).background(if (selected) tint.copy(alpha = 0.16f) else LocalClintColors.current.surface)
             .border(2.dp, if (selected) tint else Color.Transparent, shape).selectable(selected, role = Role.RadioButton, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Text(text, color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp)) }
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        Text(text, color = tint, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(horizontal = 11.dp))
+        if (note != null) Text(note, color = LocalClintColors.current.secondaryText, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
+    }
 }
 
 @Composable
@@ -183,10 +206,13 @@ private fun RoundAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** Etykieta: „×” ją usuwa, a dotknięcie nazwy pozwala zmienić rodzaj albo poprawić tekst. */
 @Composable
-private fun ChipLabel(c: VideoSearchController, chip: SearchChip, tint: Color) {
+private fun ChipLabel(c: VideoSearchController, chip: SearchChip, color: Color) {
     val colors = LocalClintColors.current
     var menu by remember(chip) { mutableStateOf(false) }
     val excluded = chip.kind == PartKind.EXCLUDED
+    // Wybrane strony nie znają tego rodzaju: etykieta zostaje, ale szukanie jej nie używa.
+    val unused = c.unused(chip)
+    val tint = if (unused) colors.secondaryText else color
     Box {
         Row(Modifier.height(34.dp).clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = 0.16f)), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.fillMaxHeight().clickable { menu = true }.padding(start = 9.dp, end = 3.dp), contentAlignment = Alignment.Center) {
@@ -198,6 +224,7 @@ private fun ChipLabel(c: VideoSearchController, chip: SearchChip, tint: Color) {
             }
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = colors.popupBackground) {
+            if (unused) Text(stringResource(R.string.video_search_chip_unused), color = colors.secondaryText, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 6.dp))
             if (!excluded) {
                 Text(stringResource(R.string.video_search_chip_is, chip.name), color = colors.secondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 6.dp))
                 val tints = partColors()

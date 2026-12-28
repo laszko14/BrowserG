@@ -60,7 +60,7 @@ internal object WordPressFilms {
             if (kind != null) names.getValue(kind) += c.substring(cut + 1).replace('-', ' ')
         }
         fun page(kind: SectionKind) = TagReader.clean(names.getValue(kind).filter { it != "uncategorized" }, title).let { PageTags(it, it.size) }
-        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), page(SectionKind.STUDIO), description = listOf(post.content, post.excerpt).map { Descriptions.read(it, title, site) }.maxBy { it.length }, added = date(post))
+        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), page(SectionKind.STUDIO), description = listOf(post.content, post.excerpt).map { Descriptions.read(it, title, site) }.maxBy { it.length }, added = date(post), categories = page(SectionKind.CATEGORY))
     }
 
     private fun host(url: String) = url.substringAfter("://", "").substringBefore('/').removePrefix("www.").lowercase()

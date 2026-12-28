@@ -70,6 +70,7 @@ internal fun FilmSheet(c: VideoSearchController) {
                 val sites = row?.sites ?: 1
                 Text(listOfNotNull(film.sourceName, if (sites > 1) pluralStringResource(R.plurals.video_search_sites, sites, sites) else null, dateLabel(film.added ?: row?.let { FilmDates.of(it, c.dateOfShown) })).joinToString(", "),
                     color = colors.secondaryText, fontSize = 13.sp, lineHeight = 17.sp)
+                if (film.categories.isNotEmpty()) Text(film.categories.joinToString(", "), color = partColors().getValue(PartKind.CATEGORY), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (film.studios.isNotEmpty()) Text(film.studios.joinToString(", "), color = partColors().getValue(PartKind.STUDIO), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

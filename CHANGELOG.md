@@ -4,6 +4,18 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.96 (versionCode 105)
+
+Kategorie w „Szukaj wideo” i szukanie dopasowane do każdej strony.
+
+- Kategoria jest piątym rodzajem szukania, obok aktorki, tytułu, tagu i wytwórni. Ma pomarańczowy kolor, własne etykiety w polu, historię i sekcję w filtrach wyników.
+- Po wybraniu jednej strony widać listę jej kategorii z liczbą filmów, jeśli strona ją podaje. Dotknięcie kategorii od razu pokazuje jej filmy, prosto z działu strony, a kolejne dochodzą przy przewijaniu. Nad listą jest licznik, np. „Filmy z kategorii: 120 z 3000”.
+- Do kategorii można dodać aktorkę, tag, wytwórnię lub słowa z tytułu, w dowolnej kolejności. BrowserG korzysta z filtrów strony, WordPressa, działów albo danych filmu. Czego nie da się potwierdzić, trafia do niepewnych.
+- Rodzaj, którego wybrana strona nie ma, nie pokazuje się na przyciskach, a jeszcze nieznany ma dopisek „niesprawdzone”. Można to zmienić ręcznie: ustawienia strony, „Co można szukać”.
+- Spis kategorii i najpopularniejszych nazw odświeża się co tydzień albo przyciskiem „Odśwież spis strony”. Leży tylko w telefonie i znika razem ze stroną lub przy czyszczeniu historii.
+- Kategorie są teraz oddzielone od tagów w wynikach, filtrach i danych filmów.
+- „Sprawdź stronę” i „Dokładny test strony” sprawdzają też kategorie, ich drugą stronę oraz łączenie z aktorką i tagiem.
+
 # 0.9.95 (versionCode 104)
 
 - Nowa ikona aplikacji: niebieski globus z pierścieniem, także w wersji jednobarwnej dla ikon w kolorze motywu.
