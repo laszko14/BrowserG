@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.95 (versionCode 104)
+
+- Nowa ikona aplikacji: niebieski globus z pierścieniem, także w wersji jednobarwnej dla ikon w kolorze motywu.
+- Dolny pasek: czynność „Zakładka” nazywa się teraz „Dodaj do zakładek” i jednym dotknięciem zapisuje otwartą stronę w głównym folderze zakładek. Nie pyta o folder, nie dodaje strony drugi raz i nie usuwa zakładki.
+- Pasek grupy kart: zamiast nazwy grupy jest tylko kropka w jej kolorze i liczba stron, więc mieści się więcej kart.
+
 # 0.9.94 (versionCode 103)
 
 - Szybszy build APK w GitHub Actions. Pobrane biblioteki zostają między buildami (wcześniej nowy numer wersji kasował trafienie w pamięć podręczną), a testy jednostkowe i lint wydania działają tylko po zaznaczeniu `full_check`. Podpis i kod aplikacji bez zmian.

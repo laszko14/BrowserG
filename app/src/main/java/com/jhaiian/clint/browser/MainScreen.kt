@@ -977,7 +977,7 @@ private fun bottomActionEnabled(activity: MainActivity, action: BottomBarAction,
 
 private fun bottomActionIcon(action: BottomBarAction, state: MainUiState): androidx.compose.ui.graphics.vector.ImageVector = when (action) {
     BottomBarAction.RELOAD -> if (state.isPageLoading) androidx.compose.material.icons.Icons.Filled.Close else androidx.compose.material.icons.Icons.Filled.Refresh
-    BottomBarAction.BOOKMARK -> if (state.isBookmarked) androidx.compose.material.icons.Icons.Filled.Bookmark else androidx.compose.material.icons.Icons.Filled.BookmarkBorder
+    BottomBarAction.BOOKMARK -> if (state.isBookmarked) androidx.compose.material.icons.Icons.Filled.Bookmark else action.icon()
     else -> action.icon()
 }
 
@@ -987,7 +987,7 @@ private fun performBottomAction(activity: MainActivity, state: MainUiState, acti
         BottomBarAction.FORWARD -> activity.navGoForward()
         BottomBarAction.HOME -> activity.navGoHome()
         BottomBarAction.RELOAD -> activity.navRefreshOrStop()
-        BottomBarAction.BOOKMARK -> activity.navToggleBookmark()
+        BottomBarAction.BOOKMARK -> activity.addPageToBookmarks()
         BottomBarAction.SHARE -> activity.onMenuShare()
         BottomBarAction.NEW_TAB -> if (state.isIncognito) activity.onNewIncognitoTab() else activity.onNewTab()
         BottomBarAction.TABS -> onTabCountClick()

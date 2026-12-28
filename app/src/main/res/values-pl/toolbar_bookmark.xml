@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toolbar_add_bookmark">Dodaj do zakładek</string>
+    <string name="toolbar_bookmark_added">Dodano do zakładek</string>
+    <string name="toolbar_bookmark_exists">Ta strona jest już w zakładkach</string>
+    <string name="toolbar_bookmark_failed">Nie udało się dodać zakładki</string>
+</resources>

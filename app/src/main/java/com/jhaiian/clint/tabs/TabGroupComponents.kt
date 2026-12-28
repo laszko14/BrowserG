@@ -135,30 +135,22 @@ internal fun TabGroupBar(
     ) {
         Row(
             Modifier
-                .widthIn(max = 150.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .height(34.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(tabGroupTint(state.group.color, colors.isLight))
                 .clickable(onClick = onOpenGroup)
                 .semantics { contentDescription = openDescription }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TabGroupDot(state.group.color, 10.dp)
             Text(
-                groupName,
+                state.tabs.size.toString(),
                 color = colors.onSurface,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false)
-            )
-            Text(
-                state.tabs.size.toString(),
-                color = colors.secondaryText,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 6.dp)
+                modifier = Modifier.padding(start = 4.dp)
             )
         }
         LazyRow(

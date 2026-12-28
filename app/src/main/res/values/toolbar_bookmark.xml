@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toolbar_add_bookmark">Add to bookmarks</string>
+    <string name="toolbar_bookmark_added">Added to bookmarks</string>
+    <string name="toolbar_bookmark_exists">This page is already in bookmarks</string>
+    <string name="toolbar_bookmark_failed">Could not add the bookmark</string>
+</resources>

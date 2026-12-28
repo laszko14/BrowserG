@@ -7,7 +7,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FindInPage
@@ -130,7 +130,7 @@ fun BottomBarAction.icon(): ImageVector = when (this) {
     BottomBarAction.FORWARD -> Icons.AutoMirrored.Filled.ArrowForward
     BottomBarAction.HOME -> Icons.Filled.Home
     BottomBarAction.RELOAD -> Icons.Filled.Refresh
-    BottomBarAction.BOOKMARK -> Icons.Filled.BookmarkBorder
+    BottomBarAction.BOOKMARK -> Icons.Filled.BookmarkAdd
     BottomBarAction.SHARE -> Icons.Filled.Share
     BottomBarAction.NEW_TAB -> Icons.Filled.Add
     BottomBarAction.TABS -> Icons.Filled.Tab
@@ -148,7 +148,7 @@ fun BottomBarAction.titleRes(): Int = when (this) {
     BottomBarAction.FORWARD -> R.string.forward
     BottomBarAction.HOME -> R.string.home
     BottomBarAction.RELOAD -> R.string.refresh
-    BottomBarAction.BOOKMARK -> R.string.content_desc_bookmark
+    BottomBarAction.BOOKMARK -> R.string.toolbar_add_bookmark
     BottomBarAction.SHARE -> R.string.share_url
     BottomBarAction.NEW_TAB -> R.string.new_tab
     BottomBarAction.TABS -> R.string.tabs
