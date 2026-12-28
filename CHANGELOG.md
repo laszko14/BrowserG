@@ -4,6 +4,11 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.94 (versionCode 103)
+
+- Szybszy build APK w GitHub Actions. Pobrane biblioteki zostają między buildami (wcześniej nowy numer wersji kasował trafienie w pamięć podręczną), a testy jednostkowe i lint wydania działają tylko po zaznaczeniu `full_check`. Podpis i kod aplikacji bez zmian.
+- Akcje w workflow i obraz systemu mają przypięte wersje. Usunięto `ccache`: jego instalacja trwała dłużej niż kompilacja C++.
+
 # 0.9.93 (versionCode 102)
 
 - VK (vkvideo.ru, vk.com, vk.ru, także odtwarzacz VK na innych stronach): BrowserG znajduje całe pliki MP4 z dźwiękiem w różnych jakościach i to je przekazuje do MpvG. Wcześniej widział tylko listę DASH, której MpvG nie otwiera, i kawałki filmu.

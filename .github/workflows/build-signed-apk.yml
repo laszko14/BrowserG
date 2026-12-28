@@ -12,6 +12,10 @@ on:
           - armeabi-v7a
           - x86_64
           - all
+      full_check:
+        description: "Also run unit tests and release lint (slower; tools/check.sh already runs the tests before a commit)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,18 +26,37 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: 'gradle'
 
-      - name: Set up native build cache
+      # The version lines change in every build, so they must not change the key.
+      - name: Compute Gradle cache key
+        id: gradle-key
+        run: |
+          set -euo pipefail
+          HASH=$({ grep -vE '^ *version(Code|Name) = ' app/build.gradle.kts
+            cat build.gradle.kts settings.gradle.kts gradle.properties gradle/wrapper/gradle-wrapper.properties
+          } | sha256sum | cut -d' ' -f1)
+          echo "hash=$HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Gradle cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ steps.gradle-key.outputs.hash }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Restore NDK
         uses: ./.github/actions/native-cache
 
       - name: Check signing secrets
@@ -47,18 +70,22 @@ jobs:
             if [ -z "${!v}" ]; then echo "::error::Missing secret for $v"; exit 1; fi
           done
 
-      - name: Unit tests
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:testGithubDebugUnitTest -PonlyAbi=arm64-v8a
-
+      # The tests use the release variant, so the code is compiled only once.
       - name: Build release APK (unsigned)
+        env:
+          ABI: ${{ inputs.abi }}
+          FULL_CHECK: ${{ inputs.full_check }}
         run: |
-          if [ "${{ inputs.abi }}" = "all" ]; then
-            ./gradlew assembleGithubRelease
+          set -euo pipefail
+          chmod +x gradlew
+          args=(assembleGithubRelease)
+          if [ "$ABI" != "all" ]; then args+=("-PonlyAbi=$ABI"); fi
+          if [ "$FULL_CHECK" = "true" ]; then
+            args+=(:app:testGithubReleaseUnitTest -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false)
           else
-            ./gradlew assembleGithubRelease -PonlyAbi=${{ inputs.abi }}
+            args+=(-x lintVitalGithubRelease)
           fi
+          ./gradlew "${args[@]}"
 
       - name: Read version
         id: ver
@@ -99,7 +126,7 @@ jobs:
       # archive: false uploads the APK itself, without a ZIP; the artifact takes the file's name.
       - name: Upload signed APK
         if: inputs.abi != 'all'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: signed/*.apk
           archive: false
@@ -109,7 +136,7 @@ jobs:
       # Unzipped upload takes only one file, so the set of all ABIs stays a ZIP.
       - name: Upload signed APKs (all ABIs)
         if: inputs.abi == 'all'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ steps.ver.outputs.tag }}-${{ inputs.abi }}
           path: signed/*.apk
