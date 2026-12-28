@@ -285,7 +285,7 @@ object ClintGecko {
                     handleObservation(msg)
                     null
                 }
-                "redir", "resp", "segq" -> {
+                "redir", "resp", "segq", "files" -> {
                     handleStreamFact(msg)
                     null
                 }
@@ -524,6 +524,7 @@ object ClintGecko {
                 when (msg.optString("k")) {
                     "redir" -> client.onRedirectObserved(msg.optString("u"), msg.optString("to"))
                     "segq" -> client.onSegmentObserved(msg.optString("u"))
+                    "files" -> client.onPageMediaFound(msg)
                     else -> client.onResponseObserved(msg.optString("u"), msg.optJSONObject("r"))
                 }
             }

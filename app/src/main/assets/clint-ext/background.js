@@ -575,10 +575,24 @@
     observe(d, headers, info.type);
   }
 
+  var playerFiles = ClintPlayerFiles.create();
+
+  function reportPlayerFiles(d, url, headers) {
+    if (d.tabId < 0) return;
+    var items = playerFiles.playing(url, d.tabId, Date.now());
+    if (!items) return;
+    send({ k: "files", tab: d.tabId, f: headers.Referer || d.documentUrl || "", ua: headers["User-Agent"] || "", items: items }).catch(function () {});
+  }
+
   function readOrSettle(d) {
     var headers = pendingCaptures.get(d.requestId);
     var url = headers && cfg.media ? parse(d.url) : null;
     var info = url ? responseInfo(d.responseHeaders) : null;
+    if (info && ClintPlayerFiles.wants(d.type, d.statusCode, url.hostname, url.pathname, info.type, info.length)) {
+      pendingCaptures.delete(d.requestId);
+      try { ClintPlayerFiles.read(browser.webRequest.filterResponseData(d.requestId), playerFiles.remember); } catch (e) {}
+      return {};
+    }
     if (!info || segmentTypes[info.type] || !ClintManifestReader.wants(d.type, d.method, d.statusCode, url.pathname, info.type, info.length)) {
       settleCapture(d);
       return {};
@@ -626,6 +640,8 @@
       var n = h.name.toLowerCase();
       if (n !== "cookie") headers[h.name] = h.value;
     });
+    reportPlayerFiles(d, url, headers);
+    if (ClintPlayerFiles.isPiece(url.search)) return;
     if (d.method === "GET" && !ClintManifestReader.isManifestPath(url.pathname) && (d.type === "media" || directMediaPath.test(url.pathname))) {
       pendingCaptures.delete(d.requestId);
       observe(d, headers, "");

@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.93 (versionCode 102)
+
+- VK (vkvideo.ru, vk.com, vk.ru, także odtwarzacz VK na innych stronach): BrowserG znajduje całe pliki MP4 z dźwiękiem w różnych jakościach i to je przekazuje do MpvG. Wcześniej widział tylko listę DASH, której MpvG nie otwiera, i kawałki filmu.
+- Kawałki filmu wybrane w adresie (`bytes=0-7168`) nie trafiają już na listę multimediów jako osobne filmy. Dotyczy wszystkich stron.
+- Play wybiera listę DASH dopiero, gdy nie ma innego adresu tego samego filmu.
+- Gdy nie uda się odczytać rozmiaru obrazu z pliku, jakość wynika z podpisu, np. „720p”.
+
 # 0.9.92 (versionCode 101)
 
 - Workflow „Build signed APK”: artefakt to sam plik APK, bez ZIP-a, np. `BrowserG-v0.9.92-101-abc1234.apk`. Wersje na inny procesor mają go w nazwie, a wybór `all` (kilka plików) nadal daje ZIP. Kod aplikacji bez zmian.

@@ -55,6 +55,22 @@ class PlayRouteTest {
         assertEquals("film", chosen(listOf(media("trailer", 60.0, height = 1080), media("film", 1500.0, height = 480)), null))
     }
 
+    @Test fun dashIsOpenedOnlyWhenNothingElseIsFound() {
+        val dash = media("dash", 1800.0, "DASH", 1080)
+        assertEquals("mp4", chosen(listOf(dash, media("mp4", 1800.0, height = 720)), film))
+        assertEquals("mp4", chosen(listOf(dash, media("mp4", size = 400_000_000)), film))
+        assertEquals("mp4", chosen(listOf(dash, media("mp4", 1800.0, height = 720)), null))
+        assertEquals("dash", chosen(listOf(dash), film))
+        assertEquals("dash", chosen(listOf(dash, media("other", 2400.0)), film))
+    }
+
+    @Test fun labelGivesQualityWhenFileDataIsMissing() {
+        val files = listOf(media("144", 1800.0, height = 144), media("480").copy(label = "480p"), media("720").copy(label = "720p"))
+        assertEquals("720", chosen(files, null))
+        // Dwa pliki bez odczytanej długości nie wygrywają z tym, który na pewno jest filmem ze strony.
+        assertEquals("144", chosen(files, film))
+    }
+
     @Test fun refusedStreamIsLast() {
         assertEquals("ok", chosen(listOf(media("no", format = "HLS", height = 1080, refused = true), media("ok", format = "HLS", height = 480)), null))
         assertEquals("no", chosen(listOf(media("no", format = "HLS", refused = true)), null))

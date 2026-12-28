@@ -45,8 +45,12 @@ internal object PlayRouter {
         val longest = known.maxOrNull() ?: 0.0
         val films = videos.filterNot { isOther(it, filmSeconds, shortCount, longest) }
 
-        if (filmSeconds != null) best(films.filter { it.knownSeconds() != null })?.let { return PlayRoute.Stream(it) }
-        best(films)?.let { return PlayRoute.Stream(it) }
+        // MpvG nie otwiera list DASH, więc są ostatnim wyborem, także przed plikiem o nieznanej długości.
+        val direct = films.filterNot { it.format.equals("DASH", true) }
+        for (group in listOf(direct, films)) {
+            if (filmSeconds != null) best(group.filter { it.knownSeconds() != null })?.let { return PlayRoute.Stream(it) }
+            best(group)?.let { return PlayRoute.Stream(it) }
+        }
         if (filmSeconds == null && videos.size < MANY_PREVIEWS) best(videos)?.let { return PlayRoute.Stream(it) }
         return if (page != null) PlayRoute.PagePlayer else PlayRoute.OnlyPreviews
     }

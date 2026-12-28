@@ -10,8 +10,17 @@ object MediaCaptureSortState {
     var mode by mutableStateOf(MediaCaptureSort.QUALITY)
 }
 
+private val HEIGHT_LABEL = Regex("""(\d{3,4})p""")
+
+/** Gdy danych pliku nie udało się odczytać, rozmiar obrazu wynika z podpisu strony, np. „720p”. */
+private fun pixels(media: DetectedMedia): Int {
+    if (media.width != null && media.height != null) return media.width * media.height
+    val height = media.height ?: media.label?.let(HEIGHT_LABEL::matchEntire)?.groupValues?.get(1)?.toIntOrNull() ?: return 0
+    return height * height * 16 / 9
+}
+
 private val qualityComparator = compareByDescending<DetectedMedia> {
-    if (it.kind == MediaKind.VIDEO) (it.width ?: 0) * (it.height ?: 0) else 0
+    if (it.kind == MediaKind.VIDEO) pixels(it) else 0
 }
     .thenByDescending { if (it.hasAudio == false) 0 else 1 }
     .thenByDescending { it.bandwidthBitsPerSec ?: -1L }
