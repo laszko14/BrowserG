@@ -85,8 +85,9 @@ jobs:
           mkdir -p signed
           for apk in app/build/outputs/apk/github/release/*-release-unsigned.apk app/build/outputs/apk/github/release/*-release.apk; do
             [ -f "$apk" ] || continue
-            abi_part=$(basename "$apk" .apk | sed 's/-unsigned//; s/^app-//; s/-github-release$//')
-            out="signed/${TAG}-${abi_part}.apk"
+            abi_part=$(basename "$apk" .apk | sed 's/-unsigned//; s/^app-//; s/^github-//; s/-release$//')
+            # The default ABI has no suffix: BrowserG-v<name>-<code>-<sha>.apk
+            if [ "$abi_part" = "arm64-v8a" ]; then out="signed/${TAG}.apk"; else out="signed/${TAG}-${abi_part}.apk"; fi
             "$BT/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KA" \
               --ks-pass env:KSP --key-pass env:KP --out "$out" "$apk"
             "$BT/apksigner" verify --verbose --print-certs "$out" | grep -E "Verifies|Signer #1 certificate SHA-256"
@@ -95,7 +96,19 @@ jobs:
           ls -l signed
           [ -n "$(ls signed/*.apk 2>/dev/null)" ] || { echo "::error::No APK signed"; exit 1; }
 
-      - name: Upload signed APKs
+      # archive: false uploads the APK itself, without a ZIP; the artifact takes the file's name.
+      - name: Upload signed APK
+        if: inputs.abi != 'all'
+        uses: actions/upload-artifact@v7
+        with:
+          path: signed/*.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      # Unzipped upload takes only one file, so the set of all ABIs stays a ZIP.
+      - name: Upload signed APKs (all ABIs)
+        if: inputs.abi == 'all'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.ver.outputs.tag }}-${{ inputs.abi }}

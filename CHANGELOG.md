@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.92 (versionCode 101)
+
+- Workflow „Build signed APK”: artefakt to sam plik APK, bez ZIP-a, np. `BrowserG-v0.9.92-101-abc1234.apk`. Wersje na inny procesor mają go w nazwie, a wybór `all` (kilka plików) nadal daje ZIP. Kod aplikacji bez zmian.
+
 # 0.9.91 (versionCode 100)
 
 - Blokada podmiany karty pilnuje karty aż do następnego dotknięcia strony, a nie tylko 5 sekund. Skrypt reklamy bywa wstrzymany w tle i kończył sztuczkę dopiero po powrocie do karty.
