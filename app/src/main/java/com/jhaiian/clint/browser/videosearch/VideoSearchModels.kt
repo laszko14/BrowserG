@@ -27,21 +27,18 @@ internal data class SearchSource(
     val tagTemplate: String = "",
     /** Zawsze czytaj w ukrytej karcie, nigdy z samego pobranego HTML. */
     val alwaysTab: Boolean = false,
-    val studioTemplate: String = "",
     val categoryTemplate: String = ""
 ) {
     /** Ręcznie wpisany adres działu [kind]. */
     fun sectionTemplate(kind: SectionKind): String = when (kind) {
         SectionKind.PERSON -> personTemplate
         SectionKind.TAG -> tagTemplate
-        SectionKind.STUDIO -> studioTemplate
         SectionKind.CATEGORY -> categoryTemplate
     }
 
     fun withSection(kind: SectionKind, template: String): SearchSource = when (kind) {
         SectionKind.PERSON -> copy(personTemplate = template)
         SectionKind.TAG -> copy(tagTemplate = template)
-        SectionKind.STUDIO -> copy(studioTemplate = template)
         SectionKind.CATEGORY -> copy(categoryTemplate = template)
     }
 
@@ -75,7 +72,6 @@ internal data class SearchResult(
     val people: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
     val proof: Proof = Proof.NONE,
-    val studios: List<String> = emptyList(),
     /** Numery szukanych nazw ([SearchRequest.targets]), w których działach film był. */
     val sections: Set<Int> = emptySet(),
     /** Strona podała film na zapytanie z tagiem, więc jego stronę warto otworzyć wcześniej. Nie jest zapisywane. */
@@ -106,10 +102,10 @@ internal data class ResultRow(val primary: SearchResult, val alternates: List<Se
     val sites: Int get() = members.distinctBy { it.sourceId }.size
     val members: List<SearchResult> get() = listOf(primary) + alternates
     /** Dowód całej grupy: wystarczy jedna strona, która potwierdza osobę lub tag. */
-    val proof: Proof get() = members.minBy { if (it.proof == Proof.DESCRIPTION) 1 else if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 2 else if (it.proof == Proof.NO_WORDS) 3 else 4 }.proof
+    val proof: Proof get() = members.minBy { if (it.proof.confirmed) 0 else if (it.proof == Proof.UNSURE) 1 else if (it.proof == Proof.NO_WORDS) 2 else 3 }.proof
 }
 
-internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE, DATE_DESC, DATE_ASC;
+internal enum class ResultSort { RELEVANCE, DURATION_DESC, DURATION_ASC, SOURCES_DESC, SOURCE, DATE_DESC, DATE_ASC, RANDOM;
 
     val byDate: Boolean get() = this == DATE_DESC || this == DATE_ASC
 }
@@ -141,13 +137,14 @@ internal object ResultAggregator {
         return rows.indices.sortedByDescending { i -> (1 - ORDER_WEIGHT) * rows[i].members.maxOf { it.score } + ORDER_WEIGHT * order[i] / top }.map { rows[it] }
     }
 
-    /** [date]: data pozycji. Filmy bez daty są na końcu w obu kierunkach, a z tego samego dnia stoją według trafności. */
-    fun sort(rows: List<ResultRow>, sort: ResultSort, date: (ResultRow) -> FilmDate? = { FilmDates.of(it, false) }): List<ResultRow> = when (sort) {
+    /** [date]: data pozycji. Filmy bez daty są na końcu w obu kierunkach, a z tego samego dnia stoją według trafności. [seed]: losowanie ([RandomOrder]). */
+    fun sort(rows: List<ResultRow>, sort: ResultSort, seed: Long = 0L, date: (ResultRow) -> FilmDate? = { FilmDates.of(it, false) }): List<ResultRow> = when (sort) {
         ResultSort.RELEVANCE -> byRelevance(rows)
         ResultSort.DURATION_DESC -> rows.sortedByDescending { it.primary.durationSec }
         ResultSort.DURATION_ASC -> rows.sortedWith(compareBy<ResultRow> { it.primary.durationSec == 0 }.thenBy { it.primary.durationSec })
         ResultSort.SOURCES_DESC -> rows.sortedWith(compareByDescending<ResultRow> { it.sites }.thenByDescending { it.primary.score })
         ResultSort.SOURCE -> rows.sortedWith(compareBy<ResultRow> { it.primary.sourceName.lowercase() }.thenByDescending { it.primary.score })
+        ResultSort.RANDOM -> RandomOrder.sort(rows, seed)
         ResultSort.DATE_DESC, ResultSort.DATE_ASC -> byRelevance(rows).map { it to date(it)?.day }.let { l ->
             val (dated, undated) = l.partition { it.second != null }
             (if (sort == ResultSort.DATE_DESC) dated.sortedByDescending { it.second } else dated.sortedBy { it.second }) + undated
@@ -253,7 +250,7 @@ internal object VideoSearchPrefs {
                         SearchSource(
                             o.optString("id").ifEmpty { newId() }, o.optString("name").ifBlank { template }, template, o.optBoolean("enabled", true),
                             PagingMode.parse(o.optString("mode")), o.optInt("start", 1).coerceIn(0, 1), o.optInt("step", 1).coerceIn(1, 1000),
-                            o.optBoolean("order", true), o.optString("person"), o.optString("tag"), o.optBoolean("tab"), o.optString("studio"), o.optString("category")
+                            o.optBoolean("order", true), o.optString("person"), o.optString("tag"), o.optBoolean("tab"), o.optString("category")
                         )
                     )
                 }
@@ -267,7 +264,7 @@ internal object VideoSearchPrefs {
             array.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("template", it.template).put("enabled", it.enabled)
                     .put("mode", it.mode.name).put("start", it.pageStart).put("step", it.pageStep).put("order", it.trustOrder)
-                    .put("person", it.personTemplate).put("tag", it.tagTemplate).put("tab", it.alwaysTab).put("studio", it.studioTemplate).put("category", it.categoryTemplate)
+                    .put("person", it.personTemplate).put("tag", it.tagTemplate).put("tab", it.alwaysTab).put("category", it.categoryTemplate)
             )
         }
         prefs.edit().putString(PREF_SOURCES, array.toString()).apply()
@@ -443,7 +440,6 @@ internal object VideoSearchPrefs {
                 .put("s", it.sourceId).put("n", it.sourceName).put("c", it.score.toDouble()).put("p", it.position).apply {
                     if (it.people.isNotEmpty()) put("a", JSONArray(it.people))
                     if (it.tags.isNotEmpty()) put("g", JSONArray(it.tags))
-                    if (it.studios.isNotEmpty()) put("w", JSONArray(it.studios))
                     if (it.categories.isNotEmpty()) put("k", JSONArray(it.categories))
                     if (it.sections.isNotEmpty()) put("x", JSONArray(it.sections.toList()))
                     if (it.proof != Proof.NONE) put("e", it.proof.name)
@@ -455,7 +451,7 @@ internal object VideoSearchPrefs {
     fun resultsFromJson(array: JSONArray): List<SearchResult> = (0 until array.length()).map { i ->
         val o = array.getJSONObject(i)
         SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p"),
-            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("w")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet(), added = FilmDate.decode(o.optString("z")), categories = strings(o.optJSONArray("k")))
+            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet(), added = FilmDate.decode(o.optString("z")), categories = strings(o.optJSONArray("k")))
     }
 
     /** Napisy z tablicy JSON; pusta lista, gdy jej nie ma. */

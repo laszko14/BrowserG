@@ -17,7 +17,7 @@
     <string name="video_search_sort_short_sources">Most sites</string>
     <string name="video_search_sort_short_site">By site</string>
     <string name="video_search_split_different">Different films, split them</string>
-    <string name="video_search_open_tags">Tags, categories, words, studios</string>
+    <string name="video_search_open_tags">Tags, categories, words</string>
     <string name="video_search_thumbs_title">Thumbnails</string>
     <string name="video_search_thumbs_summary">Size of pictures in the list of results.</string>
     <string name="video_search_thumbs_small">Small</string>
@@ -37,11 +37,10 @@
     <string name="video_search_length_own">from… to…</string>
     <string name="video_search_all_of">All %1$d</string>
     <string name="video_search_words">Words</string>
-    <string name="video_search_word_from">Word in description</string>
-    <string name="video_search_words_field">Letters from title or description</string>
+    <string name="video_search_word_from">Word in title</string>
+    <string name="video_search_words_field">Letters from title</string>
     <string name="video_search_list_field">Search this list</string>
     <string name="video_search_pick_tags">A film needs at least one checked tag or word. “Hide” removes films with that tag.</string>
-    <string name="video_search_pick_studios">A film needs any of the checked studios.</string>
     <string name="video_search_hide">Hide</string>
     <string name="video_search_hidden">Hidden</string>
     <string name="video_search_order">Order</string>
@@ -118,7 +117,7 @@
     <string name="video_search_memory_log_summary">Without addresses, site names or the searched text</string>
     <string name="video_search_memory_log_none">There is no search to copy yet</string>
     <string name="video_search_memory_history">Clear search history</string>
-    <string name="video_search_memory_history_summary">Also remembered names, tags and descriptions</string>
+    <string name="video_search_memory_history_summary">Also remembered names, tags and categories</string>
     <string name="video_search_site_off">Off</string>
     <string name="video_search_site_unchecked">Not checked yet</string>
     <string name="video_search_site_checked">Checked %1$s</string>
@@ -128,7 +127,7 @@
     <string name="video_search_site_failing">Does not work: %1$s.</string>
     <string name="video_search_site_untested">Could not check: %1$s.</string>
     <string name="video_search_site_other_address">Another search address works. See the details.</string>
-    <string name="video_search_site_check_short">I will check the search, videos, further pages and descriptions, and save what works. It takes about two minutes.</string>
+    <string name="video_search_site_check_short">I will check the search, videos, further pages, tags and categories, and save what works. It takes about two minutes.</string>
     <string name="video_search_site_details">Details</string>
     <string name="video_search_site_progress">See progress</string>
     <string name="video_search_site_point">Point at videos on the page</string>
@@ -148,7 +147,6 @@
     <string name="video_search_sections_group">Section addresses</string>
     <string name="video_search_section_person_short">Actress</string>
     <string name="video_search_section_tag_short">Tag</string>
-    <string name="video_search_section_studio_short">Studio</string>
     <string name="video_search_section_auto">learned on its own</string>
     <string name="video_search_section_wrong">The address must start with http(s):// and contain {name}</string>
     <string name="video_search_forget_learned">Forget what I learned</string>
@@ -173,7 +171,7 @@
     <string name="video_search_pick_categories">A film needs any of the checked categories.</string>
     <string name="video_search_section_category_short">Category</string>
     <string name="video_search_kinds_title">What can be searched</string>
-    <string name="video_search_kinds_summary">Actresses, tags, studios and categories of this site</string>
+    <string name="video_search_kinds_summary">Actresses, tags and categories of this site</string>
     <string name="video_search_kinds_help">A kind the site does not have is not shown when only this site is chosen. You can change that here.</string>
     <string name="video_search_kinds_auto">Automatic</string>
     <string name="video_search_kinds_show">Show</string>

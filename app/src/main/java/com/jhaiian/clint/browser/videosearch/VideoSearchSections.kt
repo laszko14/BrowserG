@@ -3,14 +3,13 @@ package com.jhaiian.clint.browser.videosearch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Rodzaj działu strony: filmy jednej osoby, jednego tagu, jednej wytwórni albo jednej kategorii. Klucz „c” jest zajęty przez kanały. */
+/** Rodzaj działu strony: filmy jednej osoby, jednego tagu albo jednej kategorii. Klucze są zapisane na dysku; „s” to dawne wytwórnie, a „c” kanały. */
 internal enum class SectionKind(val key: String) {
-    PERSON("p"), TAG("t"), STUDIO("s"), CATEGORY("g");
+    PERSON("p"), TAG("t"), CATEGORY("g");
 
     val mode: SearchMode get() = when (this) {
         PERSON -> SearchMode.PERSON
         TAG -> SearchMode.TAG
-        STUDIO -> SearchMode.STUDIO
         CATEGORY -> SearchMode.CATEGORY
     }
 
@@ -18,7 +17,6 @@ internal enum class SectionKind(val key: String) {
     val field: FilmField get() = when (this) {
         PERSON -> FilmField.PEOPLE
         TAG -> FilmField.TAGS
-        STUDIO -> FilmField.STUDIOS
         CATEGORY -> FilmField.CATEGORIES
     }
 
@@ -26,13 +24,12 @@ internal enum class SectionKind(val key: String) {
     val twin: SectionKind? get() = when (this) {
         TAG -> CATEGORY
         CATEGORY -> TAG
-        PERSON, STUDIO -> null
+        PERSON -> null
     }
 
     companion object {
         fun of(mode: SearchMode): SectionKind = when (mode) {
             SearchMode.TAG, SearchMode.TITLE -> TAG
-            SearchMode.STUDIO -> STUDIO
             SearchMode.CATEGORY -> CATEGORY
             SearchMode.PERSON, SearchMode.ALL -> PERSON
         }
@@ -51,15 +48,15 @@ internal object SectionPatterns {
     private fun regex(kind: SectionKind) = when (kind) {
         SectionKind.PERSON -> PERSON
         SectionKind.TAG -> TAG
-        SectionKind.STUDIO -> STUDIO
         SectionKind.CATEGORY -> CATEGORY
     }
 
     val PERSON = Regex("^(actors?|actress(es)?|pornstars?|models?|performers?|casts?|stars?|modelki|modelka|aktorki|aktorka|aktorzy|gwiazdy)$", RegexOption.IGNORE_CASE)
     val TAG = Regex("^(tags?|tagi)$", RegexOption.IGNORE_CASE)
     val CATEGORY = Regex("^(categor(y|ies)|genres?|kategori[ae]|gatunki)$", RegexOption.IGNORE_CASE)
+    /** Działy wytwórni. Wyszukiwarka ich nie używa, ale musi je poznać, żeby nie wziąć wytwórni za tag, osobę albo film. */
     val STUDIO = Regex("^(studios?|studia|wytw[oó]rni[ae]|productions?|producers?|labels?|networks?|paysites?|brands?)$", RegexOption.IGNORE_CASE)
-    /** Działy, które bywają wytwórniami, ale też profilami albo kategoriami ([SiteFields.channels]). */
+    /** Kanały: bywają wytwórniami, profilami albo kategoriami. */
     val CHANNEL = Regex("^(channels?|kana[lł]y|sites?)$", RegexOption.IGNORE_CASE)
     private val SEARCH = Regex("^(search|szukaj|find|query|results?|wyniki)$", RegexOption.IGNORE_CASE)
     private val EXTENSION = Regex("\\.(html?|php)$", RegexOption.IGNORE_CASE)
@@ -85,7 +82,7 @@ internal object SectionPatterns {
     fun number(url: String, name: String): String? {
         val words = VideoSearchMatcher.tokens(name)
         val parts = last(url)
-        if (words.isEmpty() || parts.size != words.size + 1 || segments(url).dropLast(1).map { decode(it) }.none { kindOf(it) != null || CHANNEL.matches(it) }) return null
+        if (words.isEmpty() || parts.size != words.size + 1 || segments(url).dropLast(1).map { decode(it) }.none { kindOf(it) != null || foreign(it) }) return null
         fun id(text: String) = text.takeIf { t -> t.all { it.isDigit() } }
         return if (parts.dropLast(1) == words) id(parts.last()) else if (parts.drop(1) == words) id(parts.first()) else null
     }
@@ -117,25 +114,30 @@ internal object SectionPatterns {
         val before = segments(url).dropLast(1).map { decode(it) }
         return when {
             before.any { regex(kind).matches(it) } -> 0
-            before.any { kindOf(it) != null } -> 2
+            before.any { kindOf(it) != null || STUDIO.matches(it) } -> 2
             else -> 1
         }
     }
 
     /**
-     * Dział, który na pewno jest czymś innym niż [kind] (np. aktorki przy szukaniu wytwórni). Osoby i wytwórnie bywają natomiast
+     * Dział, który na pewno jest czymś innym niż [kind] (np. wytwórni przy szukaniu aktorki). Osoby bywają natomiast
      * w tagach i kategoriach, a tagi w kategoriach.
      */
     fun otherKind(url: String, kind: SectionKind): Boolean {
-        val kinds = segments(url).dropLast(1).mapNotNull { kindOf(decode(it)) }
-        return kinds.isNotEmpty() && kind !in kinds && if (kind.twin != null) kind.twin !in kinds else SectionKind.TAG !in kinds && SectionKind.CATEGORY !in kinds
+        val before = segments(url).dropLast(1).map { decode(it) }
+        val kinds = before.mapNotNull { kindOf(it) }
+        if (kinds.isEmpty()) return before.any { STUDIO.matches(it) }
+        return kind !in kinds && if (kind.twin != null) kind.twin !in kinds else SectionKind.TAG !in kinds && SectionKind.CATEGORY !in kinds
     }
 
     /** Dział zapasowego rodzaju, np. `/category/` przy szukaniu tagu: dobry tylko dla nazwy, dla której zadziałał. */
     fun borrowed(url: String, kind: SectionKind): Boolean = kind.twin?.let { rank(url, it) == 0 && rank(url, kind) != 0 } == true
 
-    /** Link do jednego kanału, np. `/channels/nazwa/`. */
-    fun isChannel(url: String): Boolean = segments(url).dropLast(1).any { CHANNEL.matches(decode(it)) }
+    /** Link do jednej wytwórni, np. `/studios/nazwa/`. */
+    fun isForeign(url: String): Boolean = segments(url).dropLast(1).any { STUDIO.matches(decode(it)) }
+
+    /** Dział, którego wyszukiwarka nie używa: wytwórnie i kanały. */
+    private fun foreign(word: String): Boolean = STUDIO.matches(word) || CHANNEL.matches(word)
 
     private fun decode(segment: String): String =
         if ('%' in segment) runCatching { java.net.URLDecoder.decode(segment.replace("+", "%2B"), "UTF-8") }.getOrDefault(segment) else segment

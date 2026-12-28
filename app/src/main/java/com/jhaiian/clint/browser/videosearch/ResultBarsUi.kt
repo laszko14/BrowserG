@@ -111,6 +111,7 @@ private fun sortShort(sort: ResultSort): Int = when (sort) {
     ResultSort.DURATION_ASC -> R.string.video_search_sort_short_shortest
     ResultSort.SOURCES_DESC -> R.string.video_search_sort_short_sources
     ResultSort.SOURCE -> R.string.video_search_sort_short_site
+    ResultSort.RANDOM -> R.string.video_search_sort_random
 }
 
 /** Przycisk paska. [warn]: czerwona kropka, gdy któraś strona nie zadziałała. */
@@ -140,10 +141,9 @@ internal fun ActiveFilterChips(c: VideoSearchController) {
         LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             items(filters) { f ->
                 val (text, tint) = when (f) {
-                    is ActiveFilter.Studio -> f.name to tints.getValue(PartKind.STUDIO)
                     is ActiveFilter.Category -> f.name to tints.getValue(PartKind.CATEGORY)
                     is ActiveFilter.Tag -> f.name to tints.getValue(PartKind.TAG)
-                    // Cudzysłów odróżnia słowo z opisu od tagu.
+                    // Cudzysłów odróżnia słowo z tytułu od tagu.
                     is ActiveFilter.Word -> "„${WordPick(f.stored).label}”" to tints.getValue(PartKind.TAG)
                     is ActiveFilter.HiddenTag -> f.name to null
                     is ActiveFilter.WithoutWords -> f.text to null

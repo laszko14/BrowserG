@@ -295,16 +295,18 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     }
 
     /**
-     * Osoby ([a]), tagi ([k]), kategorie ([y]), wytwórnie ([w]) i kanały ([c]) kafelka: linki do działów i klasy wpisów WordPressa (`actors-jan-nowak`, `tag-koncert`).
+     * Osoby ([a]), tagi ([k]) i kategorie ([y]) kafelka: linki do działów i klasy wpisów WordPressa (`actors-jan-nowak`, `tag-koncert`).
      * [box] to największy fragment strony należący tylko do tego filmu.
      */
     function labelsOf(box) {
-        var out = { a: [], k: [], w: [], c: [], y: [] };
+        var out = { a: [], k: [], y: [] };
         var as = box.querySelectorAll('a[href]');
         for (var i = 0; i < as.length && i < 40; i++) {
             var parts = pathOf(abs(as[i].getAttribute('href')));
             for (var j = 0; j + 1 < parts.length; j++) {
-                var list = PERSON_SECTION.test(parts[j]) ? out.a : TAG_SECTION.test(parts[j]) ? out.k : CATEGORY_SECTION.test(parts[j]) ? out.y : STUDIO_SECTION.test(parts[j]) ? out.w : CHANNEL_SECTION.test(parts[j]) ? out.c : null;
+                var list = PERSON_SECTION.test(parts[j]) ? out.a : TAG_SECTION.test(parts[j]) ? out.k : CATEGORY_SECTION.test(parts[j]) ? out.y : null;
+                // Link do wytwórni albo kanału nie jest nazwą, której szukamy.
+                if (!list && (STUDIO_SECTION.test(parts[j]) || CHANNEL_SECTION.test(parts[j]))) break;
                 if (!list) continue;
                 var text = clean(as[i].textContent);
                 addName(list, text.length >= 2 && text.length <= 60 ? text : parts[parts.length - 1].replace(/[-_+]+/g, ' '));
@@ -324,7 +326,6 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
                 if (PERSON_SECTION.test(kind)) addName(out.a, name);
                 else if (TAG_SECTION.test(kind)) addName(out.k, name);
                 else if (CATEGORY_SECTION.test(kind)) { if (name !== 'uncategorized') addName(out.y, name); }
-                else if (/^(studios?|wytwornia)$/i.test(kind)) addName(out.w, name);
             });
             break;
         }
@@ -409,9 +410,9 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         return PERSON_SECTION.test(word) || TAG_SECTION.test(word) || CATEGORY_SECTION.test(word) || STUDIO_SECTION.test(word) || CHANNEL_SECTION.test(word);
     }
 
-    /** Spisy osób (p), tagów (t), wytwórni (s) i kategorii (g), np. `/models`: tam szukamy działu, którego linku nie ma na tej stronie. */
+    /** Spisy osób (p), tagów (t) i kategorii (g), np. `/models`: tam szukamy działu, którego linku nie ma na tej stronie. */
     function indexLinks() {
-        var out = { p: [], t: [], s: [], g: [] };
+        var out = { p: [], t: [], g: [] };
         if (!window.__bgvsWant || !window.__bgvsWant.length) return out;
         var as = document.querySelectorAll('a[href]');
         for (var i = 0; i < as.length && i < 5000; i++) {
@@ -420,7 +421,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var parts = pathOf(u);
             if (!parts.length || parts.length > 3) continue;
             var last = parts[parts.length - 1];
-            var list = PERSON_SECTION.test(last) ? out.p : TAG_SECTION.test(last) ? out.t : STUDIO_SECTION.test(last) ? out.s : CATEGORY_SECTION.test(last) ? out.g : null;
+            var list = PERSON_SECTION.test(last) ? out.p : TAG_SECTION.test(last) ? out.t : CATEGORY_SECTION.test(last) ? out.g : null;
             if (list && list.length < 3 && list.indexOf(u) < 0) list.push(u);
         }
         return out;
@@ -482,14 +483,14 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         var found = new Map();
         var budget = 5000;
 
-        function put(url, title, image, sec, order, people, tags, studios, date) {
+        function put(url, title, image, sec, order, people, tags, date) {
             var u = abs(url);
             if (!u || !/^https?:/.test(u) || urlKey(u) === urlKey(location.href)) return;
             var key = urlKey(u);
             var old = found.get(key);
-            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order, a: people || [], k: tags || [], w: studios || [], p: clean(date).slice(0, 40) };
+            var item = { u: u, t: clean(title).slice(0, 200), i: image && !BAD_IMG.test(image) ? image : '', d: sec, order: order, a: people || [], k: tags || [], p: clean(date).slice(0, 40) };
             if (!old) found.set(key, item);
-            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; if (!old.a.length) old.a = item.a; if (!old.k.length) old.k = item.k; if (!old.w.length) old.w = item.w; old.p = old.p || item.p; }
+            else { old.t = old.t || item.t; old.i = old.i || item.i; old.d = old.d || item.d; if (!old.a.length) old.a = item.a; if (!old.k.length) old.k = item.k; old.p = old.p || item.p; }
         }
 
         function first(value) {
@@ -519,7 +520,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var image = abs(first(node.thumbnailUrl) || first(node.thumbnail) || first(node.image));
             // Pozycja listy bez typu filmu liczy się tylko z miniaturą, żeby lista działów nie udawała filmów.
             if (types.some(function (t) { return VIDEO.test(t); }) || (inList && image && node.name)) {
-                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size, names(node.actor || node.actors), names(node.keywords, true), names(node.productionCompany), string(node.uploadDate) || string(node.datePublished));
+                put(first(node.url) || first(node.mainEntityOfPage) || string(node['@id']), string(node.name) || string(node.headline), image, isoSeconds(string(node.duration)), found.size, names(node.actor || node.actors), names(node.keywords, true), string(node.uploadDate) || string(node.datePublished));
             }
             for (var key in node) {
                 if (node[key] && typeof node[key] === 'object') walk(node[key], key === 'itemListElement' || (inList && key === 'item'));
@@ -542,7 +543,7 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
                 return el.getAttribute('content') || el.getAttribute('href') || el.getAttribute('src') || el.getAttribute('datetime') || clean(el.textContent);
             };
             var link = scopes[s].querySelector('a[href]');
-            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size, names(prop('actor')), names(prop('keywords'), true), names(prop('productionCompany')), prop('uploadDate') || prop('datePublished'));
+            put(prop('url') || (link ? link.getAttribute('href') : ''), prop('name'), abs(prop('thumbnailUrl') || prop('thumbnail')), isoSeconds(prop('duration')), found.size, names(prop('actor')), names(prop('keywords'), true), prop('uploadDate') || prop('datePublished'));
         }
         return found;
     }
@@ -585,12 +586,12 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
         var urls = new Set();
         var boxOf = boxesOf(entries);
         function labelled(item, l) {
-            ['a', 'k', 'w', 'c', 'y'].forEach(function (key) { if (l[key] && l[key].length) item[key] = l[key]; });
+            ['a', 'k', 'y'].forEach(function (key) { if (l[key] && l[key].length) item[key] = l[key]; });
             return item;
         }
         entries.forEach(function (e) {
             if (urls.has(e.href) || out.length >= MAX_ITEMS) return;
-            var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0, a: [], k: [], w: [] };
+            var data = known.get(urlKey(e.href)) || { t: '', i: '', d: 0, a: [], k: [] };
             var title = fullTitle(titleOf(e.card, e.a, e.node, marked.length > 0), data.t);
             if (!title) return;
             urls.add(e.href);
@@ -598,7 +599,6 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var labels = labelsOf(box);
             data.a.forEach(function (n) { addName(labels.a, n); });
             data.k.forEach(function (n) { addName(labels.k, n); });
-            data.w.forEach(function (n) { addName(labels.w, n); });
             var item = { u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) };
             var date = data.p || dateOf(box, title);
             if (date) item.p = date;

@@ -23,7 +23,7 @@ private fun toast(context: android.content.Context, text: Int) = Toast.makeText(
 private val SORTS = listOf(
     ResultSort.RELEVANCE to R.string.video_search_sort_relevance, ResultSort.DATE_DESC to R.string.video_search_sort_newest, ResultSort.DATE_ASC to R.string.video_search_sort_oldest,
     ResultSort.DURATION_DESC to R.string.video_search_sort_longest, ResultSort.DURATION_ASC to R.string.video_search_sort_shortest,
-    ResultSort.SOURCES_DESC to R.string.video_search_sort_sources, ResultSort.SOURCE to R.string.video_search_sort_site
+    ResultSort.SOURCES_DESC to R.string.video_search_sort_sources, ResultSort.SOURCE to R.string.video_search_sort_site, ResultSort.RANDOM to R.string.video_search_sort_random
 )
 
 @Composable

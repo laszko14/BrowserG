@@ -2,14 +2,14 @@ package com.jhaiian.clint.browser.videosearch
 
 import java.util.Locale
 
-/** Opis albo tytuł jednego filmu przygotowany do wielu porównań. */
-internal class DescriptionText(val text: String) {
+/** Tytuł jednego filmu przygotowany do wielu porównań. */
+internal class TitleText(val text: String) {
     // Liczone dopiero przy pierwszym porównaniu, czasem z dwóch wątków naraz.
     val plain: String by lazy(LazyThreadSafetyMode.PUBLICATION) { " ${VideoSearchMatcher.normalize(text)} " }
 }
 
 /**
- * Słowo z tytułu lub opisu wybrane do zawężania listy. [stored]: „hamulec” to dokładnie to słowo, a „ham*” każde, które ma w sobie te litery, także w środku („łyżkahamłyżka”).
+ * Słowo z tytułu wybrane do zawężania listy. [stored]: „hamulec” to dokładnie to słowo, a „ham*” każde, które ma w sobie te litery, także w środku („łyżkahamłyżka”).
  * Kilka słów musi stać obok siebie. Bez zależności od Androida.
  */
 internal class WordPick(val stored: String) {
@@ -20,7 +20,7 @@ internal class WordPick(val stored: String) {
     val label: String = if (open) "…" + stored.dropLast(1) + "…" else stored
     val isEmpty: Boolean get() = parts.isEmpty()
 
-    fun fits(about: DescriptionText): Boolean = !isEmpty && if (open && parts.size == 1) parts[0] in about.plain else pattern.containsMatchIn(about.plain)
+    fun fits(about: TitleText): Boolean = !isEmpty && if (open && parts.size == 1) parts[0] in about.plain else pattern.containsMatchIn(about.plain)
 
     /** Czy słowo [name] zaczyna się od wpisanych liter; takie są wyżej na liście. */
     fun starts(name: String): Boolean = parts.isNotEmpty() && VideoSearchMatcher.normalize(name).startsWith(parts[0])
@@ -28,8 +28,8 @@ internal class WordPick(val stored: String) {
     /** Czy to słowo obejmuje też [other], np. „…ham…” obejmuje „hamulec”. */
     fun covers(other: WordPick): Boolean = open && other.parts.size == parts.size && parts.indices.all { parts[it] in other.parts[it] }
 
-    /** Pasujące słowa opisu tak, jak je zapisano, małymi literami. */
-    fun found(about: DescriptionText): Sequence<String> {
+    /** Pasujące słowa tytułu tak, jak je zapisano, małymi literami. */
+    fun found(about: TitleText): Sequence<String> {
         if (!fits(about)) return emptySequence()
         val words = WordIndex.words(about.text)
         val plain = words.map { VideoSearchMatcher.normalize(it) }
@@ -48,15 +48,15 @@ internal class WordPick(val stored: String) {
     }
 }
 
-/** Słowa z tytułów i opisów znalezionych filmów. Bez zależności od Androida. */
+/** Słowa z tytułów znalezionych filmów. Bez zależności od Androida. */
 internal object WordIndex {
     private val BETWEEN = Regex("[^\\p{L}\\p{M}\\p{N}]+")
     private const val MAX = 100
 
     fun words(text: String): List<String> = text.lowercase(Locale.ROOT).split(BETWEEN).filter { it.isNotEmpty() }
 
-    /** Słowa z wpisanymi literami [typed] i liczbą pozycji listy: najpierw te, które się od nich zaczynają, potem od najczęstszych. [rows]: tytuły i opisy każdej pozycji. */
-    fun find(rows: List<List<DescriptionText>>, typed: WordPick): List<TagCount> {
+    /** Słowa z wpisanymi literami [typed] i liczbą pozycji listy: najpierw te, które się od nich zaczynają, potem od najczęstszych. [rows]: tytuły każdej pozycji. */
+    fun find(rows: List<List<TitleText>>, typed: WordPick): List<TagCount> {
         val names = HashMap<String, HashMap<String, Int>>()
         rows.forEach { row ->
             row.flatMap { typed.found(it) }.distinctBy { VideoSearchMatcher.normalize(it) }.forEach { w -> names.getOrPut(VideoSearchMatcher.normalize(w)) { HashMap() }.merge(w, 1, Int::plus) }

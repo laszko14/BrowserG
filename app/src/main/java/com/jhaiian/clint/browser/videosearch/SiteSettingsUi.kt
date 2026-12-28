@@ -246,7 +246,6 @@ internal fun AdvancedSettings(prefs: SharedPreferences, site: SearchSource, onBa
 internal fun sectionName(kind: SectionKind) = when (kind) {
     SectionKind.PERSON -> R.string.video_search_section_person_short
     SectionKind.TAG -> R.string.video_search_section_tag_short
-    SectionKind.STUDIO -> R.string.video_search_section_studio_short
     SectionKind.CATEGORY -> R.string.video_search_section_category_short
 }
 

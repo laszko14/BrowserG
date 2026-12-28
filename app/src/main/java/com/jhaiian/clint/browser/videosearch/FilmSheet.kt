@@ -27,11 +27,7 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,14 +67,7 @@ internal fun FilmSheet(c: VideoSearchController) {
                 Text(listOfNotNull(film.sourceName, if (sites > 1) pluralStringResource(R.plurals.video_search_sites, sites, sites) else null, dateLabel(film.added ?: row?.let { FilmDates.of(it, c.dateOfShown) })).joinToString(", "),
                     color = colors.secondaryText, fontSize = 13.sp, lineHeight = 17.sp)
                 if (film.categories.isNotEmpty()) Text(film.categories.joinToString(", "), color = partColors().getValue(PartKind.CATEGORY), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (film.studios.isNotEmpty()) Text(film.studios.joinToString(", "), color = partColors().getValue(PartKind.STUDIO), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-        }
-        val description by produceState("", film) { value = c.description(film) }
-        if (description.isNotEmpty()) {
-            var whole by remember(film) { mutableStateOf(false) }
-            Text(description, color = colors.secondaryText, fontSize = 13.5.sp, lineHeight = 19.sp, maxLines = if (whole) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().clickable { whole = !whole }.padding(start = 18.dp, end = 18.dp, top = 12.dp))
         }
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SheetButton(stringResource(R.string.video_search_menu_mpv), strong = false, modifier = Modifier.weight(1f), icon = Icons.Filled.PlayArrow) { act { c.sendToMpv(film) } }

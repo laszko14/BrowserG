@@ -78,7 +78,7 @@ internal object SiteProfileStore {
         if (strikes != profile.strikes) save(prefs, id, profile.copy(strikes = strikes))
     }
 
-    /** Wskazania użytkownika ([SitePickActivity]): `card` to opis kafelka, `next` przycisku dalszych wyników, `desc` opisu na stronie filmu. */
+    /** Wskazania użytkownika ([SitePickActivity]): `card` to opis kafelka, a `next` przycisku dalszych wyników. */
     fun hint(prefs: SharedPreferences, id: String): JSONObject? = root(prefs, PREF_HINTS).optJSONObject(id)?.takeIf { it.length() > 0 }
 
     fun saveHint(prefs: SharedPreferences, id: String, name: String, selector: String) =

@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Tagi i słowa z opisu ([words], zapis: [WordPick]) wybrane do zawężania listy, z których wystarczy jedno, i tagi wykluczone ([excluded], film nie może mieć żadnego). */
+/** Tagi i słowa z tytułów ([words], zapis: [WordPick]) wybrane do zawężania listy, z których wystarczy jedno, i tagi wykluczone ([excluded], film nie może mieć żadnego). */
 internal data class TagChoice(val wanted: List<String> = emptyList(), val excluded: List<String> = emptyList(), val words: List<String> = emptyList()) {
     val isEmpty: Boolean get() = wanted.isEmpty() && excluded.isEmpty() && words.isEmpty()
 
@@ -18,7 +18,7 @@ internal data class TagChoice(val wanted: List<String> = emptyList(), val exclud
     fun adding(names: List<String>): TagChoice = names.fold(this) { c, n -> if (has(c.wanted, n)) c else c.toggled(n) }
     fun dropping(names: List<String>): TagChoice = copy(wanted = names.fold(wanted, ::without))
 
-    /** Wybór słowa z opisu; początek słowa zastępuje wybrane wcześniej słowa, które obejmuje. */
+    /** Wybór słowa z tytułu; początek słowa zastępuje wybrane wcześniej słowa, które obejmuje. */
     fun toggledWord(stored: String): TagChoice = WordPick(stored).let { w ->
         val rest = words.filter { WordPick(it).key != w.key }
         copy(words = if (rest.size < words.size) rest else rest.filterNot { w.covers(WordPick(it)) } + stored)

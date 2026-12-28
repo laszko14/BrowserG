@@ -4,6 +4,19 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.97 (versionCode 106)
+
+Szybsza i lżejsza wyszukiwarka wideo: aktorki, tytuł, tagi i kategorie.
+
+- Usunięte wytwórnie i opisy filmów: szukanie, filtry, ustawienia stron, „Sprawdź stronę” i zapis w pamięci. Stare wpisy historii z wytwórnią nadal się otwierają. Słowa w filtrach pochodzą teraz tylko z tytułów.
+- Tagi, aktorki i kategorie wczytują się od razu, gdy dana strona skończy szukać, bez czekania na pozostałe strony.
+- Z jednej strony czyta się 4–8 filmów naraz (wcześniej 2–4), z krótszymi przerwami. Gdy serwer nie nadąża, tempo samo spada, a aplikacja pamięta, ile wytrzymał.
+- Strony na WordPressie oddają dane do 90 filmów w jednym krótkim zapytaniu, bez treści i zajawek, po trzy zapytania naraz.
+- Po trzech pierwszych filmach aplikacja wie, jaka część kodu strony zawiera dane, i dalej analizuje tylko ją. Gdy czegoś brakuje, czyta stronę całą.
+- Film otwierany jest tylko wtedy, gdy brakuje mu tagów, kategorii lub potwierdzenia aktorki. Dokładna data jest czytana dopiero przy sortowaniu według daty.
+- Dalsze strony wyników pobierają się do czterech naprzód, a pamięć mieści 12 000 filmów (wcześniej 4000).
+- Nowe sortowanie „Losowo”. Ponowne wybranie miesza listę od nowa.
+
 # 0.9.96 (versionCode 105)
 
 Kategorie w „Szukaj wideo” i szukanie dopasowane do każdej strony.

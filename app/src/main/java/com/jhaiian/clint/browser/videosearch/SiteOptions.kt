@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 internal val PartKind.section: SectionKind? get() = when (this) {
     PartKind.PERSON -> SectionKind.PERSON
     PartKind.TAG -> SectionKind.TAG
-    PartKind.STUDIO -> SectionKind.STUDIO
     PartKind.CATEGORY -> SectionKind.CATEGORY
     PartKind.TITLE, PartKind.EXCLUDED -> null
 }

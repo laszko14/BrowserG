@@ -34,12 +34,12 @@ const lists = [
 ];
 const cases = [
   ['linki', `<h1>Jan Nowak</h1><ul>${linked}</ul>${cloud}`, ['Jan Nowak', 'ola lis'], ['koncert'], 2],
-  ['numery w adresach', `<h1>Jan Nowak</h1><ul>${linked}</ul>${numbered}`, ['Jan Nowak', 'ola lis'], ['koncert'], 4, undefined, undefined, { p: ['https://a.com/models'], t: ['https://a.com/tags'], s: [], g: ['https://a.com/categories/'] }],
-  ['klasy WordPressa', `<main>${classes}</main>`, ['jan nowak'], ['na zywo'], 0, undefined, undefined, undefined, ['pop']],
+  ['numery w adresach', `<h1>Jan Nowak</h1><ul>${linked}</ul>${numbered}`, ['Jan Nowak', 'ola lis'], ['koncert'], 4, { p: ['https://a.com/models'], t: ['https://a.com/tags'], g: ['https://a.com/categories/'] }],
+  ['klasy WordPressa', `<main>${classes}</main>`, ['jan nowak'], ['na zywo'], 0, undefined, ['pop']],
   ['zwykłe klasy', `<div>${plain}</div>`, undefined, undefined, 0],
   ['JSON-LD', ld, ['Jan Nowak'], ['pop', 'na żywo'], 0],
-  ['wytwórnie', `<ul>${studio}</ul>`, undefined, undefined, 0, ['Dobra Wytwórnia'], ['Kanał Pierwszy']],
-  ['wytwórnia w JSON-LD', studioLd, undefined, undefined, 0, ['Dobra Wytwórnia']],
+  ['wytwórnia i kanał to nie tag ani osoba', `<ul>${studio}</ul>`, undefined, undefined, 0],
+  ['wytwórnia w JSON-LD', studioLd, undefined, undefined, 0],
 ];
 
 // Napis „nic nie znaleziono” nad polecanymi filmami: [nazwa, treść przed filmami, czy pusto].
@@ -60,7 +60,7 @@ const filters = [
 (async () => {
   const browser = await chromium.launch();
   const failures = [];
-  for (const [name, body, people, tags, links, studios, channels, index, categories] of cases) {
+  for (const [name, body, people, tags, links, index, categories] of cases) {
     const html = `<!DOCTYPE html><html><head><title>t</title></head><body>${body}</body></html>`;
     const page = await browser.newPage({ viewport: { width: 412, height: 900 } });
     const url = 'https://a.com/search/jan-nowak/';
@@ -72,7 +72,7 @@ const filters = [
     for (const [how, r] of [['karta', live], ['w tle', back]]) {
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       if (r.items.length !== 4) failures.push(`${name} (${how}): filmów ${r.items.length}`);
-      for (const it of r.items) if (!same(it.a, people) || !same(it.k, tags) || !same(it.w, studios) || !same(it.c, channels) || !same(it.y, categories)) { failures.push(`${name} (${how}): ${JSON.stringify(it)}`); break; }
+      for (const it of r.items) if (!same(it.a, people) || !same(it.k, tags) || it.w || it.c || !same(it.y, categories)) { failures.push(`${name} (${how}): ${JSON.stringify(it)}`); break; }
       if (index && !same(r.ix, index)) failures.push(`${name} (${how}): spisy ${JSON.stringify(r.ix)}`);
       if (r.sl.length !== links) failures.push(`${name} (${how}): linki ${JSON.stringify(r.sl)}`);
     }
@@ -109,5 +109,5 @@ const filters = [
   }
   await browser.close();
   if (failures.length) { console.log(failures.join('\n')); process.exit(1); }
-  console.log('OK: osoby, tagi, wytwórnie i działy');
+  console.log('OK: osoby, tagi, kategorie i działy');
 })();

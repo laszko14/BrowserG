@@ -205,13 +205,13 @@ class LightSearchTest {
     }
 
     @Test fun plainSearchUsesDataFromTheList() {
-        val studio = SearchRequest.plain("Wytwornia")
-        assertTrue(studio.fieldScore("Nocny spacer", emptyList(), emptyList(), listOf("Wytwornia Studio")) > 0.9f)
-        assertEquals(0f, studio.fieldScore("Nocny spacer", listOf("Anna Kowal"), listOf("noc"), listOf("Inna")), 0f)
-        assertTrue(studio.fieldScore("Nocny spacer", emptyList(), listOf("Wytwor Nia"), emptyList()) > 0.9f)
+        val lake = SearchRequest.plain("jezioro")
+        assertTrue(lake.fieldScore("Nocny spacer", emptyList(), listOf("Jezioro")) > 0.9f)
+        assertTrue(lake.fieldScore("Nocny spacer", emptyList(), listOf("Jezioro nocą")) in 0.7f..0.9f)
+        assertEquals(0f, lake.fieldScore("Nocny spacer", listOf("Anna Kowal"), listOf("noc")), 0f)
         val mixed = SearchRequest.plain("anna spacer")
-        assertTrue(mixed.fieldScore("Nocny spacer", listOf("Anna Kowal"), emptyList(), emptyList()) > 0.7f)
-        assertEquals(0f, mixed.fieldScore("Nocny bieg", listOf("Anna Kowal"), emptyList(), emptyList()), 0f)
+        assertTrue(mixed.fieldScore("Nocny spacer", listOf("Anna Kowal"), emptyList()) > 0.7f)
+        assertEquals(0f, mixed.fieldScore("Nocny bieg", listOf("Anna Kowal"), emptyList()), 0f)
     }
 
     @Test fun onlyNextLinkProvesTheEnd() {

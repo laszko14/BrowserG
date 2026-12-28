@@ -99,7 +99,7 @@ internal class SiteTester(
             note("section $kind manual=${path(source.sectionTemplate(kind))} learned=${path(s.template)} failed=${s.failed.size} pausedMin=${((s.retryAt - now) / 60_000).coerceAtLeast(0)}")
         }
         val f = SiteFieldsStore.get(prefs, source.id)
-        note("fields list=${f.list} film=${f.film} channels=${f.channels} ageH=${if (f.at == 0L) -1 else (now - f.at) / 3_600_000}")
+        note("fields list=${f.list} film=${f.film} ageH=${if (f.at == 0L) -1 else (now - f.at) / 3_600_000}")
     }
 
     private fun path(template: String) = if (template.isEmpty()) "-" else "/" + template.substringAfter("://").substringAfter('/', "")
@@ -179,7 +179,7 @@ internal class SiteTester(
         fun hit(key: String) = main.count { o -> VideoSearchPrefs.strings(o.optJSONArray(key)).any { same(kind, name, it) } }
         note("$kind list code=${tab.code} items=${main.size} side=${all.size - main.size} moved=${data != null && PagePatterns.canonical(data.optString("url")) != PagePatterns.canonical(source.urlFor(name, 1))} " +
             "inTitle=${main.count { NameMatcher.title(name, it.optString("t")) == NameFit.YES }} maybe=${main.count { NameMatcher.title(name, it.optString("t")) == NameFit.MAYBE }} someoneElse=${main.count { kind == SectionKind.PERSON && NameMatcher.someoneElse(name, it.optString("t")) }}")
-        note("$kind list labels people=${with("a")} tags=${with("k")} categories=${with("y")} studios=${with("w")} channels=${with("c")} name in people=${hit("a")} tags=${hit("k")} categories=${hit("y")} studios=${hit("w")} channels=${hit("c")} sectionLinks=${data?.optJSONArray("sl")?.length() ?: 0}")
+        note("$kind list labels people=${with("a")} tags=${with("k")} categories=${with("y")} name in people=${hit("a")} tags=${hit("k")} categories=${hit("y")} sectionLinks=${data?.optJSONArray("sl")?.length() ?: 0}")
         val dates = FilmDates.listed(main.map { it.optString("p") }, FilmDates.today()).filterNotNull()
         note("$kind list dates=${dates.size} of ${main.size} exact=${dates.count { it.exact }} unread=${main.count { it.optString("p").isNotEmpty() } - dates.size}")
         if (data == null) return
@@ -230,8 +230,6 @@ internal class SiteTester(
         return if (page.code in 200..299) Code(page.bytes, page.type) else null
     }
 
-    private fun pick() = SiteProfileStore.hint(prefs, source.id)?.optString("desc").orEmpty()
-
     /** Strona filmu, na której powinna być nazwa: w karcie, w pobranym kodzie i po odczycie. */
     private suspend fun film(kind: SectionKind, name: String, results: List<SearchResult>) {
         val typed = input.film.trim().takeIf { it.isNotEmpty() }?.let { if ("://" in it) it else "https://$it" }?.takeIf { source.host.isNotEmpty() && source.host in it }
@@ -251,18 +249,17 @@ internal class SiteTester(
             val own = places.filter { it.optString("w") == "text" && !it.optBoolean("m") && (it.optString("f").isEmpty() || it.optString("k").trim('-').isNotEmpty() || it.optBoolean("e")) }
             // Link z samą nazwą mówi więcej niż tytuł innego filmu, w którym ona też jest.
             val link = own.filter { it.optString("f").let { f -> f.isNotEmpty() && f != "other-host" } }.sortedByDescending { it.optBoolean("e") }.firstOrNull { it.optBoolean("e") || "{name" in it.optString("f") }
-            val info = code?.let { FilmReader.read(it.read, title, source.name, source.host, pick()) }
-            val readAs = if (info == null) emptySet() else listOf(SectionKind.PERSON to info.people.names, SectionKind.TAG to info.tags.names, SectionKind.CATEGORY to info.categories.names, SectionKind.STUDIO to info.studios.names + info.channels)
+            val info = code?.let { FilmReader.read(it.read, title) }
+            val readAs = if (info == null) emptySet() else listOf(SectionKind.PERSON to info.people.names, SectionKind.TAG to info.tags.names, SectionKind.CATEGORY to info.categories.names)
                 .filter { (k, l) -> l.any { same(if (k == SectionKind.PERSON) k else kind, name, it) } }.map { it.first }.toSet()
             val sameFilm = code == null || DurationReader.isAbout(code.read, title)
             if (code != null) note("$label read sameFilm=$sameFilm slim=${code.read.length} " + (info?.let { i ->
-                "tags=${i.tags.names.size}(sure ${i.tags.sure}) categories=${i.categories.names.size}(sure ${i.categories.sure}) people=${i.people.names.size}(sure ${i.people.sure}) studios=${i.studios.names.size} channels=${i.channels.size} desc=${i.description.length} duration=${i.duration} date=${i.added?.precision ?: "-"}"
-            } ?: "nothing") + " name as=$readAs inDescription=${info != null && StudioNames.mentioned(name, info.description)}")
-            if (code != null && info != null) note("$label description from " + FilmReader.descriptionSources(code.read, title, listOf(source.name, source.host), pick()).entries.joinToString(" ") { "${it.key}=${it.value}" }.ifEmpty { "nothing" })
+                "tags=${i.tags.names.size}(sure ${i.tags.sure}) categories=${i.categories.names.size}(sure ${i.categories.sure}) people=${i.people.names.size}(sure ${i.people.sure}) duration=${i.duration} date=${i.added?.precision ?: "-"}"
+            } ?: "nothing") + " name as=$readAs")
             FilmTrail(
                 shown = own.isNotEmpty(), inScript = places.any { it.optString("w").startsWith("script") }, fetched = code != null,
                 inCode = code != null && TestJudge.contains(code.full, name), inReadPart = code != null && TestJudge.contains(code.read, name), sameFilm = sameFilm, readAs = readAs,
-                link = link?.optString("f").orEmpty(), linkKind = when (link?.optString("k")) { "P" -> SectionKind.PERSON; "T" -> SectionKind.TAG; "S" -> SectionKind.STUDIO; "G" -> SectionKind.CATEGORY; else -> null }
+                link = link?.optString("f").orEmpty(), linkKind = when (link?.optString("k")) { "P" -> SectionKind.PERSON; "T" -> SectionKind.TAG; "G" -> SectionKind.CATEGORY; else -> null }
             )
         }
         note("$label trail shown=${trail.shown} script=${trail.inScript} code=${trail.inCode} readPart=${trail.inReadPart} link=${trail.link.ifEmpty { "-" }} linkKind=${trail.linkKind ?: "-"}")
@@ -290,13 +287,13 @@ internal class SiteTester(
         val store = FilmStore(File(""))
         val read = films.filter { r ->
             val code = code(r.url, "BOTH film") ?: return@filter false
-            withContext(Dispatchers.Default) { FilmFiller.read(store, r, code.read, pick()) != null }.also { if (!it) note("BOTH film other page") }
+            withContext(Dispatchers.Default) { FilmReader.read(code.read, r.title).also { FilmFiller.save(store, r, it) } != null }.also { if (!it) note("BOTH film other page") }
         }
         var withTag = 0
         val confirmed = withContext(Dispatchers.Default) {
             note("BOTH menu tags=${store.menu(source.id, FilmField.TAGS).size} people=${store.menu(source.id, FilmField.PEOPLE).size}")
             read.count { r ->
-                val labels = store.labels(r, request.targets + request.tags + request.categories, false)
+                val labels = store.labels(r, request.targets + request.tags + request.categories)
                 val hasTag = (if (category) labels.categories.ifEmpty { labels.tags } else labels.tags).any { same(kind, tag, it) }
                 if (hasTag) withTag++
                 val judged = FilmJudge.apply(r, labels, request).proof

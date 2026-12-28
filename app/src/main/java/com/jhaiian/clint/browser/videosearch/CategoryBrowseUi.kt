@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.ui.theme.LocalClintColors
 
-/** Kategorie, tagi, wytwórnie albo osoby ze spisu wybranej strony, z liczbą filmów, jeśli strona ją podaje. */
+/** Kategorie, tagi albo osoby ze spisu wybranej strony, z liczbą filmów, jeśli strona ją podaje. */
 internal fun LazyListScope.siteList(c: VideoSearchController, site: SearchSource?, listed: List<TagCount>, typed: String, tint: Color) {
     val section = c.kind?.section ?: return
     if (listed.isNotEmpty()) {

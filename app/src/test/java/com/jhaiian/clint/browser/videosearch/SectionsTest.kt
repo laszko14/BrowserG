@@ -72,7 +72,7 @@ class SectionsTest {
     }
 
     @Test fun otherKindOfSection() {
-        assertTrue(SectionPatterns.otherKind("https://a.com/actor/{name}/", SectionKind.STUDIO))
+        assertTrue(SectionPatterns.otherKind("https://a.com/actor/{name}/", SectionKind.TAG))
         assertTrue(SectionPatterns.otherKind("https://a.com/studio/{name}/", SectionKind.TAG))
         listOf("https://a.com/tag/{name}/", "https://a.com/inne/{name}/", "https://a.com/actor/{name}/").forEach { assertFalse(it, SectionPatterns.otherKind(it, SectionKind.PERSON)) }
     }

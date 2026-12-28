@@ -51,12 +51,16 @@ internal fun SortSheet(c: VideoSearchController) {
             ResultSort.DURATION_DESC to R.string.video_search_sort_longest,
             ResultSort.DURATION_ASC to R.string.video_search_sort_shortest,
             ResultSort.SOURCES_DESC to R.string.video_search_sort_sources,
-            ResultSort.SOURCE to R.string.video_search_sort_site
+            ResultSort.SOURCE to R.string.video_search_sort_site,
+            ResultSort.RANDOM to R.string.video_search_sort_random
         ).forEach { (mode, label) ->
             val on = c.sort == mode
-            Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).selectable(on, role = Role.RadioButton) { if (!on) c.applySort(mode); close { c.closePanel() } }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).selectable(on, role = Role.RadioButton) { if (!on || mode == ResultSort.RANDOM) c.applySort(mode); close { c.closePanel() } }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(on, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = colors.primary, unselectedColor = colors.secondaryText))
-                Text(stringResource(label), color = colors.popupText, fontSize = 15.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, modifier = Modifier.padding(start = 14.dp))
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(stringResource(label), color = colors.popupText, fontSize = 15.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal)
+                    if (on && mode == ResultSort.RANDOM) Text(stringResource(R.string.video_search_sort_random_again), color = colors.secondaryText, fontSize = 12.5.sp)
+                }
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = colors.divider)

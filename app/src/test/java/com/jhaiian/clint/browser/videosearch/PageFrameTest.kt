@@ -23,14 +23,14 @@ class PageFrameTest {
         val request = SearchRequest(SearchForm(SearchMode.PERSON, star))
         val films = (1..6).map { film(it, "$title $it") }
         films.forEachIndexed { i, r ->
-            FilmFiller.read(store, r, page(r, star, topic, footer), "")
+            FilmFiller.save(store, r, FilmReader.read(page(r, star, topic, footer), r.title))
             // Działa od pierwszego filmu, a nie dopiero po poznaniu menu.
-            val l = store.labels(r, listOf(star, topic), false)
+            val l = store.labels(r, listOf(star, topic))
             assertEquals("film $i", listOf(star), l.people)
             assertEquals("film $i", listOf(topic), l.categories)
             assertEquals("film $i", emptyList<String>(), l.tags)
         }
-        assertTrue(films.all { FilmJudge.apply(it, store.labels(it, listOf(star), false), request).proof.confirmed })
+        assertTrue(films.all { FilmJudge.apply(it, store.labels(it, listOf(star)), request).proof.confirmed })
     }
 
     @Test fun footerIsNotFilmData() {
@@ -44,18 +44,18 @@ class PageFrameTest {
     @Test fun nameOnlyInTheFooterProvesNothing() {
         val store = FilmStore(File(""))
         val films = (1..5).map { film(it, "Zwykły film $it") }
-        films.forEach { FilmFiller.read(store, it, page(it, "Ola$it", "temat", "<footer>$lists</footer>"), "") }
+        films.forEach { FilmFiller.save(store, it, FilmReader.read(page(it, "Ola$it", "temat", "<footer>$lists</footer>"), it.title)) }
         val request = SearchRequest(SearchForm(SearchMode.PERSON, stars[7]))
-        assertFalse(films.any { FilmJudge.apply(it, store.labels(it, listOf(stars[7]), false), request).proof.confirmed })
+        assertFalse(films.any { FilmJudge.apply(it, store.labels(it, listOf(stars[7])), request).proof.confirmed })
     }
 
     @Test fun searchedNameSurvivesUnknownMenu() {
         // Długa lista bez żadnego znaku, że to stopka: poznaje ją dopiero porównanie filmów.
         val store = FilmStore(File(""))
         val films = (1..6).map { film(it) } + film(7, "Inny film")
-        films.forEach { FilmFiller.read(store, it, page(it, "Ewka", "nad wodą", "<div class=\"box\">$lists</div>"), "") }
-        assertEquals(listOf("Ewka"), store.labels(films[0], listOf("Ewka"), false).people)
-        assertTrue("sam tytuł bez nazwy", store.labels(films[6], listOf("Ewka"), false).people.isEmpty())
+        films.forEach { FilmFiller.save(store, it, FilmReader.read(page(it, "Ewka", "nad wodą", "<div class=\"box\">$lists</div>"), it.title)) }
+        assertEquals(listOf("Ewka"), store.labels(films[0], listOf("Ewka")).people)
+        assertTrue("sam tytuł bez nazwy", store.labels(films[6], listOf("Ewka")).people.isEmpty())
     }
 
     @Test fun filmPartsStay() {
@@ -71,7 +71,7 @@ class PageFrameTest {
         val file = File.createTempFile("films", ".txt").apply { delete() }
         val r = film(1)
         val html = page(r, "Ewka", "nad wodą", "<footer>$lists</footer>").replace("nad-wodą-901", "nw-901").replace("</body>", "<a href=\"https://b.example/tag/obcy\">obcy</a></body>")
-        FilmStore(file).apply { FilmFiller.read(this, r, html, ""); save() }
+        FilmStore(file).apply { FilmFiller.save(this, r, FilmReader.read(html, r.title)); save() }
         fun check() {
             assertEquals("https://a.example/model/ewka-900", SectionMemory.get("s", SectionKind.PERSON, "Ewka"))
             assertEquals("https://a.example/category/nw-901", SectionMemory.get("s", SectionKind.CATEGORY, "nad wodą"))
@@ -95,7 +95,7 @@ class PageFrameTest {
             save()
         }
         FilmStore(file).apply { load() }.let { assertTrue(it.known(film(2), setOf(FilmField.PEOPLE))) }
-        file.writeText(file.readText().replace("\ni\t", "\ng\t"))
+        file.writeText(file.readText().replace(Regex("\nj(\t[^\t]*\t[^\t]*\t[^\t]*\t[^\t]*)\t")) { "\ng" + it.groupValues[1] + "\t0;\t\t\t" })
         val store = FilmStore(file).apply { load() }
         assertTrue(store.known(film(1), setOf(FilmField.PEOPLE)))
         assertFalse(store.known(film(2), setOf(FilmField.PEOPLE)))

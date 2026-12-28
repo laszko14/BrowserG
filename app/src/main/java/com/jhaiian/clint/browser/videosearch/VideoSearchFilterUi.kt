@@ -25,7 +25,6 @@ import kotlinx.coroutines.delay
 private const val TYPING_DELAY_MS = 300L
 /** Tyle najczęstszych pozycji jest w oknie; reszta na pełnej liście. */
 private const val TAG_CHIPS = 8
-private const val STUDIO_CHIPS = 4
 private const val CATEGORY_CHIPS = 6
 /** Po „Zaznacz wszystko” wybranych może być bardzo dużo. */
 private const val MAX_CHIPS = 24
@@ -101,16 +100,6 @@ internal fun FilterSheet(c: VideoSearchController) {
                 val wanted = c.categoryFilter.mapTo(HashSet()) { TagIndex.key(it) }
                 chipNames(c.categoryFilter, c.categoryCounts.map { it.name }, CATEGORY_CHIPS, TagIndex::key).forEach { s ->
                     SheetChip(s, TagIndex.key(s) in wanted, tints.getValue(PartKind.CATEGORY), categoryCounts[TagIndex.key(s)]) { c.toggleCategory(s) }
-                }
-            }
-        }
-
-        if (c.studioCounts.isNotEmpty() || c.studioFilter.isNotEmpty()) {
-            val studioCounts = remember(c.studioCounts) { c.studioCounts.associate { StudioNames.key(it.name) to it.count } }
-            SheetSection(stringResource(R.string.video_search_names_studio), allLabel(c.studioCounts.size)) { close { showAll(TagGroup.STUDIOS) } }
-            Chips {
-                chipNames(c.studioFilter, c.studioCounts.map { it.name }, STUDIO_CHIPS, StudioNames::key).forEach { s ->
-                    SheetChip(s, c.studioFilter.any { StudioNames.same(it, s) }, tints.getValue(PartKind.STUDIO), studioCounts[StudioNames.key(s)]) { c.toggleStudio(s) }
                 }
             }
         }

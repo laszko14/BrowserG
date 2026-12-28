@@ -133,10 +133,10 @@ class FilmDatesTest {
         val file = File.createTempFile("films", ".txt")
         FilmStore(file).apply { put("a", film(1).url, FilmInfo(tags = PageTags(listOf("lato"), 1), added = exact("2026-05-04"))); put("a", film(2).url, FilmInfo(tags = PageTags(listOf("zima"), 1))); save() }
         val store = FilmStore(file).apply { load() }
-        assertEquals(exact("2026-05-04"), store.labels(film(1), emptyList(), false).added)
+        assertEquals(exact("2026-05-04"), store.labels(film(1), emptyList()).added)
         // Strona bez daty też jest już sprawdzona.
         assertTrue(store.known(film(2), setOf(FilmField.DATE)))
-        assertTrue(FilmField.DATE in store.seen("a").first)
+        assertTrue(FilmField.DATE in store.seen("a"))
     }
 
     @Test fun filmsFromOlderVersionsStillNeedTheDate() {
@@ -144,14 +144,14 @@ class FilmDatesTest {
         val at = System.currentTimeMillis()
         file.writeText("s\ta\tlato\ni\t${UrlHash.video(film(1).url)}\t$at\t1;0\t0;\t0;\t\tDługi opis spaceru po plaży\t\n")
         val store = FilmStore(file).apply { load() }
-        val all = setOf(FilmField.TAGS, FilmField.DESCRIPTION, FilmField.DATE)
+        val all = setOf(FilmField.TAGS, FilmField.PEOPLE, FilmField.DATE)
         assertFalse(store.known(film(1), all))
-        assertTrue(store.known(film(1), setOf(FilmField.TAGS, FilmField.DESCRIPTION)))
+        assertTrue(store.known(film(1), setOf(FilmField.TAGS, FilmField.PEOPLE)))
         assertEquals(setOf(FilmField.DATE), store.missing(film(1), all))
         assertEquals(all, store.missing(film(2), all))
         store.putDate("a", film(1).url, exact("2026-05-04"))
         assertTrue(store.known(film(1), all))
-        assertEquals("Długi opis spaceru po plaży" to exact("2026-05-04"), store.labels(film(1), emptyList(), false).let { it.about to it.added })
+        assertEquals(listOf("lato") to exact("2026-05-04"), store.labels(film(1), emptyList()).let { it.tags to it.added })
     }
 
     @Test fun dateOfOpeningThePageIsNotADate() {
@@ -159,19 +159,19 @@ class FilmDatesTest {
         val now = System.currentTimeMillis()
         val read = FilmDate((now / 86_400_000).toInt(), DatePrecision.DAY)
         (1..3).forEach { store.put("a", film(it).url, FilmInfo(added = read), now) }
-        assertEquals(read, store.labels(film(1), emptyList(), false).added)
+        assertEquals(read, store.labels(film(1), emptyList()).added)
         store.put("a", film(4).url, FilmInfo(added = read), now)
-        val labels = store.labels(film(1), emptyList(), false)
+        val labels = store.labels(film(1), emptyList())
         assertNull(labels.added)
         assertNull(FilmJudge.apply(film(1, read), labels, SearchRequest.plain("spacer")).added)
         assertEquals(exact("2020-01-01"), FilmJudge.apply(film(1, exact("2020-01-01")), labels, SearchRequest.plain("spacer")).added)
         // Masowo dodane filmy z jedną dawną datą są prawdziwe.
         (1..6).forEach { store.put("b", film(it, source = "b").url, FilmInfo(added = exact("2026-02-19")), now) }
-        assertEquals(exact("2026-02-19"), store.labels(film(1, source = "b"), emptyList(), false).added)
+        assertEquals(exact("2026-02-19"), store.labels(film(1, source = "b"), emptyList()).added)
     }
 
     @Test fun onlyMissingOrRoughDatesNeedThePage() {
-        fun needs(r: SearchResult) = FilmField.DATE in FilmQueue.needs(ResultRow(r), SearchRequest.plain("spacer"), descriptions = true)
+        fun needs(r: SearchResult) = FilmField.DATE in FilmQueue.needs(ResultRow(r), SearchRequest.plain("spacer"), dates = true)
         assertEquals(listOf(true, false, true), listOf(film(1), film(1, exact("2026-05-04")), film(1, FilmDate(today, DatePrecision.MONTH))).map { needs(it) })
         assertFalse(FilmField.DATE in FilmQueue.needs(ResultRow(film(1)), SearchRequest.plain("spacer")))
     }
@@ -180,9 +180,7 @@ class FilmDatesTest {
 
     @Test fun wordPressDates() {
         val json = "[{\"link\":\"https://a.pl/film-1/\",\"date\":\"2026-05-05T01:00:00\",\"date_gmt\":\"2026-05-04T23:00:00\"},{\"link\":\"https://a.pl/film-2/\",\"date\":\"2026-05-05T01:00:00\"},{\"link\":\"https://a.pl/film-3/\",\"date_gmt\":\"0000-00-00T00:00:00\"}]"
-        assertEquals(listOf(exact("2026-05-04"), exact("2026-05-05"), null), WordPressFilms.parse(json).map { WordPressFilms.info(it, "x", emptyList()).added })
-        assertTrue("date_gmt" in WordPressFilms.address("r", listOf("a"), true))
-        assertEquals("r/wp/v2/posts?per_page=100&_fields=link,date,date_gmt&slug=a,b", WordPressFilms.dates("r", listOf("a", "b")))
+        assertEquals(listOf(exact("2026-05-04"), exact("2026-05-05"), null), WordPressFilms.parse(json).map { WordPressFilms.info(it, "x").added })
     }
 
     @Test fun knownFilmsAskWordPressOnlyForDates() = runBlocking {
@@ -199,12 +197,11 @@ class FilmDatesTest {
             asked += url
             FetchedBytes(200, "application/json", films.joinToString(",", "[", "]") { "{\"link\":\"${it.url}\",\"date_gmt\":\"2026-05-04T10:00:00\"}" }.toByteArray())
         })
-        val needs = setOf(FilmField.TAGS, FilmField.DESCRIPTION, FilmField.DATE)
-        filler.read(films, { "" }, { needs }, { _, _ -> }, { _, _ -> })
+        val needs = setOf(FilmField.TAGS, FilmField.PEOPLE, FilmField.DATE)
+        filler.read(films, { needs }, { _, _ -> }, { _, _ -> })
         assertEquals(1, opened.size)
         assertEquals(1, asked.size)
-        assertFalse(asked[0], "content" in asked[0])
-        films.drop(1).forEach { assertEquals(exact("2026-05-04") to listOf("lato"), store.labels(it, emptyList(), false).let { l -> l.added to l.tags }) }
+        films.drop(1).forEach { assertEquals(exact("2026-05-04") to listOf("lato"), store.labels(it, emptyList()).let { l -> l.added to l.tags }) }
     }
 
     @Test fun refusedWordPressLeavesThePages() = runBlocking {
@@ -216,9 +213,9 @@ class FilmDatesTest {
             opened += r.url
             FetchedBytes(200, "text/html", "<html><head><title>${r.title}</title><meta property=\"article:published_time\" content=\"2026-05-04\"><link rel='https://api.w.org/' href='https://a.pl/wp-json/' /></head><body></body></html>".toByteArray())
         }, { throw IOException("no data") })
-        filler.read(films, { "" }, { setOf(FilmField.DATE) }, { _, _ -> }, { _, _ -> })
+        filler.read(films, { setOf(FilmField.DATE) }, { _, _ -> }, { _, _ -> })
         assertEquals(5, opened.size)
-        films.forEach { assertEquals(exact("2026-05-04"), store.labels(it, emptyList(), false).added) }
+        films.forEach { assertEquals(exact("2026-05-04"), store.labels(it, emptyList()).added) }
     }
 
     @Test fun siteWithoutDatesIsNotReadAgainForThem() = runBlocking {
@@ -230,8 +227,8 @@ class FilmDatesTest {
             opened += r.url
             FetchedBytes(200, "text/html", "<html><head><title>${r.title}</title></head><body><a href=\"/tag/lato/\">Lato</a></body></html>".toByteArray())
         }, { throw IOException("no data") })
-        filler.read(films, { "" }, { setOf(FilmField.TAGS, FilmField.DATE) }, { _, _ -> }, { _, _ -> })
-        assertTrue("${opened.size}", opened.size in 7..12)
+        filler.read(films, { setOf(FilmField.TAGS, FilmField.DATE) }, { _, _ -> }, { _, _ -> })
+        assertTrue("${opened.size}", opened.size in 7..7 + SourcePace.MAX)
         // Film, o którym nic jeszcze nie wiemy, i tak zostaje otwarty.
         assertTrue(films.last().url in opened)
     }

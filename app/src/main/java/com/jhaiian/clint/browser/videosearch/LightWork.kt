@@ -13,15 +13,16 @@ import kotlinx.coroutines.withContext
  * serwisu ustala [SourcePace].
  */
 internal object LightWork {
-    private const val PAGES = 6
+    private const val PAGES = 16
     /** Odczyt kodu stron zajmuje procesor, więc mniej naraz niż pobrań. */
-    private const val READERS = 2
-    private const val MAX_WAIT_MS = 10_000L
+    private val READERS = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+    /** Miniatury dochodzą przy każdym przewinięciu, więc dłuższe czekanie zatrzymywałoby czytanie na wiele sekund. */
+    private const val MAX_WAIT_MS = 1_500L
     private val gate = Semaphore(PAGES)
     private val readers = Semaphore(READERS)
     private val visible = MutableStateFlow(true)
 
-    /** Strona filmu to głównie tekst; tagi, opis i dane filmu są przed końcem tego limitu. */
+    /** Strona filmu to głównie tekst; tagi i dane filmu są przed końcem tego limitu. */
     const val MAX_PAGE_BYTES = 700_000
 
     fun setVisible(on: Boolean) { visible.value = on }

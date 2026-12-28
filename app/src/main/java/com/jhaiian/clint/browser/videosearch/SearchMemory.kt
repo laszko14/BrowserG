@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
  * bo inaczej jej stan wróciłby przy następnym zapisie.
  */
 internal object SearchMemory {
-    /** Historia razem z nazwami, tagami, opisami i miniaturami. */
+    /** Historia razem z nazwami, tagami i miniaturami. */
     fun clearHistory(context: Context, prefs: SharedPreferences, scope: CoroutineScope) {
         VideoSearchKeep.controller?.let { it.clearHistory(); return }
         val app = context.applicationContext

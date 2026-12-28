@@ -78,7 +78,6 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 private fun kindLabel(kind: PartKind): Int = when (kind) {
     PartKind.PERSON -> R.string.video_search_kind_person
     PartKind.TAG -> R.string.video_search_kind_tag
-    PartKind.STUDIO -> R.string.video_search_kind_studio
     PartKind.CATEGORY -> R.string.video_search_kind_category
     PartKind.TITLE, PartKind.EXCLUDED -> R.string.video_search_kind_title
 }
@@ -110,7 +109,6 @@ internal fun SearchEditor(c: VideoSearchController, onSubmit: () -> Unit) {
                 PartKind.PERSON -> R.string.video_search_hint_person
                 PartKind.TITLE -> R.string.video_search_hint_title
                 PartKind.TAG -> R.string.video_search_hint_tag
-                PartKind.STUDIO -> R.string.video_search_hint_studio
                 PartKind.CATEGORY -> R.string.video_search_hint_category
                 PartKind.EXCLUDED, null -> R.string.video_search_hint_any
             }), color = colors.secondaryText, fontSize = 16.sp, maxLines = 1)

@@ -30,8 +30,8 @@ internal object TagReader {
             val rel = a["rel"].orEmpty().lowercase().split(' ')
             val marked = "tag" in rel
             if (!marked && !(SectionPatterns.usable(href) && SectionPatterns.rank(href, SectionKind.TAG) == 0)) continue
-            // Bez tego link do działu aktorki, wytwórni lub kategorii oznaczony rel="tag" (WordPress) stałby się tagiem.
-            if ("category" in rel || SectionPatterns.usable(href) && listOf(SectionKind.PERSON, SectionKind.STUDIO, SectionKind.CATEGORY).any { SectionPatterns.rank(href, it) == 0 }) continue
+            // Bez tego link do działu aktorki lub kategorii oznaczony rel="tag" (WordPress) stałby się tagiem.
+            if ("category" in rel || SectionPatterns.usable(href) && (listOf(SectionKind.PERSON, SectionKind.CATEGORY).any { SectionPatterns.rank(href, it) == 0 } || SectionPatterns.isForeign(href))) continue
             (if (marked) sure else links) += m.groupValues[2].replace(MARKUP, " ").replace(COUNT, "")
         }
         val first = clean(sure, title)
@@ -43,7 +43,7 @@ internal object TagReader {
         val film = VideoSearchMatcher.normalize(title)
         return names.map { decode(it).trim().trimStart('#').replace(Regex("\\s+"), " ") }.filter { n ->
             val norm = VideoSearchMatcher.normalize(n)
-            norm.length in 2..40 && norm.any { it.isLetter() } && norm.count { it == ' ' } <= 4 && norm != film && norm !in GENERIC && SectionPatterns.kindOf(norm) == null
+            norm.length in 2..40 && norm.any { it.isLetter() } && norm.count { it == ' ' } <= 4 && norm != film && norm !in GENERIC && SectionPatterns.kindOf(norm) == null && !SectionPatterns.STUDIO.matches(norm)
         }.distinctBy { TagIndex.key(it) }
     }
 
@@ -77,11 +77,8 @@ internal object TagIndex {
     /** Czy [tag] strony to szukany [wanted]: ta sama nazwa albo dłuższa z tymi słowami („plaża” i „plaża nocą”). */
     fun covers(wanted: Wanted, tag: String): Boolean = stems(tag).let { t -> wanted.words.isNotEmpty() && (t.joinToString("") == wanted.key || (t.size > wanted.words.size && t.containsAll(wanted.words))) }
 
-    /** Tagi i tytuły jednej pozycji przygotowane do wielu porównań. */
-    class Prepared(val row: ResultRow, val descriptions: List<DescriptionText> = emptyList(), titleTexts: List<DescriptionText> = emptyList()) {
-        /** Tu szukane są słowa z opisu: w tytułach i opisach ze wszystkich stron filmu. */
-        val texts: List<DescriptionText> = titleTexts + descriptions
-
+    /** Tagi i tytuły jednej pozycji przygotowane do wielu porównań. [texts]: tytuły ze wszystkich stron filmu, do szukania słów. */
+    class Prepared(val row: ResultRow, val texts: List<TitleText> = emptyList()) {
         // Liczone dopiero przy porównaniu: podczas szukania nikt o to nie pyta.
         // Kategoria o tej samej nazwie też wystarcza: przy jednych filmach strony podają ją jako tag, przy innych jako kategorię.
         private val tags by lazy(LazyThreadSafetyMode.NONE) { row.members.flatMap { it.tags + it.categories }.map { stems(it) } }

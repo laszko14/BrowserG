@@ -175,10 +175,8 @@ internal fun stepLabel(step: CheckStep): Int = when (step) {
     CheckStep.FILMS -> R.string.video_search_step_films
     CheckStep.PAGES -> R.string.video_search_step_pages
     CheckStep.VIDEO -> R.string.video_search_step_video
-    CheckStep.DESCRIPTION -> R.string.video_search_step_description
     CheckStep.DATE -> R.string.video_search_step_date
     CheckStep.PERSON -> R.string.video_search_step_person
-    CheckStep.STUDIO -> R.string.video_search_step_studio
     CheckStep.TAG -> R.string.video_search_step_tag
     CheckStep.CATEGORY -> R.string.video_search_step_category
     CheckStep.COMBINE -> R.string.video_search_step_combine
@@ -243,8 +241,6 @@ private fun plainNote(id: CheckNote): Int = when (id) {
     CheckNote.VIDEO_NOTHING -> R.string.video_search_note_video_nothing
     CheckNote.VIDEO_COMPARED -> R.string.video_search_note_video_compared
     CheckNote.VIDEO_DURATIONS -> R.string.video_search_note_video_durations
-    CheckNote.DESCRIPTION_OK -> R.string.video_search_note_description_ok
-    CheckNote.DESCRIPTION_NONE -> R.string.video_search_note_description_none
     CheckNote.DATE_LIST -> R.string.video_search_note_date_list
     CheckNote.DATE_FILM -> R.string.video_search_note_date_film
     CheckNote.DATE_ROUGH -> R.string.video_search_note_date_rough

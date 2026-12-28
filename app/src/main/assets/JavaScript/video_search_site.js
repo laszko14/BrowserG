@@ -76,9 +76,9 @@
         return '';
     }
 
-    /** Spisy osób, tagów, wytwórni, kategorii i kanałów: linki, których ostatnia część adresu to sama nazwa działu (`/models/`). */
+    /** Spisy osób, tagów i kategorii: linki, których ostatnia część adresu to sama nazwa działu (`/models/`). */
     function indexes() {
-        var out = { p: [], t: [], s: [], g: [], c: [] };
+        var out = { p: [], t: [], g: [] };
         var seen = {};
         var as = document.querySelectorAll('a[href]');
         for (var i = 0; i < as.length && i < 5000; i++) {
@@ -88,7 +88,7 @@
             var p = parts(u);
             if (!p.length || p.length > 3 || u.search) continue;
             var last = p[p.length - 1];
-            var list = PERSON.test(last) ? out.p : TAG.test(last) ? out.t : STUDIO.test(last) ? out.s : CATEGORY.test(last) ? out.g : CHANNEL.test(last) ? out.c : null;
+            var list = PERSON.test(last) ? out.p : TAG.test(last) ? out.t : CATEGORY.test(last) ? out.g : null;
             if (list && list.length < 4) list.push(u.href);
         }
         return out;

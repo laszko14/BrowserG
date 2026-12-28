@@ -17,7 +17,7 @@
     <string name="video_search_sort_short_sources">Liczba stron</string>
     <string name="video_search_sort_short_site">Według strony</string>
     <string name="video_search_split_different">To różne filmy, rozdziel</string>
-    <string name="video_search_open_tags">Tagi, kategorie, słowa, wytwórnie</string>
+    <string name="video_search_open_tags">Tagi, kategorie, słowa</string>
     <string name="video_search_thumbs_title">Miniatury</string>
     <string name="video_search_thumbs_summary">Wielkość obrazków na liście wyników.</string>
     <string name="video_search_thumbs_small">Małe</string>
@@ -41,11 +41,10 @@
     <string name="video_search_length_own">od… do…</string>
     <string name="video_search_all_of">Wszystkie %1$d</string>
     <string name="video_search_words">Słowa</string>
-    <string name="video_search_word_from">Słowo z opisu</string>
-    <string name="video_search_words_field">Litery z tytułu albo opisu</string>
+    <string name="video_search_word_from">Słowo z tytułu</string>
+    <string name="video_search_words_field">Litery z tytułu</string>
     <string name="video_search_list_field">Szukaj na liście</string>
     <string name="video_search_pick_tags">Film musi mieć przynajmniej jeden zaznaczony tag albo słowo. „Ukryj” usuwa z listy filmy z tym tagiem.</string>
-    <string name="video_search_pick_studios">Film musi być z dowolnej zaznaczonej wytwórni.</string>
     <string name="video_search_hide">Ukryj</string>
     <string name="video_search_hidden">Ukryte</string>
     <string name="video_search_order">Kolejność</string>
@@ -130,7 +129,7 @@
     <string name="video_search_memory_log_summary">Bez adresów, nazw stron i szukanego tekstu</string>
     <string name="video_search_memory_log_none">Nie ma jeszcze szukania do skopiowania</string>
     <string name="video_search_memory_history">Wyczyść historię wyszukiwań</string>
-    <string name="video_search_memory_history_summary">Także zapamiętane nazwiska, tagi i opisy</string>
+    <string name="video_search_memory_history_summary">Także zapamiętane nazwiska, tagi i kategorie</string>
     <string name="video_search_site_off">Wyłączona</string>
     <string name="video_search_site_unchecked">Jeszcze nie sprawdzona</string>
     <string name="video_search_site_checked">Sprawdzone %1$s</string>
@@ -140,7 +139,7 @@
     <string name="video_search_site_failing">Nie działa: %1$s.</string>
     <string name="video_search_site_untested">Nie udało się sprawdzić: %1$s.</string>
     <string name="video_search_site_other_address">Działa inny adres wyszukiwania. Zobacz szczegóły.</string>
-    <string name="video_search_site_check_short">Sprawdzę wyszukiwarkę, filmy, kolejne strony i opisy, a potem zapiszę to, co działa. Trwa to około dwóch minut.</string>
+    <string name="video_search_site_check_short">Sprawdzę wyszukiwarkę, filmy, kolejne strony, tagi i kategorie, a potem zapiszę to, co działa. Trwa to około dwóch minut.</string>
     <string name="video_search_site_details">Szczegóły</string>
     <string name="video_search_site_progress">Zobacz postęp</string>
     <string name="video_search_site_point">Wskaż filmy na stronie</string>
@@ -160,7 +159,6 @@
     <string name="video_search_sections_group">Adresy działów</string>
     <string name="video_search_section_person_short">Aktorka</string>
     <string name="video_search_section_tag_short">Tag</string>
-    <string name="video_search_section_studio_short">Wytwórnia</string>
     <string name="video_search_section_auto">uczę się sam</string>
     <string name="video_search_section_wrong">Adres musi zaczynać się od http(s):// i zawierać {name}</string>
     <string name="video_search_forget_learned">Zapomnij, czego się nauczyłem</string>
@@ -189,7 +187,7 @@
     <string name="video_search_pick_categories">Film musi być w dowolnej zaznaczonej kategorii.</string>
     <string name="video_search_section_category_short">Kategoria</string>
     <string name="video_search_kinds_title">Co można szukać</string>
-    <string name="video_search_kinds_summary">Aktorki, tagi, wytwórnie i kategorie tej strony</string>
+    <string name="video_search_kinds_summary">Aktorki, tagi i kategorie tej strony</string>
     <string name="video_search_kinds_help">Rodzaj, którego strona nie ma, nie pokazuje się, gdy wybrana jest tylko ona. Tutaj można to zmienić.</string>
     <string name="video_search_kinds_auto">Samo</string>
     <string name="video_search_kinds_show">Pokaż</string>

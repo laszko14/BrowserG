@@ -31,7 +31,7 @@ class FastFilmsTest {
             most = maxOf(most, now)
             try { page(r, asked.count { it == r.url }).also { onTime(300) } } finally { now-- }
         }, { throw IOException("no data") }, restMs = 200)
-        filler.read(films, { "" }, { needs }, { r, _ -> done += r.url }, { _, line -> log = line })
+        filler.read(films, { needs }, { r, _ -> done += r.url }, { _, line -> log = line })
         Run(done, most, asked, log, filler)
     }
 
@@ -44,24 +44,36 @@ class FastFilmsTest {
 
     @Test fun paceGrowsAndBacksOff() {
         val p = SourcePace()
-        assertEquals(2, p.parallel)
-        repeat(2 * SourcePace.STEP) { p.ok(300) }
+        assertEquals(SourcePace.START to SourcePace.GAP_MS, p.parallel to p.gapMs)
+        repeat((SourcePace.MAX - SourcePace.START) * SourcePace.STEP) { p.ok(300) }
         assertEquals(SourcePace.MAX to SourcePace.GAP_MS, p.parallel to p.gapMs)
         repeat(20) { p.ok(300) }
         assertEquals(SourcePace.MAX to SourcePace.FAST_GAP_MS, p.parallel to p.gapMs)
         p.ok(3_000)
-        assertEquals(3 to SourcePace.GAP_MS, p.parallel to p.gapMs)
+        assertEquals(SourcePace.MAX - 1 to SourcePace.GAP_MS, p.parallel to p.gapMs)
         p.failed()
         assertEquals(1 to SourcePace.SAFE_GAP_MS, p.parallel to p.gapMs)
         repeat(SourcePace.STEP) { p.ok(300) }
         assertEquals(1 to SourcePace.SAFE_GAP_MS / 2, p.parallel to p.gapMs)
     }
 
+    @Test fun paceRemembersWhereTheServerFailed() {
+        val p = SourcePace()
+        repeat(12) { p.ok(300) }
+        // Osiem stron zawodzi razem: to jeden błąd, więc granica spada o połowę, a nie do zera.
+        repeat(8) { p.failed() }
+        assertEquals(4, p.ceiling)
+        repeat(39) { p.ok(300) }
+        assertEquals(4 to 4, p.ceiling to p.parallel)
+        repeat(6) { p.ok(300) }
+        assertEquals(5 to 5, p.ceiling to p.parallel)
+    }
+
     @Test fun oneLostConnectionSlowsOnlyALittle() {
         val p = SourcePace()
         repeat(30) { p.ok(200) }
         p.failed(lost = true)
-        assertEquals(2 to SourcePace.LOST_GAP_MS, p.parallel to p.gapMs)
+        assertEquals(Triple(4, SourcePace.LOST_GAP_MS, SourcePace.MAX), Triple(p.parallel, p.gapMs, p.ceiling))
         p.failed(lost = true)
         assertEquals(1 to SourcePace.SAFE_GAP_MS, p.parallel to p.gapMs)
     }
@@ -80,7 +92,8 @@ class FastFilmsTest {
         assertEquals(films.map { it.url }.toSet(), r.done.toSet())
         assertEquals(listOf(1, 2, 2), listOf("-2/", "-3/", "-4/").map { e -> r.asked.count { it.endsWith(e) } })
         val refused = run((1..30).map { film(it) }) { _, _ -> FetchedBytes(429, "", ByteArray(0)) }
-        assertEquals(2, refused.asked.size)
+        // Pierwsza strona idzie sama, potem trzy coraz dłuższe przerwy, każda po jednej próbie.
+        assertEquals(1 + FilmFiller.MAX_RESTS, refused.asked.size)
         assertEquals(1, run((1..30).map { film(it) }) { _, _ -> FetchedBytes(403, "", ByteArray(0)) }.asked.size)
         // Po jednej prośbie o przerwę czytanie idzie dalej i żaden film nie przepada.
         val busy = run(films) { f, n -> if (f.url.endsWith("-2/") && n == 1) FetchedBytes(429, "", ByteArray(0)) else html(f) }
@@ -91,7 +104,7 @@ class FastFilmsTest {
 
     @Test fun skipsPagesThatGiveNothing() {
         val r = run((1..30).map { film(it) }, setOf(FilmField.PEOPLE)) { f, _ -> delay(20); html(f) }
-        assertTrue(r.log, r.asked.size in 6..10)
+        assertTrue(r.log, r.asked.size in 6..6 + SourcePace.MAX)
         assertFalse(r.filler.mayGive("a", setOf(FilmField.PEOPLE)))
         assertTrue(r.filler.mayGive("a", setOf(FilmField.PEOPLE, FilmField.TAGS)))
     }
@@ -99,7 +112,7 @@ class FastFilmsTest {
     @Test fun singleNameNeedsPeopleOnly() {
         val row = ResultRow(film(1, title = "Anna na plaży", tags = listOf("lato")))
         assertEquals(setOf(FilmField.PEOPLE), FilmQueue.needs(row, request("aktorka:Anna #lato")))
-        assertTrue(FilmField.DESCRIPTION in FilmQueue.needs(row, request("aktorka:\"Anna Nowak\" #lato")))
+        assertEquals(setOf(FilmField.PEOPLE, FilmField.TAGS, FilmField.CATEGORIES), FilmQueue.needs(row, request("aktorka:\"Anna Nowak\" #lato")))
         val section = ResultRow(film(1, title = "Anna na plaży", tags = listOf("lato")).copy(sections = setOf(0)))
         assertTrue(FilmField.TAGS in FilmQueue.needs(section, request("aktorka:Anna #zima")))
         // Samo imię w tytule nie potwierdza osoby.
@@ -119,7 +132,7 @@ class FastFilmsTest {
         assertEquals(listOf(Proof.FIELD, Proof.FIELD, Proof.FIELD, Proof.UNSURE, Proof.UNSURE), listOf(proof("plaża", "Plaża nocą"), proof("party", "Beach Parties"), proof("beachparty", "Beach Party"), proof("plaża nocą", "Plaża"), proof("art", "Party")))
         val store = FilmStore(File(""))
         store.putSections("a", listOf(SectionAddress(SectionKind.TAG, "Rock & Roll", "https://a.pl/category/rock-and-roll-12/"), SectionAddress(SectionKind.TAG, "Lato", "https://a.pl/tag/77/")))
-        fun tags(own: String, asked: String) = store.labels(film(1, tags = listOf(own)), listOf(asked), false).tags
+        fun tags(own: String, asked: String) = store.labels(film(1, tags = listOf(own)), listOf(asked)).tags
         assertEquals(listOf("rock and roll", "Rock & Roll"), tags("rock and roll", "Rock & Roll"))
         assertEquals(listOf("Rock & Roll", "rock and roll"), tags("Rock & Roll", "rock and roll"))
         assertEquals(listOf("lato"), tags("lato", "Rock & Roll"))
@@ -131,11 +144,10 @@ class FastFilmsTest {
         assertNull(WordPressFilms.root(head, "https://b.pl/film-1/"))
         assertNull(WordPressFilms.root("<html></html>", "https://a.pl/film-1/"))
         assertEquals(listOf("film-1", "film-2", "", "", ""), listOf("https://a.pl/film-1/", "https://a.pl/x/film-2?a=1", "https://a.pl/", "https://a.pl/77/", "https://a.pl/film.html").map { WordPressFilms.slug(it) })
-        val post = WordPressFilms.Post("", listOf("post-5", "type-post", "format-video", "category-uncategorized", "category-na-zywo", "tag-lato", "actors-anna-nowak"), "<p>Długi spacer po plaży o świcie.</p>")
-        val info = WordPressFilms.info(post, "Spacer numer 1", listOf("a.pl"))
+        val post = WordPressFilms.Post("", listOf("post-5", "type-post", "format-video", "category-uncategorized", "category-na-zywo", "tag-lato", "actors-anna-nowak"))
+        val info = WordPressFilms.info(post, "Spacer numer 1")
         assertEquals(listOf(listOf("lato"), listOf("na zywo"), listOf("anna nowak")), listOf(info.tags.names, info.categories.names, info.people.names))
         assertEquals(1 to 1, info.tags.sure to info.categories.sure)
-        assertTrue(info.description.isNotEmpty())
     }
 
     @Test fun failedPatternGivesWayToTheOther() {
@@ -144,10 +156,49 @@ class FastFilmsTest {
         assertEquals("https://a.pl/category/{name}/", s.template)
     }
 
-    @Test fun cutExcerptIsNotTheWholeDescription() {
-        fun post(excerpt: String, content: String = "") = WordPressFilms.Post("", emptyList(), excerpt, content)
-        assertEquals(listOf(true, true, true, false, false), listOf(post("<p>Długi spacer po [&hellip;]</p>\n"), post("<p>Długi spacer…</p>"), post("Długi spacer&hellip; <a href=\"x\">Czytaj</a></p>"), post("<p>Długi… spacer.</p>"), post("<p>Długi [&hellip;]</p>", "<p>Długi spacer po plaży</p>")).map { it.cut })
-        assertEquals("Długi spacer po plaży z hamulcem", WordPressFilms.info(post("<p>Długi spacer po [&hellip;]</p>", "<p>Długi spacer po plaży z hamulcem</p>"), "x", emptyList()).description)
-        assertTrue(",content&" in WordPressFilms.address("r", listOf("a"), true) && "content" !in WordPressFilms.address("r", listOf("a")))
+    @Test fun wordPressAsksInShortBatches() {
+        val films = (1..200).map { film(it) } + film(1).copy(url = "https://a.pl/77/")
+        assertEquals(listOf(90, 90, 20), WordPressFilms.batches(films).map { it.size })
+        val long = (1..60).map { film(it).copy(url = "https://a.pl/" + "x".repeat(200) + "-$it/") }
+        val parts = WordPressFilms.batches(long)
+        assertTrue(parts.all { p -> p.sumOf { WordPressFilms.slug(it.url).length + 1 } <= WordPressFilms.MAX_ADDRESS })
+        assertEquals(long, parts.flatten())
+        assertEquals("r/wp/v2/posts?per_page=100&_fields=link,class_list,date,date_gmt&slug=a,b", WordPressFilms.address("r", listOf("a", "b")))
+        assertTrue(WordPressFilms.batches(emptyList()).isEmpty())
+    }
+
+    /** Dwa tysiące filmów z WordPressa: jedna otwarta strona i dwadzieścia kilka krótkich zapytań. */
+    @Test fun thousandsOfFilmsNeedFewRequests() = runBlocking {
+        val films = (1..2000).map { film(it) }
+        val store = FilmStore(File(""))
+        var opened = 0
+        var asked = 0
+        var now = 0
+        var most = 0
+        val filler = FilmFiller(store, { r, _ ->
+            opened++
+            FetchedBytes(200, "text/html", "<html><head><title>${r.title}</title><link rel='https://api.w.org/' href='https://a.pl/wp-json/' /></head><body><a href=\"/tag/lato/\">lato</a></body></html>".toByteArray())
+        }, { url ->
+            asked++
+            most = maxOf(most, ++now)
+            delay(5)
+            now--
+            FetchedBytes(200, "application/json", url.substringAfter("slug=").split(',').joinToString(",", "[", "]") { "{\"link\":\"https://a.pl/$it/\",\"class_list\":[\"tag-lato\",\"category-morze\"]}" }.toByteArray())
+        })
+        val done = HashSet<String>()
+        filler.read(films, { setOf(FilmField.TAGS, FilmField.CATEGORIES) }, { r, _ -> done += r.url }, { _, _ -> })
+        assertEquals(2000, done.size)
+        assertEquals(listOf(1, 23, WordPressFilms.PARALLEL), listOf(opened, asked, most))
+        assertEquals(listOf("lato") to listOf("morze"), store.labels(films[1500], emptyList()).let { it.tags to it.categories })
+    }
+
+    @Test fun nextPortionRemembersTheSite() = runBlocking {
+        var now = 0
+        var most = 0
+        val filler = FilmFiller(FilmStore(File("")), { r, onTime -> most = maxOf(most, ++now); delay(300); now--; onTime(300); html(r) }, { throw IOException("no data") })
+        filler.read((1..40).map { film(it) }, { setOf(FilmField.TAGS) }, { _, _ -> }, { _, _ -> })
+        most = 0
+        filler.read((41..60).map { film(it) }, { setOf(FilmField.TAGS) }, { _, _ -> }, { _, _ -> })
+        assertEquals("druga partia od razu pełnym tempem", SourcePace.MAX, most)
     }
 }

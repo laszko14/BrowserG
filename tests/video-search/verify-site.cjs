@@ -24,7 +24,7 @@ const pages = {
     <form action="/login"><input type="text" name="q"><input type="password"></form><form action="/szukaj/" role="search"><input type="search" name="w"></form></body>`,
   '/models/': `<body><nav><a href="/kontakt/">Kontakt</a></nav>${names.map((n) => `<a href="/models/${slug(n)}/"><img alt="${n}" src="x.jpg"></a>`).join('')}</body>`,
   '/js/': `<body><input placeholder="Szukaj"><script>document.querySelector('input').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();location.href='/find/'+encodeURIComponent(this.value);}});</script></body>`,
-  '/lista': `<body><div id="lista">${odd}</div><p><span class="dalej" onclick="window.klik=(window.klik||0)+1">Więcej</span></p><a href="/lista?strona=2" class="prz">»</a><a href="/models/ewa-lis/">Ewa Lis</a><a href="/studios/dobra-wytwornia/">Dobra Wytwórnia</a><div class="film-opis duzy"><p><b class="slowo">Długi</b> spacer brzegiem wody, a potem ognisko.</p></div></body>`,
+  '/lista': `<body><div id="lista">${odd}</div><p><span class="dalej" onclick="window.klik=(window.klik||0)+1">Więcej</span></p><a href="/lista?strona=2" class="prz">»</a><a href="/models/ewa-lis/">Ewa Lis</a><a href="/categories/spacery/">Spacery</a><div class="film-opis duzy"><p><b class="slowo">Długi</b> spacer brzegiem wody, a potem ognisko.</p></div></body>`,
 };
 
 (async () => {
@@ -40,7 +40,7 @@ const pages = {
   const home = await run('home');
   check('strona główna', home, {
     ok: true, url: `${O}/`, origin: O, platform: 'wp', api: `${O}/wp-json/`, osd: `${O}/osd.xml`, action: `${O}/?s={q}`, input: true,
-    index: { p: [`${O}/models/`], t: [`${O}/tags/`], s: [`${O}/wytw%C3%B3rnie/`], g: [`${O}/categories/`], c: [`${O}/channels/`] },
+    index: { p: [`${O}/models/`], t: [`${O}/tags/`], g: [`${O}/categories/`] },
   });
   check('wysłanie', (await run('submit:dwa slowa')).ok, true);
   await page.waitForURL('**/szukaj/**', { timeout: 5000 }).catch(() => {});
@@ -64,10 +64,8 @@ const pages = {
   const link = await tap('next', '.prz');
   const person = await tap('person', 'a[href*="models"]');
   check('wskazana osoba', [person.ok, person.href, person.text], [true, `${O}/models/ewa-lis/`, 'Ewa Lis']);
-  const studio = await tap('studio', 'a[href*="studios"]');
-  check('wskazana wytwórnia', [studio.ok, studio.href], [true, `${O}/studios/dobra-wytwornia/`]);
-  const desc = await tap('desc', '.slowo');
-  check('wskazany opis', [desc.ok, desc.sel], [true, 'div.film-opis.duzy']);
+  const category = await tap('category', 'a[href*="categories"]');
+  check('wskazana kategoria', [category.ok, category.href], [true, `${O}/categories/spacery/`]);
   check('adres się nie zmienił', page.url(), `${O}/lista`);
   check('koniec wskazywania', (await pick('')).picked, null);
 

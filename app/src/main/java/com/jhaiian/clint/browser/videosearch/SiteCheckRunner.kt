@@ -79,10 +79,8 @@ internal class SiteChecker(
                         CheckStep.FILMS -> films()
                         CheckStep.PAGES -> pages()
                         CheckStep.VIDEO -> video()
-                        CheckStep.DESCRIPTION -> description()
                         CheckStep.DATE -> dates()
                         CheckStep.PERSON -> section(step, SectionKind.PERSON)
-                        CheckStep.STUDIO -> section(step, SectionKind.STUDIO)
                         CheckStep.TAG -> section(step, SectionKind.TAG)
                         CheckStep.CATEGORY -> category()
                         CheckStep.COMBINE -> combine()
@@ -101,7 +99,7 @@ internal class SiteChecker(
                 }
             }
             // Jeden film nie pokaże, co jest menu, więc nie dowodzi też, czego strona nie podaje.
-            facts?.takeIf { it.films > 1 }?.let { SiteFieldsStore.save(prefs, source.id, SiteFields(System.currentTimeMillis(), listed, it.fields, it.channelsAreStudios)) }
+            facts?.takeIf { it.films > 1 }?.let { SiteFieldsStore.save(prefs, source.id, SiteFields(System.currentTimeMillis(), listed, it.fields)) }
             closed = true
         } finally {
             tab.close()
@@ -271,29 +269,22 @@ internal class SiteChecker(
             filmLinks = links()
             filmIndex = site("home").optJSONObject("index")
         }
-        val pick = SiteProfileStore.hint(prefs, source.id)?.optString("desc").orEmpty()
         val infos = films.mapNotNull { film ->
             delay(PAUSE_MS)
             val url = film.optString("u")
             val page = try { GeckoFetch.get(url, "$origin/", LightWork.MAX_PAGE_BYTES, truncate = true) } catch (e: CancellationException) { throw e } catch (e: Throwable) { return@mapNotNull null }
             if (page.code == 429) throw Halt(CheckStatus.UNCHECKED, Note(CheckNote.TOO_MANY))
-            if (page.code !in 200..299) null else withContext(Dispatchers.Default) { FilmReader.read(LightWork.text(page), film.optString("t"), name, source.host, pick) }
+            if (page.code !in 200..299) null else withContext(Dispatchers.Default) { FilmReader.read(LightWork.text(page), film.optString("t")) }
         }
         if (infos.isEmpty()) return set(CheckStep.VIDEO, CheckStatus.UNCHECKED, Note(CheckNote.NO_ANSWER))
         val f = FilmFacts(infos).also { facts = it }
-        tab.note("films compared=${f.films} durations=${f.durations} desc=${f.descriptions} " + SectionKind.entries.joinToString(" ") { "$it=${f.count(it)}" } + " channels=${f.channelsAreStudios}")
+        tab.note("films compared=${f.films} durations=${f.durations} " + SectionKind.entries.joinToString(" ") { "$it=${f.count(it)}" })
         val anything = f.fields.isNotEmpty()
         val notes = listOfNotNull(
             Note(CheckNote.VIDEO_DURATIONS, f.durations, f.films).takeIf { f.durations > 0 }, Note(CheckNote.VIDEO_NO_DURATION).takeIf { f.durations == 0 && anything },
             Note(CheckNote.VIDEO_NOTHING).takeIf { f.durations == 0 && !anything }, Note(CheckNote.VIDEO_COMPARED, f.films)
         )
         set(CheckStep.VIDEO, if (f.durations > 0) CheckStatus.OK else if (anything) CheckStatus.PART else CheckStatus.NONE, *notes.toTypedArray())
-    }
-
-    private fun description() {
-        val f = facts ?: return set(CheckStep.DESCRIPTION, CheckStatus.UNCHECKED, Note(CheckNote.NOT_REACHED))
-        if (f.descriptions == 0) set(CheckStep.DESCRIPTION, CheckStatus.NONE, Note(CheckNote.DESCRIPTION_NONE))
-        else set(CheckStep.DESCRIPTION, CheckStatus.OK, Note(CheckNote.DESCRIPTION_OK, f.descriptions, f.films))
     }
 
     /** Data dodania na liście i na stronach filmów. */
@@ -317,15 +308,12 @@ internal class SiteChecker(
         SectionKind.PERSON -> VideoSearchPrefs.strings(item.optJSONArray("a"))
         SectionKind.TAG -> VideoSearchPrefs.strings(item.optJSONArray("k"))
         SectionKind.CATEGORY -> VideoSearchPrefs.strings(item.optJSONArray("y"))
-        SectionKind.STUDIO -> StudioNames.clean(
-            VideoSearchPrefs.strings(item.optJSONArray("w")).ifEmpty { if (facts?.channelsAreStudios == true) VideoSearchPrefs.strings(item.optJSONArray("c")) else emptyList() }, name, source.host)
     }
 
-    /** Adresy spisów: ze strony głównej i ze strony filmu. Spis kanałów tylko z dowodem, że to wytwórnie. */
+    /** Adresy spisów: ze strony głównej i ze strony filmu. */
     private fun indexUrls(kind: SectionKind): List<String> {
         fun urls(o: JSONObject?, key: String) = o?.optJSONArray(key).let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) } }
-        val keys = listOfNotNull(kind.key, "c".takeIf { kind == SectionKind.STUDIO && facts?.channelsAreStudios == true })
-        return keys.flatMap { urls(home.optJSONObject("index"), it) + urls(filmIndex, it) }.distinctBy { PagePatterns.canonical(it) }
+        return (urls(home.optJSONObject("index"), kind.key) + urls(filmIndex, kind.key)).distinctBy { PagePatterns.canonical(it) }
     }
 
     /** Gdzie strona podaje nazwy: przy filmach na liście i na stronach filmów. */

@@ -28,8 +28,8 @@ class SettingsPageTest {
     }
 
     @Test fun summaryGroupsStepsByResult() {
-        val s = SiteSummary.of(listOf(CheckResult(CheckStep.ENTRY, CheckStatus.OK), CheckResult(CheckStep.DATE, CheckStatus.NONE), CheckResult(CheckStep.STUDIO, CheckStatus.PART), CheckResult(CheckStep.TAG, CheckStatus.FAIL), CheckResult(CheckStep.SPEED, CheckStatus.UNCHECKED)))
-        assertEquals(SiteSummary(listOf(CheckStep.DATE), listOf(CheckStep.STUDIO), listOf(CheckStep.TAG), listOf(CheckStep.SPEED)), s)
+        val s = SiteSummary.of(listOf(CheckResult(CheckStep.ENTRY, CheckStatus.OK), CheckResult(CheckStep.DATE, CheckStatus.NONE), CheckResult(CheckStep.CATEGORY, CheckStatus.PART), CheckResult(CheckStep.TAG, CheckStatus.FAIL), CheckResult(CheckStep.SPEED, CheckStatus.UNCHECKED)))
+        assertEquals(SiteSummary(listOf(CheckStep.DATE), listOf(CheckStep.CATEGORY), listOf(CheckStep.TAG), listOf(CheckStep.SPEED)), s)
         assertFalse(s.allGood)
         assertTrue(SiteSummary.of(listOf(CheckResult(CheckStep.ENTRY, CheckStatus.OK))).allGood)
     }

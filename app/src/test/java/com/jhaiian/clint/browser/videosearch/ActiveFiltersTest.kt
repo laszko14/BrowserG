@@ -8,12 +8,12 @@ import org.junit.Test
 class ActiveFiltersTest {
     private val view = ViewFilter(minSec = 600, maxSec = 1800, excluded = " zwiastun ", onlyKnownDuration = true, severalSites = true)
 
-    private fun of(view: ViewFilter = ViewFilter(), merged: Boolean = true) = ActiveFilter.of(listOf("Studio"), listOf("Podróże"), listOf("plaża"), listOf("mor"), listOf("zima"), view, merged)
+    private fun of(view: ViewFilter = ViewFilter(), merged: Boolean = true) = ActiveFilter.of(listOf("Podróże"), listOf("plaża"), listOf("mor"), listOf("zima"), view, merged)
 
-    @Test fun `bez filtrow lista jest pusta`() = assertTrue(ActiveFilter.of(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), ViewFilter(), true).isEmpty())
+    @Test fun `bez filtrow lista jest pusta`() = assertTrue(ActiveFilter.of(emptyList(), emptyList(), emptyList(), emptyList(), ViewFilter(), true).isEmpty())
 
     @Test fun `kazdy filtr ma swoja etykiete a ukrywajace sa na koncu`() = assertEquals(
-        listOf(ActiveFilter.Studio("Studio"), ActiveFilter.Category("Podróże"), ActiveFilter.Tag("plaża"), ActiveFilter.Word("mor"), ActiveFilter.Duration(10, 30), ActiveFilter.KnownDuration,
+        listOf(ActiveFilter.Category("Podróże"), ActiveFilter.Tag("plaża"), ActiveFilter.Word("mor"), ActiveFilter.Duration(10, 30), ActiveFilter.KnownDuration,
             ActiveFilter.SeveralSites, ActiveFilter.HiddenTag("zima"), ActiveFilter.WithoutWords("zwiastun")), of(view))
 
     @Test fun `bez laczenia filmow filtr dwoch stron sie nie liczy`() = assertFalse(ActiveFilter.SeveralSites in of(view, merged = false))

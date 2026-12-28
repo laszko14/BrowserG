@@ -2,7 +2,6 @@ package com.jhaiian.clint.browser.videosearch
 
 /** Jeden włączony filtr gotowej listy: tyle etykiet stoi pod polem i taką liczbę pokazuje przycisk „Filtry”. */
 internal sealed interface ActiveFilter {
-    data class Studio(val name: String) : ActiveFilter
     data class Category(val name: String) : ActiveFilter
     data class Tag(val name: String) : ActiveFilter
     data class Word(val stored: String) : ActiveFilter
@@ -15,8 +14,7 @@ internal sealed interface ActiveFilter {
 
     companion object {
         /** [merged]: bez łączenia filmów „na dwóch stronach” nic nie zmienia, więc się nie liczy. */
-        fun of(studios: List<String>, categories: List<String>, tags: List<String>, words: List<String>, hidden: List<String>, view: ViewFilter, merged: Boolean): List<ActiveFilter> = buildList {
-            studios.forEach { add(Studio(it)) }
+        fun of(categories: List<String>, tags: List<String>, words: List<String>, hidden: List<String>, view: ViewFilter, merged: Boolean): List<ActiveFilter> = buildList {
             categories.forEach { add(Category(it)) }
             tags.forEach { add(Tag(it)) }
             words.forEach { add(Word(it)) }
@@ -27,13 +25,13 @@ internal sealed interface ActiveFilter {
             if (view.excluded.isNotBlank()) add(WithoutWords(view.excluded.trim()))
         }
 
-        /** Filtry listy bez [gone]; tagi, kategorie i wytwórnie są trzymane osobno, więc ich nie dotyczy. */
+        /** Filtry listy bez [gone]; tagi i kategorie są trzymane osobno, więc ich nie dotyczy. */
         fun without(view: ViewFilter, gone: ActiveFilter): ViewFilter = when (gone) {
             is Duration -> view.copy(minSec = 0, maxSec = 0)
             is WithoutWords -> view.copy(excluded = "")
             KnownDuration -> view.copy(onlyKnownDuration = false)
             SeveralSites -> view.copy(severalSites = false)
-            is Studio, is Category, is Tag, is Word, is HiddenTag -> view
+            is Category, is Tag, is Word, is HiddenTag -> view
         }
     }
 }

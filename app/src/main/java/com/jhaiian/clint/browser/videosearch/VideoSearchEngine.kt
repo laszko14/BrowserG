@@ -870,18 +870,25 @@ internal class VideoSearchEngine(
             learned != null -> listOf(learned.mode) + (base - learned.mode)
             else -> base
         }
-        // Sprawdzony wzorzec adresu: następna strona pobiera się równolegle z tą.
+        // Sprawdzony wzorzec adresu: następne strony pobierają się równolegle z tą, z każdą stroną o jedną więcej, najwyżej [MAX_AHEAD].
         fun startAhead(mode: PagingMode, pattern: PagePattern?, target: String) {
-            if (c.ahead.keys.any { it != PagePatterns.canonical(target) }) {
+            val following = if (pattern == null) emptyList() else (1..minOf(next - 1, MAX_AHEAD)).map { it to pattern.urlFor(next + it, c.query) }
+            val expected = following.mapTo(hashSetOf(PagePatterns.canonical(target))) { PagePatterns.canonical(it.second) }
+            if (c.ahead.keys.any { it !in expected }) {
                 c.aheadMissed = true
                 c.ahead.values.forEach { it.cancel() }
                 c.ahead.clear()
             }
-            if (pattern == null || c.aheadMissed || c.checkedPage != null || next + 1 > pages || c.found + c.lastAdded >= limitTotal || !VideoSearchPrefs.twoPages(prefs)) return
+            if (pattern == null || c.aheadMissed || c.checkedPage != null || !VideoSearchPrefs.twoPages(prefs)) return
             if ((c.mode != mode && learned?.mode != mode) || (c.patternUnverified && next == 2)) return
-            val url = pattern.urlFor(next + 1, c.query)
-            if (PagePatterns.canonical(url).let { it != PagePatterns.canonical(target) && it !in c.visited }) c.ahead[PagePatterns.canonical(url)] = scope.async {
-                try { fetchRaw(t, url) } catch (e: CancellationException) { throw e } catch (e: Exception) { JSONObject().put("error", e.javaClass.simpleName) }
+            for ((step, url) in following) {
+                // Dalsze strony tylko wtedy, gdy zmieszczą się w limitach wyników i stron.
+                if (next + step > pages || c.found + c.lastAdded * step >= limitTotal) break
+                val key = PagePatterns.canonical(url)
+                if (key == PagePatterns.canonical(target) || key in c.visited || key in c.ahead) continue
+                c.ahead[key] = scope.async {
+                    try { fetchRaw(t, url) } catch (e: CancellationException) { throw e } catch (e: Exception) { JSONObject().put("error", e.javaClass.simpleName) }
+                }
             }
         }
         var applicable = false
@@ -1232,7 +1239,6 @@ internal class VideoSearchEngine(
         val hinted = ArrayList<SearchResult>()
         // Przy „nic nie znaleziono” strona podsuwa inne filmy; liczą się tylko z własnym dowodem.
         val offered = asked == null && c.entry == null && data.optBoolean("none") && (0 until items.length()).none { i -> items.optJSONObject(i)?.optString("t").orEmpty().let { VideoSearchMatcher.hasAll(c.query, it) || NameMatcher.title(c.query, it) != NameFit.NO } }
-        val channels = SiteFieldsStore.get(prefs, c.source.id).channels
         val proves = extra?.proves.orEmpty()
         val catalog = SiteCatalogs.get(c.source.id)
         val ownList = ResultFilter.mostlyOwn((0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("u")?.takeIf { u -> u.isNotEmpty() } }, c.source.host)
@@ -1257,32 +1263,31 @@ internal class VideoSearchEngine(
             fresh++
             val position = if (o.optInt("g") > 0) 0 else if (asked != null) SearchResult.UNRANKED else { c.position++; if (c.source.trustOrder) c.position else SearchResult.UNRANKED }
             val people = VideoSearchPrefs.strings(o.optJSONArray("a"))
-            val studios = studiosOf(o, c.source, channels)
-            val tags = VideoSearchPrefs.strings(o.optJSONArray("k")).filter { t -> studios.none { StudioNames.same(it, t) } }
+            val tags = VideoSearchPrefs.strings(o.optJSONArray("k"))
             val categories = VideoSearchPrefs.strings(o.optJSONArray("y")).let { catalog?.withParents(it) ?: it }
             if (c.request.sorted) {
                 val side = o.optInt("g") > 0 || offered
                 val sections = if (side) emptySet() else proves + c.members[key].orEmpty()
-                val judged = c.request.judge(title, people, labelsFor(c, tags, categories), sections, side, studios, categories = categories)
+                val judged = c.request.judge(title, people, labelsFor(c, tags, categories), sections, side, categories = categories)
                 if (extra?.member == true && judged?.proof?.confirmed != true) {
                     // Sama kategoria nie mówi, że film pasuje; przyda się, gdy trafi on na listę inną drogą.
                     if (side || !c.members.getOrPut(key) { HashSet() }.addAll(proves)) fresh--
                     continue
                 }
                 if (judged == null) { c.seen += key; continue }
-                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, studios, sections, hinted = extra?.hint == true, added = dates[i], categories = categories)
+                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, sections, hinted = extra?.hint == true, added = dates[i], categories = categories)
                 c.known[key] = KnownVideo(result, side, false).also { it.sections += sections }
                 candidates += key to result
                 continue
             }
-            var score = maxOf(VideoSearchMatcher.score(c.query, title), c.request.fieldScore(title, people, tags + categories, studios))
+            var score = maxOf(VideoSearchMatcher.score(c.query, title), c.request.fieldScore(title, people, tags + categories))
             // Boczne listy (polecane, podobne) są mniej wiarygodne niż główna lista wyników strony.
             if (o.optInt("g") > 0) score -= 0.15f * o.optInt("g").coerceAtMost(2)
             if (score < threshold) {
                 c.seen += key
                 continue
             }
-            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, studios = studios, added = dates[i], categories = categories)
+            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, added = dates[i], categories = categories)
         }
         c.lastJunk = junk
         if (hinted.isNotEmpty()) listener.onUpdate(hinted)
@@ -1313,7 +1318,7 @@ internal class VideoSearchEngine(
         var confirmed = 0
         for (k in raised) {
             val old = k.result
-            val judged = c.request.judge(old.title, old.people, labelsFor(c, old.tags, old.categories), k.sections, k.side, old.studios, categories = old.categories) ?: continue
+            val judged = c.request.judge(old.title, old.people, labelsFor(c, old.tags, old.categories), k.sections, k.side, categories = old.categories) ?: continue
             if (judged.proof == old.proof || !judged.proof.confirmed || old.proof.confirmed) {
                 // Dział jest dowodem na potem: resztę warunków może potwierdzić strona filmu.
                 k.result = old.copy(sections = k.sections.toSet())
@@ -1358,10 +1363,6 @@ internal class VideoSearchEngine(
         val own = FilmField.TAGS in fields.list || FilmField.TAGS in fields.film || SiteCatalogs.get(c.source.id)?.has(SectionKind.TAG) == true || template.isNotEmpty() && !SectionPatterns.borrowed(template, SectionKind.TAG)
         return SearchRequest.tagLabels(tags, categories, own)
     }
-
-    /** Wytwórnie kafelka [o]; [channels]: także z działów „channels”. */
-    private fun studiosOf(o: JSONObject, source: SearchSource, channels: Boolean): List<String> =
-        StudioNames.clean(VideoSearchPrefs.strings(o.optJSONArray("w")).ifEmpty { if (channels) VideoSearchPrefs.strings(o.optJSONArray("c")) else emptyList() }, source.name, source.host)
 
     /** Działy szukanych nazw i zapytania o pozostałe osoby („Dowolna”), po pierwszej stronie zwykłych wyników [data]. */
     private suspend fun findExtras(t: Tab, c: SourceCursor, listener: SearchListener, data: JSONObject): List<ExtraList> {
@@ -1591,7 +1592,7 @@ internal class VideoSearchEngine(
         // Największa lista na stronie bywa listą polecanych. Potwierdza ją film znany ze zwykłych wyników albo z własnym dowodem.
         x.trusted = (x.member && x.named) || main.any { o ->
             c.known[PagePatterns.canonical(o.optString("u"))]?.side == false ||
-                c.request.judgeOne(x.target, o.optString("t"), VideoSearchPrefs.strings(o.optJSONArray("a")), VideoSearchPrefs.strings(o.optJSONArray("k")), studiosOf(o, c.source, true), categories = VideoSearchPrefs.strings(o.optJSONArray("y"))).confirmed
+                c.request.judgeOne(x.target, o.optString("t"), VideoSearchPrefs.strings(o.optJSONArray("a")), VideoSearchPrefs.strings(o.optJSONArray("k")), categories = VideoSearchPrefs.strings(o.optJSONArray("y"))).confirmed
         }
         // Dział osoby z dokładnie tą nazwą, w którym większość tytułów ją wymienia, to jej lista. Bez tego aktorka z jednym imieniem nie miałaby żadnego dowodu.
         if (!x.trusted && x.kind == null && SectionKind.of(c.request.mode) == SectionKind.PERSON && main.count { NameMatcher.title(x.name, it.optString("t")) != NameFit.NO } * 2 > main.size) x.trusted = true
@@ -1895,7 +1896,9 @@ internal class VideoSearchEngine(
         private const val SECTION_INDEX_PAGES = 3
         private const val SECTION_PAUSE_MS = 500L
         private const val FETCH_TIMEOUT_MS = 15_000L
-        private const val FETCH_POLL_MS = 300L
+        private const val FETCH_POLL_MS = 150L
+        /** Tyle następnych stron wyników pobiera się naraz z bieżącą. */
+        private const val MAX_AHEAD = 4
         private const val SCROLL_RETRY_MS = 5_000L
         private const val LAZY_MIN = 3
         private const val SUBMIT_POLL_MS = 500L

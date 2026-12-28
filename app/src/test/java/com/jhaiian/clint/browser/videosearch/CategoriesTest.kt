@@ -18,7 +18,7 @@ class CategoriesTest {
     // Zapis i kolejność
 
     @Test fun categorySurvivesHistoryAndKeepsItsKind() {
-        val all = chips(PartKind.PERSON to "Anna Nowak", PartKind.TITLE to "spacer", PartKind.STUDIO to "Dobra Wytwórnia", PartKind.CATEGORY to "Nad wodą", PartKind.TAG to "Nad wodą", PartKind.EXCLUDED to "zwiastun")
+        val all = chips(PartKind.PERSON to "Anna Nowak", PartKind.TITLE to "spacer", PartKind.CATEGORY to "Nad wodą", PartKind.TAG to "Nad wodą", PartKind.EXCLUDED to "zwiastun")
         val text = SearchChips.form(all, false).toText()
         assertEquals(all.map { it.key }.toSet(), SearchChips.restore(SearchForm.parse(text)).map { it.key }.toSet())
         val only = SearchChips.form(chips(PartKind.CATEGORY to "Nad wodą", PartKind.TAG to "lato"), false)
@@ -97,7 +97,8 @@ class CategoriesTest {
         assertEquals(c.present, again.present)
         assertEquals(9, again.find(SectionKind.CATEGORY, "MUZYKA")?.count)
         assertEquals(listOf("jazz", "Muzyka"), again.withParents(listOf("jazz")))
-        assertFalse(again.has(SectionKind.STUDIO))
+        assertTrue(again.has(SectionKind.PERSON))
+        assertFalse(again.has(SectionKind.TAG))
         assertTrue(again.fresh(6))
         assertFalse(again.fresh(6 + SiteCatalog.KEEP_MS))
         assertNull(SiteCatalog.parse("{"))
@@ -117,7 +118,7 @@ class CategoriesTest {
         assertEquals(12, c.entries(SectionKind.CATEGORY).size)
         assertEquals("od największej", 12, c.entries(SectionKind.CATEGORY).first().count)
         assertTrue("dział aktorek jest, choć spisu nie odczytano", c.has(SectionKind.PERSON))
-        assertFalse(c.has(SectionKind.STUDIO))
+        assertFalse(c.has(SectionKind.TAG))
     }
 
     @Test fun readsWordPressAndUsesTheTabForScriptedPages() = runBlocking {
@@ -142,16 +143,16 @@ class CategoriesTest {
         fun card(c: SiteCatalog?, fields: SiteFields = SiteFields(), forced: Map<SectionKind, Boolean> = emptyMap()) = SectionKind.entries.associateWith { SiteAbilities.of(it, c, false, fields, now, forced[it]) }
         val checked = card(catalog, SiteFields(now, emptySet(), setOf(FilmField.PEOPLE)))
         assertEquals(listOf(PartKind.PERSON, PartKind.TITLE, PartKind.TAG, PartKind.CATEGORY), KindRules.visible(listOf(checked), started = false))
-        assertEquals(KindAbility(Ability.NO, Ability.NO), checked.getValue(SectionKind.STUDIO))
-        val studioOnFilms = card(catalog, SiteFields(now, emptySet(), setOf(FilmField.STUDIOS)))
-        assertFalse(PartKind.STUDIO in KindRules.visible(listOf(studioOnFilms), started = false))
-        assertTrue("wytwórnia tylko przy filmach: dopiero po wybraniu czegoś innego", PartKind.STUDIO in KindRules.visible(listOf(studioOnFilms), started = true))
+        val noPeople = card(catalog, SiteFields(now, emptySet(), emptySet()))
+        assertEquals(KindAbility(Ability.NO, Ability.NO), noPeople.getValue(SectionKind.PERSON))
+        assertFalse(PartKind.PERSON in KindRules.visible(listOf(noPeople), started = false))
+        assertFalse("aktorki tylko przy filmach: dopiero po wybraniu czegoś innego", checked.getValue(SectionKind.PERSON) == noPeople.getValue(SectionKind.PERSON))
         assertEquals("nic nie wiadomo: wszystko widać", PartKind.FILTERS, KindRules.visible(listOf(card(null)), started = false))
         assertTrue(KindRules.unchecked(PartKind.CATEGORY, listOf(card(null))))
         assertFalse(KindRules.unchecked(PartKind.CATEGORY, listOf(checked)))
         assertFalse(PartKind.CATEGORY in KindRules.visible(listOf(card(catalog, forced = mapOf(SectionKind.CATEGORY to false))), started = true))
-        assertTrue("wystarczy jedna strona", PartKind.STUDIO in KindRules.visible(listOf(checked, card(catalog, forced = mapOf(SectionKind.STUDIO to true))), started = false))
-        val saved = mapOf(SectionKind.STUDIO to true, SectionKind.CATEGORY to false)
+        assertTrue("wystarczy jedna strona", PartKind.PERSON in KindRules.visible(listOf(noPeople, card(catalog, forced = mapOf(SectionKind.PERSON to true))), started = false))
+        val saved = mapOf(SectionKind.PERSON to true, SectionKind.CATEGORY to false)
         assertEquals(saved, SiteAbilities.parseForced(SiteAbilities.encodeForced(saved)))
     }
 
@@ -175,12 +176,12 @@ class CategoriesTest {
 
     @Test fun filmPageGivesCategoriesApartFromTags() {
         val html = "<html><head><title>Spacer nad rzeką</title></head><body><h1>Spacer nad rzeką</h1><div><a href=\"/category/12/koncerty/\" rel=\"tag\">Koncerty</a> <a href=\"/tag/lato/\" rel=\"tag\">lato</a></div></body></html>"
-        val info = FilmReader.read(html, "Spacer nad rzeką", "Strona", "a.example", "")!!
+        val info = FilmReader.read(html, "Spacer nad rzeką")!!
         assertEquals(listOf("Koncerty") to listOf("lato"), info.categories.names to info.tags.names)
         val file = File.createTempFile("films", ".txt").apply { delete() }
         val film = SearchResult("https://a.example/video/spacer-1", "Spacer nad rzeką", "", 0, "s", "S", 1f, proof = Proof.UNSURE)
-        FilmStore(file).apply { FilmFiller.read(this, film, html, ""); save() }
-        val labels = FilmStore(file).apply { load() }.labels(film, emptyList(), false)
+        FilmStore(file).apply { FilmFiller.save(this, film, FilmReader.read(html, film.title)); save() }
+        val labels = FilmStore(file).apply { load() }.labels(film, emptyList())
         assertEquals("po ponownym wczytaniu z dysku", listOf("Koncerty") to listOf("lato"), labels.categories to labels.tags)
     }
 
@@ -188,9 +189,9 @@ class CategoriesTest {
         val file = File.createTempFile("films", ".txt").apply { delete() }
         val film = SearchResult("https://a.example/video/spacer-1", "Spacer nad rzeką", "", 0, "s", "S", 1f, proof = Proof.UNSURE)
         val html = "<html><head><title>Spacer nad rzeką</title></head><body><h1>Spacer nad rzeką</h1><a href=\"/tag/lato/\" rel=\"tag\">lato</a></body></html>"
-        FilmStore(file).apply { FilmFiller.read(this, film, html, ""); save() }
-        // Zapis sprzed kategorii nie ma ostatniej kolumny.
-        file.writeText(file.readLines().joinToString("\n") { l -> if (l.count { it == '\t' } >= 10) l.split('\t').take(10).joinToString("\t") else l })
+        FilmStore(file).apply { FilmFiller.save(this, film, FilmReader.read(html, film.title)); save() }
+        // Zapis sprzed kategorii: wiersz „i” z wytwórniami, kanałami i opisem, bez ostatniej kolumny.
+        file.writeText(file.readLines().joinToString("\n") { l -> if (l.startsWith("j\t")) "i" + l.split('\t').take(5).joinToString("\t").drop(1) + "\t0;\t\tOpis filmu\t\t" else l })
         val store = FilmStore(file).apply { load() }
         assertTrue("stare dane dalej służą", store.known(film, setOf(FilmField.TAGS)))
         assertFalse(store.known(film, setOf(FilmField.CATEGORIES)))

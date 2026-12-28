@@ -8,16 +8,18 @@ import org.json.JSONObject
  * Klasy wpisu (`tag-koncert`, `actors-jan-nowak`) mają wszystkie jego tagi, kategorie i osoby.
  */
 internal object WordPressFilms {
-    const val BATCH = 40
+    /** WordPress oddaje najwyżej 100 wpisów naraz; do każdego zapytania dochodzi jeszcze film wzorcowy. */
+    const val BATCH = 90
+    /** Część serwerów odrzuca adresy dłuższe niż 8 kB. */
+    const val MAX_ADDRESS = 6_000
+    /** Tyle zapytań naraz, gdy pierwsze się udało. */
+    const val PARALLEL = 3
     const val MAX_BYTES = 1_500_000
-    private val CUT = Regex("(?:\\[?(?:…|&hellip;|&#8230;|\\.\\.\\.)]?)\\s*(?:<a\\b.*)?(?:</p>)?\\s*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private const val FIELDS = "link,class_list,date,date_gmt"
     private val LINK = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
 
-    /** Film z odpowiedzi: adres, klasy wpisu i zajawka; [content] tylko wtedy, gdy o nią pytano. */
-    class Post(val link: String, val classes: List<String>, val excerpt: String, val content: String = "", val date: String = "") {
-        /** Zajawka jest ucięta, a całej treści nie znamy. */
-        val cut: Boolean get() = content.isEmpty() && CUT.containsMatchIn(excerpt)
-    }
+    /** Film z odpowiedzi: adres, klasy wpisu i data. */
+    class Post(val link: String, val classes: List<String>, val date: String = "")
 
     /** Adres interfejsu podany w kodzie strony [html]; null, gdy go nie ma albo prowadzi na inny serwer niż [pageUrl]. */
     fun root(html: String, pageUrl: String): String? = LINK.findAll(html).map { DurationReader.attributes(it.value.drop(5).dropLast(1)) }
@@ -28,11 +30,22 @@ internal object WordPressFilms {
     fun slug(url: String): String = url.substringBefore('#').substringBefore('?').substringAfter("://").trimEnd('/').let { if ('/' in it) it.substringAfterLast('/') else "" }
         .takeIf { s -> s.isNotEmpty() && ',' !in s && '.' !in s && s.any { !it.isDigit() } }.orEmpty()
 
-    /** [whole]: razem z pełną treścią wpisów, bo zajawka ma tylko około 55 pierwszych słów opisu. */
-    fun address(root: String, slugs: List<String>, whole: Boolean = false): String = "$root/wp/v2/posts?per_page=100&_fields=link,class_list,excerpt,date,date_gmt${if (whole) ",content" else ""}&slug=" + slugs.joinToString(",")
+    /** Same pola potrzebne do oceny filmu: bez treści i zajawek odpowiedź jest wielokrotnie mniejsza. */
+    fun address(root: String, slugs: List<String>): String = "$root/wp/v2/posts?per_page=100&_fields=$FIELDS&slug=" + slugs.joinToString(",")
 
-    /** Same daty wpisów, gdy resztę danych już znamy: odpowiedź jest wtedy ponad sto razy mniejsza. */
-    fun dates(root: String, slugs: List<String>): String = "$root/wp/v2/posts?per_page=100&_fields=link,date,date_gmt&slug=" + slugs.joinToString(",")
+    /** Dzieli filmy na zapytania; bez filmów, których adres nie ma nazwy wpisu. */
+    fun batches(films: List<SearchResult>): List<List<SearchResult>> {
+        val out = ArrayList<ArrayList<SearchResult>>()
+        var length = 0
+        films.forEach { r ->
+            val size = slug(r.url).length + 1
+            if (size == 1) return@forEach
+            if (out.isEmpty() || out.last().size >= BATCH || length + size > MAX_ADDRESS) { out += ArrayList<SearchResult>(); length = 0 }
+            out.last() += r
+            length += size
+        }
+        return out
+    }
 
     fun date(post: Post): FilmDate? = FilmDates.parse(post.date, FilmDates.today())
 
@@ -45,14 +58,13 @@ internal object WordPressFilms {
                 is JSONObject -> c.keys().asSequence().map { c.optString(it) }.toList()
                 else -> emptyList()
             }
-            Post(o.optString("link"), classes, o.optJSONObject("excerpt")?.optString("rendered").orEmpty(), o.optJSONObject("content")?.optString("rendered").orEmpty(),
-                // Data w UTC; gdy jej nie ma, także zapisana jako same zera, zostaje miejscowa.
-                o.optString("date_gmt").takeIf { it.isNotEmpty() && !it.startsWith("0000") } ?: o.optString("date"))
+            // Data w UTC; gdy jej nie ma, także zapisana jako same zera, zostaje miejscowa.
+            Post(o.optString("link"), classes, o.optString("date_gmt").takeIf { it.isNotEmpty() && !it.startsWith("0000") } ?: o.optString("date"))
         }
     }.getOrDefault(emptyList())
 
     /** Dane filmu [title] z wpisu. */
-    fun info(post: Post, title: String, site: List<String>): FilmInfo {
+    fun info(post: Post, title: String): FilmInfo {
         val names = SectionKind.entries.associateWith { ArrayList<String>() }
         for (c in post.classes) {
             val cut = c.indexOf('-')
@@ -60,7 +72,7 @@ internal object WordPressFilms {
             if (kind != null) names.getValue(kind) += c.substring(cut + 1).replace('-', ' ')
         }
         fun page(kind: SectionKind) = TagReader.clean(names.getValue(kind).filter { it != "uncategorized" }, title).let { PageTags(it, it.size) }
-        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), page(SectionKind.STUDIO), description = listOf(post.content, post.excerpt).map { Descriptions.read(it, title, site) }.maxBy { it.length }, added = date(post), categories = page(SectionKind.CATEGORY))
+        return FilmInfo(page(SectionKind.TAG), page(SectionKind.PERSON), added = date(post), categories = page(SectionKind.CATEGORY))
     }
 
     private fun host(url: String) = url.substringAfter("://", "").substringBefore('/').removePrefix("www.").lowercase()

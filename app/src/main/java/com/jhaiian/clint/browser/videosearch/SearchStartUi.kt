@@ -87,22 +87,21 @@ internal fun SitesLine(c: VideoSearchController, onOpen: () -> Unit) {
     }
 }
 
-/** Pod polem: tagi i wytwórnie znalezionych filmów, podpowiedzi nazw i ostatnie szukania pasujące do wpisanego tekstu. */
+/** Pod polem: tagi i kategorie znalezionych filmów, podpowiedzi nazw i ostatnie szukania pasujące do wpisanego tekstu. */
 @Composable
 internal fun StartList(c: VideoSearchController, onFound: (String) -> Unit, onHistory: (String) -> Unit) {
     val colors = LocalClintColors.current
     val hints = remember(c.query, c.kind, c.chips, c.history) { c.hints() }
-    val found = remember(c.query, c.kind, c.chips, c.tagCounts, c.tagFilter, c.studioCounts, c.studioFilter, c.categoryCounts, c.categoryFilter) { c.resultHints() }
+    val found = remember(c.query, c.kind, c.chips, c.tagCounts, c.tagFilter, c.categoryCounts, c.categoryFilter) { c.resultHints() }
     val site = c.site
     val listed = c.siteHints()
     val history = remember(c.query, c.history) { HistoryPick.matching(c.history, c.query) }
     val kind = hints.firstOrNull()?.kind ?: c.kind ?: PartKind.TAG
     val tint = partColors().getValue(kind)
-    val studio = kind == PartKind.STUDIO
-    val typed = c.query.trim().trimStart('#', '@', '~')
+    val typed = c.query.trim().trimStart('#', '~')
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (found.isNotEmpty()) {
-            item(key = "found") { SheetSection(stringResource(if (studio) R.string.video_search_studios_found else if (kind == PartKind.CATEGORY) R.string.video_search_categories_found else R.string.video_search_tags_found)) }
+            item(key = "found") { SheetSection(stringResource(if (kind == PartKind.CATEGORY) R.string.video_search_categories_found else R.string.video_search_tags_found)) }
             items(found, key = { "found-" + it.key }) { t -> HintRow(t.name, typed, tint, t.count) { onFound(t.name) } }
         }
         if (hints.isNotEmpty()) {
@@ -110,7 +109,6 @@ internal fun StartList(c: VideoSearchController, onFound: (String) -> Unit, onHi
                 SheetSection(stringResource(when {
                     kind == PartKind.PERSON -> R.string.video_search_names_person
                     kind == PartKind.CATEGORY -> R.string.video_search_names_category_recent
-                    studio -> if (found.isEmpty()) R.string.video_search_names_studio else R.string.video_search_studios_other
                     else -> if (found.isEmpty()) R.string.video_search_names_tag else R.string.video_search_tags_other
                 }))
             }
