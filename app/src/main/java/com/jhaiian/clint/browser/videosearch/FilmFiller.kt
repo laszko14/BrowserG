@@ -37,9 +37,12 @@ internal class FilmFiller(
         var sample: Pair<SearchResult, FilmInfo>? = null
         /** Adres interfejsu WordPressa; null, gdy strona go nie ma albo jego odpowiedź nic nie dała. */
         var wordPress: String? = null
-        /** Prośby serwera o przerwę: czekamy coraz dłużej, a po [MAX_RESTS] kończymy. */
+        /** Przerwy z rzędu bez żadnej odpowiedzi pomiędzy: każda jest dłuższa, a po [MAX_RESTS] kończymy. Dopóki filmy dochodzą, przerw może być dowolnie wiele. */
         var rests = 0
+        var restedAt = 0L
         var resumeAt = 0L
+        /** Czy strona oddała już jakikolwiek film. */
+        var answered = false
     }
 
     private class Task(val film: SearchResult) { var tries = 0 }
@@ -63,25 +66,46 @@ internal class FilmFiller(
         var bytes = 0L
         var most = 1
         var skipped = 0
-        // Serwis, który przestał odpowiadać, zostawiamy; jego filmy dalej czekają na wczytanie.
         var brokenInRow = 0
+        // Serwis, który mimo przerw przestał odpowiadać, zostawiamy; jego filmy dalej czekają na wczytanie.
+        var gaveUp = false
+
+        /** Przerwa w czytaniu serwisu; false, gdy było ich już za dużo z rzędu. */
+        fun rest(ms: Long): Boolean {
+            if (source.rests >= if (source.answered) MAX_RESTS else FIRST_RESTS) return false
+            source.restedAt = now()
+            source.resumeAt = now() + minOf(ms shl source.rests++, restMs * MAX_REST_TIMES)
+            brokenInRow = 0
+            notes.merge("rest", 1, Int::plus)
+            return true
+        }
 
         suspend fun open(task: Task) {
             val r = task.film
             var duration: Int? = null
             var retry = false
             var lost = false
+            var refusal = false
+            val began = now()
             val note = try {
-                val answer = page(r) { times += it; pace.ok(it) }
-                if (answer.code in BUSY && (source.rests < MAX_RESTS || now() < source.resumeAt)) {
-                    if (now() >= source.resumeAt) { source.resumeAt = now() + (restMs shl source.rests++); notes.merge("rest", 1, Int::plus) }
+                var took = 0L
+                val answer = page(r) { times += it; took = it }
+                // Odmowa też przychodzi szybko, ale nie znaczy, że serwer nadąża.
+                if (answer.code < 500 && answer.code !in REFUSALS) pace.ok(took)
+                if (answer.code in BUSY && (began < source.resumeAt || rest(restMs))) {
                     pace.failed()
                     queue.addFirst(task)
                     return
                 }
-                if (answer.code in REFUSALS) refused += id
-                if (answer.code < 500) brokenInRow = 0
-                if (answer.code !in 200..299) { retry = answer.code >= 500; "http ${answer.code}" } else {
+                refusal = answer.code in REFUSALS
+                // Strona, która przed chwilą oddawała filmy, odmawia zwykle tylko na chwilę.
+                if (refusal && (answer.code in BUSY || !source.answered)) refused += id
+                if (answer.code < 500 && !refusal) {
+                    brokenInRow = 0
+                    if (began >= source.restedAt) source.rests = 0
+                }
+                if (answer.code !in 200..299) { retry = answer.code >= 500 || refusal; "http ${answer.code}" } else {
+                    source.answered = true
                     bytes += answer.bytes.size
                     val (info, root) = LightWork.read {
                         val html = LightWork.text(answer)
@@ -106,8 +130,15 @@ internal class FilmFiller(
             }
             if (retry && id !in refused) {
                 pace.failed(lost)
-                if (++brokenInRow == MAX_BROKEN) notes["gave up"] = 1
-                if (task.tries++ == 0) { notes.merge("retry", 1, Int::plus); queue.addLast(task); return }
+                // Pobrania zaczęte przed przerwą zawodzą razem z tym, który ją wywołał.
+                if (began < source.restedAt) { queue.addLast(task); return }
+                val burst = ++brokenInRow >= MAX_BROKEN || source.rests > 0
+                if (burst && !rest(restMs / 2) && !gaveUp) {
+                    gaveUp = true
+                    notes["gave up"] = 1
+                    if (refusal) refused += id
+                }
+                if (++task.tries < if (source.restedAt > 0) MAX_TRIES else 2) { notes.merge("retry", 1, Int::plus); queue.addLast(task); return }
             }
             notes.merge(note, 1, Int::plus)
             onDone(r, duration)
@@ -124,8 +155,9 @@ internal class FilmFiller(
             var running = 0
             while (true) {
                 while (finished.tryReceive().isSuccess) running--
-                if (queue.isNotEmpty() && now() < source.resumeAt) delay(source.resumeAt - now())
-                val task = if (id !in refused && brokenInRow < MAX_BROKEN && running < pace.parallel) queue.removeFirstOrNull() else null
+                // Czekamy na zegar, a nie na pobrania w toku: one i tak dopiszą się do kolejki.
+                if (queue.isNotEmpty() && !gaveUp && id !in refused && now() < source.resumeAt) { delay(source.resumeAt - now()); continue }
+                val task = if (id !in refused && !gaveUp && running < pace.parallel) queue.removeFirstOrNull() else null
                 if (task != null) {
                     if (!mayGive(id, store.missing(task.film, needs(task.film)))) { skipped++; continue }
                     running++
@@ -164,7 +196,10 @@ internal class FilmFiller(
         val (sample, known) = source.sample ?: return null
         val asked = part + sample
         val infos = try {
-            val answer = data(WordPressFilms.address(root, asked.map { WordPressFilms.slug(it.url) }.filter { it.isNotEmpty() }))
+            val address = WordPressFilms.address(root, asked.map { WordPressFilms.slug(it.url) }.filter { it.isNotEmpty() })
+            // Jedno chwilowe potknięcie nie może skazać tysięcy filmów na otwieranie po kolei.
+            val first = try { data(address).takeUnless { it.code in BUSY || it.code >= 500 } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            val answer = first ?: run { delay(restMs / 4); data(address) }
             if (answer.code !in 200..299) return null
             LightWork.read {
                 val byUrl = WordPressFilms.parse(String(answer.bytes, Charsets.UTF_8)).associateBy { PagePatterns.canonical(it.link) }
@@ -211,10 +246,16 @@ internal class FilmFiller(
         /** Od tylu filmów opłaca się otworzyć pierwszy osobno, żeby sprawdzić, czy to WordPress. */
         private const val MIN_BATCH = 4
         private const val MIN_ASKED = 2
-        /** Po tylu błędach z rzędu nie otwieramy dalszych filmów serwisu. */
-        const val MAX_BROKEN = 8
-        /** Tyle razy serwer może poprosić o przerwę; każda następna trwa dwa razy dłużej. */
-        const val MAX_RESTS = 3
+        /** Po tylu błędach z rzędu robimy przerwę, bo serwer pewnie ogranicza liczbę pobrań. */
+        const val MAX_BROKEN = 4
+        /** Tyle przerw z rzędu bez żadnej odpowiedzi oznacza, że serwis nie działa; każda następna trwa dwa razy dłużej. */
+        const val MAX_RESTS = 5
+        /** To samo dla serwisu, który nie oddał jeszcze żadnego filmu. */
+        const val FIRST_RESTS = 2
+        /** Najdłuższa przerwa, w wielokrotnościach pierwszej. */
+        private const val MAX_REST_TIMES = 6L
+        /** Tyle razy otwieramy film serwisu, który robi przerwy, bo błąd może nie być winą filmu; bez przerw dwa razy. */
+        private const val MAX_TRIES = MAX_RESTS + 1
         private const val REST_MS = 10_000L
         private val BUSY = setOf(429, 503)
         private fun now() = System.nanoTime() / 1_000_000

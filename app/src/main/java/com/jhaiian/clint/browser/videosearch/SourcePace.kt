@@ -13,6 +13,8 @@ internal class SourcePace {
     /** Do tylu naraz wolno przyspieszyć: połowa tego, przy czym serwer zawiódł; po długiej dobrej passie rośnie. */
     var ceiling = MAX
         private set
+    /** Najkrótszy odstęp, przy którym ten serwer nie odmawia; rośnie po każdym błędzie, a po długiej dobrej passie maleje. */
+    private var floorMs = 0L
     private var best = Long.MAX_VALUE
     private var good = 0
     /** Dobre odpowiedzi od ostatniego błędu. */
@@ -28,17 +30,24 @@ internal class SourcePace {
             gapMs = maxOf(gapMs, GAP_MS)
             return
         }
-        if (calm % RAISE_AFTER == 0 && ceiling < MAX) ceiling++
+        if (calm % RAISE_AFTER == 0) {
+            if (ceiling < MAX) ceiling++
+            floorMs = (floorMs * 3 / 4).takeIf { it > GAP_MS } ?: 0L
+        }
         if (++good < STEP) return
         good = 0
-        if (gapMs > GAP_MS) gapMs = maxOf(GAP_MS, gapMs / 2) else if (parallel < ceiling) parallel++ else gapMs = maxOf(FAST_GAP_MS, gapMs * 2 / 3)
+        val usual = maxOf(GAP_MS, floorMs)
+        if (gapMs > usual) gapMs = maxOf(usual, gapMs / 2) else if (parallel < ceiling) parallel++ else gapMs = maxOf(FAST_GAP_MS, floorMs, gapMs * 2 / 3)
     }
 
     /** Błąd serwera albo kolejny brak odpowiedzi. Pojedyncze zerwane połączenie ([lost]) po dobrej passie to zwykle sieć telefonu, więc zwalniamy tylko trochę. */
     fun failed(lost: Boolean = false) {
         val once = lost && calm >= STEP
         // Kilka stron pobieranych naraz zawodzi razem; to jeden błąd, a nie kilka.
-        if (!once && calm > 0) ceiling = maxOf(1, minOf(ceiling, parallel) / 2)
+        if (!once && calm > 0) {
+            ceiling = maxOf(1, minOf(ceiling, parallel) / 2)
+            floorMs = (floorMs * 2).coerceIn(FIRST_FLOOR_MS, MAX_FLOOR_MS)
+        }
         good = 0
         calm = 0
         if (once) {
@@ -58,6 +67,8 @@ internal class SourcePace {
         const val FAST_GAP_MS = 15L
         const val LOST_GAP_MS = 160L
         const val SAFE_GAP_MS = 800L
+        private const val FIRST_FLOOR_MS = 80L
+        private const val MAX_FLOOR_MS = 1_500L
         /** Po tylu dobrych odpowiedziach z rzędu tempo rośnie o krok. */
         const val STEP = 3
         /** Po tylu dobrych odpowiedziach bez błędu wolno spróbować o jedną stronę więcej naraz. */

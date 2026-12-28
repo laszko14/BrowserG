@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.98 (versionCode 107)
+
+- „Szukaj wideo”: dane filmów wczytują się same do końca listy. Gdy strona po kilkunastu filmach zaczyna odmawiać albo zrywać połączenia, aplikacja robi przerwę, zwalnia i czyta dalej. Wcześniej kończyła i trzeba było klikać „Wczytaj pozostałe filmy”.
+- Przycisk zostaje tylko wtedy, gdy strona nie odpowie po pięciu przerwach z rzędu albo wczytywanie zostało przerwane „×”.
+- Jedno nieudane zapytanie do WordPressa jest ponawiane, zamiast otwierać każdy film osobno.
+
 # 0.9.97 (versionCode 106)
 
 Szybsza i lżejsza wyszukiwarka wideo: aktorki, tytuł, tagi i kategorie.

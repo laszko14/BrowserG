@@ -19,7 +19,7 @@ class FastFilmsTest {
 
     private class Run(val done: List<String>, val most: Int, val asked: List<String>, val log: String, val filler: FilmFiller)
 
-    private fun run(films: List<SearchResult>, needs: Set<FilmField> = setOf(FilmField.TAGS), page: suspend (SearchResult, Int) -> FetchedBytes): Run = runBlocking {
+    private fun run(films: List<SearchResult>, needs: Set<FilmField> = setOf(FilmField.TAGS), restMs: Long = 200, page: suspend (SearchResult, Int) -> FetchedBytes): Run = runBlocking {
         val asked = ArrayList<String>()
         val done = ArrayList<String>()
         var now = 0
@@ -30,15 +30,15 @@ class FastFilmsTest {
             now++
             most = maxOf(most, now)
             try { page(r, asked.count { it == r.url }).also { onTime(300) } } finally { now-- }
-        }, { throw IOException("no data") }, restMs = 200)
+        }, { throw IOException("no data") }, restMs = restMs)
         filler.read(films, { needs }, { r, _ -> done += r.url }, { _, line -> log = line })
         Run(done, most, asked, log, filler)
     }
 
     @Test fun deadSiteDoesNotHoldTheRest() {
         val r = run((1..30).map { film(it) }) { _, _ -> throw IOException("lost") }
-        // Kilka pobrań mogło już trwać, gdy uzbierało się tyle błędów.
-        assertTrue(r.asked.size in FilmFiller.MAX_BROKEN..FilmFiller.MAX_BROKEN + SourcePace.MAX)
+        // Kilka pobrań mogło już trwać, gdy uzbierało się tyle błędów; potem po jednej próbie na przerwę.
+        assertTrue("${r.asked.size}", r.asked.size in FilmFiller.MAX_BROKEN..FilmFiller.MAX_BROKEN + SourcePace.MAX + FilmFiller.FIRST_RESTS)
         assertTrue("gave up" in r.log && r.filler.refused.isEmpty())
     }
 
@@ -92,14 +92,56 @@ class FastFilmsTest {
         assertEquals(films.map { it.url }.toSet(), r.done.toSet())
         assertEquals(listOf(1, 2, 2), listOf("-2/", "-3/", "-4/").map { e -> r.asked.count { it.endsWith(e) } })
         val refused = run((1..30).map { film(it) }) { _, _ -> FetchedBytes(429, "", ByteArray(0)) }
-        // Pierwsza strona idzie sama, potem trzy coraz dłuższe przerwy, każda po jednej próbie.
-        assertEquals(1 + FilmFiller.MAX_RESTS, refused.asked.size)
+        // Pierwsza strona idzie sama, potem dwie coraz dłuższe przerwy, każda po jednej próbie.
+        assertEquals(1 + FilmFiller.FIRST_RESTS, refused.asked.size)
         assertEquals(1, run((1..30).map { film(it) }) { _, _ -> FetchedBytes(403, "", ByteArray(0)) }.asked.size)
         // Po jednej prośbie o przerwę czytanie idzie dalej i żaden film nie przepada.
         val busy = run(films) { f, n -> if (f.url.endsWith("-2/") && n == 1) FetchedBytes(429, "", ByteArray(0)) else html(f) }
         assertEquals(films.map { it.url }.toSet(), busy.done.toSet())
         assertFalse("a" in busy.filler.refused)
         assertTrue("a" in refused.filler.refused)
+    }
+
+    /** Serwer oddaje 15 stron z rzędu, a potem przez kilka sekund zrywa połączenia albo odmawia. */
+    @Test fun limitedServerIsReadToTheEnd() {
+        // Każda odpowiedź w swoim wątku, bo test czeka na prawdziwe przerwy.
+        val runs = listOf(0, 403, 429, 502).map { answer -> java.util.concurrent.CompletableFuture.runAsync({ limited(answer) }, { Thread(it).start() }) }
+        runs.forEach { it.get() }
+    }
+
+    private fun limited(answer: Int) {
+        val films = (1..32).map { film(it) }
+        var given = 0
+        var blockedTo = 0L
+        val r = run(films, restMs = 400) { f, _ ->
+            delay(5)
+            val now = System.nanoTime() / 1_000_000
+            if (now >= blockedTo && given == 15) { given = 0; blockedTo = now + 3_500 }
+            if (now >= blockedTo) { given++; html(f) } else if (answer == 0) throw IOException("reset") else FetchedBytes(answer, "", ByteArray(0))
+        }
+        assertEquals("$answer: ${r.log}", films.map { it.url }.toSet(), r.done.toSet())
+        assertTrue("$answer: ${r.log}", "ok x32" in r.log && "gave up" !in r.log && r.filler.refused.isEmpty())
+    }
+
+    @Test fun siteThatDiesHalfwayIsLeft() {
+        val r = run((1..60).map { film(it) }, restMs = 20) { f, _ -> if (f.url.removeSuffix("/").substringAfterLast('-').toInt() > 20) throw IOException("lost") else html(f) }
+        assertTrue(r.log, "gave up" in r.log)
+        assertTrue(r.log, r.asked.size < 60)
+    }
+
+    @Test fun oneWordPressSlipDoesNotOpenEveryFilm() = runBlocking {
+        val films = (1..300).map { film(it) }
+        var opened = 0
+        var asked = 0
+        val filler = FilmFiller(FilmStore(File("")), { r, _ ->
+            opened++
+            FetchedBytes(200, "text/html", "<html><head><title>${r.title}</title><link rel='https://api.w.org/' href='https://a.pl/wp-json/' /></head><body><a href=\"/tag/lato/\">lato</a></body></html>".toByteArray())
+        }, { url ->
+            if (++asked == 2) throw IOException("reset")
+            FetchedBytes(200, "application/json", url.substringAfter("slug=").split(',').joinToString(",", "[", "]") { "{\"link\":\"https://a.pl/$it/\",\"class_list\":[\"tag-lato\"]}" }.toByteArray())
+        }, restMs = 40)
+        filler.read(films, { setOf(FilmField.TAGS) }, { _, _ -> }, { _, _ -> })
+        assertEquals(1 to 5, opened to asked)
     }
 
     @Test fun skipsPagesThatGiveNothing() {
