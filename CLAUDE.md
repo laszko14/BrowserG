@@ -55,6 +55,14 @@ Pozostałe:
 
 Przed zmianą intentu, extras, typu MIME lub listy odtwarzaczy przeczytaj `docs/kontrakt-mpvg.md`. Zmiana kontraktu wymaga zgody Łukasza i zwykle zmiany w MpvG; zaktualizuj ten plik w tym samym commicie.
 
+## Zasady pracy z kodem
+
+- Oddzielaj to, co sprawdzone, od przypuszczeń. Udana kompilacja nie oznacza, że funkcja działa na telefonie.
+- Po dwóch takich samych niepowodzeniach bez nowych informacji zmień hipotezę lub metodę, zamiast ponawiać to samo.
+- Nie wyłączaj ani nie osłabiaj testów po to, żeby przeszły. Jeśli po teście zmienił się kod, którego dotyczył, uruchom test ponownie.
+- Przed użyciem API biblioteki sprawdź jej wersję w projekcie i dokumentację tej wersji. Nie zgaduj sygnatur.
+- Nie nadpisuj ani nie cofaj cudzych niezatwierdzonych zmian.
+
 ## Sprawdzenie przed commitem
 
 `bash tools/check.sh` kompiluje kod i uruchamia testy JUnit, bez budowania APK. W razie potrzeby doinstalowuje pakiety Android SDK. Pełny log trafia do pliku, a na ekran tylko błędy.
