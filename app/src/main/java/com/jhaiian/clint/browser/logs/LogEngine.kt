@@ -8,13 +8,23 @@ import org.json.JSONObject
 /** Dane z silnika: rozszerzenie (`logs.js`) mierzy podczas zapisu i co 2 s przysyła same liczby, a tutaj powstają wpisy. */
 internal object LogEngine {
     @Volatile private var hz = 60f
+    @Volatile private var withPlayers = false
+    private val players = LogPlayers { tab, text -> BrowserLogs.event(LogKind.PLAYER, tab, text) }
 
-    fun start(refreshRate: Float) {
+    /** [playerProbe]: zbadaj też, skąd odtwarzacze stron biorą film (`player_probe.js`). */
+    fun start(refreshRate: Float, playerProbe: Boolean) {
         hz = refreshRate
+        withPlayers = playerProbe
+        players.clear()
         send(on = true)
     }
 
-    fun stop() = send(on = false)
+    /** Wołane, zanim zapis zostanie zamknięty, więc wyniki badania trafiają jeszcze do pliku. */
+    fun stop() {
+        send(on = false)
+        if (withPlayers) players.finishAll()
+        withPlayers = false
+    }
 
     /** Rozszerzenie połączyło się (także ponownie, po awarii jego procesu), więc trzeba mu przypomnieć o zapisie. */
     fun onBridgeReady() {
@@ -23,7 +33,7 @@ internal object LogEngine {
 
     private fun send(on: Boolean) {
         val message = JSONObject().put("k", "logs").put("on", on)
-        if (on) message.put("hz", hz.toDouble())
+        if (on) message.put("hz", hz.toDouble()).put("players", withPlayers)
         ClintGecko.sendLogs(message)
     }
 
@@ -49,6 +59,15 @@ internal object LogEngine {
             BrowserLogs.event(if (own) LogKind.ERROR else LogKind.PAGE, null, LogEngineText.scriptError(item), problem = own)
         }
         message.optJSONArray("processes")?.let { BrowserLogs.event(LogKind.SYSTEM, null, LogEngineText.processes(it.objects())) }
+        if (!withPlayers) return
+        if (message.optBoolean("playersOn")) {
+            players.finishOpen()
+            BrowserLogs.event(LogKind.PLAYER, null, "badanie włączone, obejmuje strony otwarte lub odświeżone od teraz")
+        }
+        message.optJSONArray("players").objects().forEach { item ->
+            val view = viewOf(item.optInt("tab", -1))
+            if (view?.isPrivate != true) players.update(item, tab(item), view?.let(LogPages::siteName))
+        }
     }
 }
 

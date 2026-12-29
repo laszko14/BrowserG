@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.99 (versionCode 108)
+
+- Okno „Logi”: nowy przełącznik „Badaj odtwarzacz strony”, domyślnie wyłączony. Podczas zapisu sprawdza, skąd odtwarzacz strony bierze film: z listy w sieci, z listy w pamięci strony, z samych części, ze zwykłego pliku czy inną drogą. Wynik jest w podsumowaniu logu.
+- Szyfrowanie jest podawane tylko wtedy, gdy zostało potwierdzone. Gdy film nie ruszy, log mówi „brak danych diagnostycznych”.
+- Do pliku trafiają same liczby i rodzaje danych, bez adresów, kluczy i filmu. Play, lista multimediów i MpvG działają bez zmian.
+
 # 0.9.98 (versionCode 107)
 
 - „Szukaj wideo”: dane filmów wczytują się same do końca listy. Gdy strona po kilkunastu filmach zaczyna odmawiać albo zrywać połączenia, aplikacja robi przerwę, zwalnia i czyta dalej. Wcześniej kończyła i trzeba było klikać „Wczytaj pozostałe filmy”.

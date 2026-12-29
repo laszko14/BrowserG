@@ -473,8 +473,13 @@
       installUnsigned(m);
     } else if (m.k === "logs") {
       if (m.moved) ClintLogs.moved();
-      else if (m.on) ClintLogs.start(m.hz, function (msg) { if (port) port.postMessage(msg); });
-      else ClintLogs.stop();
+      else {
+        var post = function (msg) { if (port) port.postMessage(msg); };
+        if (m.on) ClintLogs.start(m.hz, post);
+        else ClintLogs.stop();
+        if (m.on && m.players) ClintPlayerProbe.start(post);
+        else ClintPlayerProbe.stop();
+      }
     } else if (m.k === "adtest") {
       if (m.on) ClintAdTest.start(function (msg) { if (port) port.postMessage(msg); });
       else ClintAdTest.stop();

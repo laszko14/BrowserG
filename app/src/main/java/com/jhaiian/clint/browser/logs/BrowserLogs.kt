@@ -39,6 +39,7 @@ internal object BrowserLogs {
     private const val KEY_STARTED = "started_elapsed"
     private const val KEY_WALL = "started_wall"
     private const val KEY_RESUMES = "resumes"
+    private const val KEY_PLAYERS = "players"
     private const val MAX_RESUMES = 5
     private const val FLUSH_MS = 2000L
     private const val REPEAT_MS = 10_000L
@@ -73,13 +74,13 @@ internal object BrowserLogs {
             return
         }
         prefs.edit().putInt(KEY_RESUMES, resumes + 1).apply()
-        begin(appContext, started)
+        begin(appContext, started, prefs.getBoolean(KEY_PLAYERS, false))
         event(LogKind.CRASH, null, "proces aplikacji zaczął się od nowa podczas zapisu, oznaczenia kart i stron liczą się od początku", problem = true)
         writer.execute { runCatching { LogExits.since(appContext, wall) }.onFailure(::report).getOrNull()?.forEach { event(LogKind.CRASH, null, it) } }
     }
 
-    /** [state]: krótki opis przeglądarki na początek pliku, np. liczba kart. */
-    fun start(context: Context, state: String) {
+    /** [state]: krótki opis przeglądarki na początek pliku, np. liczba kart. [players]: zbadaj też odtwarzacze stron. */
+    fun start(context: Context, state: String, players: Boolean = false) {
         if (active) return
         val appContext = context.applicationContext
         val now = SystemClock.elapsedRealtime()
@@ -88,15 +89,15 @@ internal object BrowserLogs {
             store = null
             sessionDir(appContext).deleteRecursively()
         }
-        prefs(appContext).edit().putLong(KEY_STARTED, now).putLong(KEY_WALL, wall).putInt(KEY_RESUMES, 0).apply()
-        begin(appContext, now)
+        prefs(appContext).edit().putLong(KEY_STARTED, now).putLong(KEY_WALL, wall).putInt(KEY_RESUMES, 0).putBoolean(KEY_PLAYERS, players).apply()
+        begin(appContext, now, players)
         event(LogKind.INFO, null, state)
         writer.execute {
             runCatching { LogExits.recent(appContext, wall) }.onFailure(::report).getOrNull()?.forEach { event(LogKind.INFO, null, "wcześniej: $it") }
         }
     }
 
-    private fun begin(context: Context, started: Long) {
+    private fun begin(context: Context, started: Long, players: Boolean) {
         startedAt = started
         tabs.clear()
         sites.clear()
@@ -109,7 +110,7 @@ internal object BrowserLogs {
         active = true
         recording = true
         LogMonitors.start(context)
-        LogEngine.start(LogMonitors.refreshRate(context))
+        LogEngine.start(LogMonitors.refreshRate(context), players)
     }
 
     /** Kończy zapis i oddaje gotowy plik (null, gdy się nie udało). [done] jest wołane w wątku zapisu. */

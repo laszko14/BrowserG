@@ -2,6 +2,8 @@
 <resources>
     <string name="logs_title">Logi</string>
     <string name="logs_about">Zapisuje do pliku w telefonie zacięcia, błędy, płynność stron, sieć, filmy i pamięć. W pliku nie ma adresów, tytułów ani ciasteczek i nic nie jest nigdzie wysyłane.</string>
+    <string name="logs_players">Badaj odtwarzacz strony</string>
+    <string name="logs_players_about">Sprawdza, jak strona dostarcza film. Zacznij zapis, potem otwórz albo odśwież stronę i odtwarzaj film około 2 minut. Do pliku trafiają tylko liczby i rodzaje danych, bez adresów, kluczy i filmu.</string>
     <string name="logs_start">Zacznij zapis</string>
     <string name="logs_stop_recording">Zakończ zapis</string>
     <string name="logs_stop">Zakończ</string>

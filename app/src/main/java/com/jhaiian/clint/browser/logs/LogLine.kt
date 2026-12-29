@@ -9,6 +9,7 @@ internal enum class LogKind(val label: String, val kept: Boolean = false) {
     STALL("ZACIECIE", kept = true),
     ERROR("BLAD", kept = true),
     CRASH("AWARIA", kept = true),
+    PLAYER("ODTWARZACZ", kept = true),
     ACTION("DZIALANIE"),
     PAGE("STRONA"),
     FRAMES("KLATKI"),

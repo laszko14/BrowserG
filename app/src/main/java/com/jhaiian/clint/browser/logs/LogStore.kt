@@ -112,6 +112,7 @@ internal object LogSummary {
         top(out, "Najczęstsze miejsca zacięć", parsed.filter { it.kind == LogKind.STALL.label && " · " in it.text }) { it.text.substringAfter(" · ") }
         top(out, "Najczęstsze błędy", parsed.filter { it.kind == LogKind.ERROR.label }) { it.text.replace(REPEAT, "") }
         top(out, "Najczęstsze problemy z siecią", problems.filter { it.kind == LogKind.NETWORK.label }) { it.text.replace(NUMBER, "#") }
+        top(out, "Odtwarzacze stron", parsed.filter { it.kind == LogKind.PLAYER.label && " · wynik" in it.text }) { it.text.split(" · ").take(3).joinToString(" · ") }
         out += "Wpisów: ${parsed.size}"
         return out
     }

@@ -40,6 +40,7 @@ import com.jhaiian.clint.browser.adtest.beginAdTest
 import com.jhaiian.clint.browser.delegates.TabPerfStats
 import com.jhaiian.clint.browser.delegates.publishTabStats
 import com.jhaiian.clint.browser.markers.MarkersRunPhase
+import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import com.jhaiian.clint.util.formatFileSize
 import kotlinx.coroutines.Dispatchers
@@ -76,9 +77,9 @@ private fun RecordingBar(activity: MainActivity, modifier: Modifier) {
     }
 }
 
-private fun MainActivity.beginLogs() {
+private fun MainActivity.beginLogs(players: Boolean) {
     publishTabStats()
-    BrowserLogs.start(this, "karty ${TabPerfStats.tabs}, aktywne ${TabPerfStats.liveSessions}, ekran ${Math.round(LogMonitors.refreshRate(this))} Hz")
+    BrowserLogs.start(this, "karty ${TabPerfStats.tabs}, aktywne ${TabPerfStats.liveSessions}, ekran ${Math.round(LogMonitors.refreshRate(this))} Hz", players)
 }
 
 private fun MainActivity.finishLogs() {
@@ -101,6 +102,8 @@ private fun LogsWindow(activity: MainActivity, onClose: () -> Unit) {
     val colors = LocalClintColors.current
     val testPhase = activity.markersTestLab.uiState.phase
     val testRunning = testPhase == MarkersRunPhase.RUNNING || testPhase == MarkersRunPhase.STOPPING
+    // Domyślnie wyłączone i zapominane po zamknięciu okna, więc zwykły zapis nigdy nie dołącza skryptów do stron.
+    var players by remember { mutableStateOf(false) }
     var files by remember { mutableStateOf<List<File>>(emptyList()) }
     var reload by remember { mutableLongStateOf(0L) }
     LaunchedEffect(reload, BrowserLogs.recording) { files = withContext(Dispatchers.IO) { LogFiles.saved(activity) } }
@@ -114,7 +117,12 @@ private fun LogsWindow(activity: MainActivity, onClose: () -> Unit) {
                 if (BrowserLogs.recording) {
                     TextButton(onClick = { onClose(); activity.finishLogs() }) { Text(stringResource(R.string.logs_stop_recording)) }
                 } else {
-                    TextButton(enabled = !testRunning && !AdTest.running, onClick = { onClose(); activity.beginLogs() }) { Text(stringResource(R.string.logs_start)) }
+                    Row(Modifier.fillMaxWidth().clickable { players = !players }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.logs_players), Modifier.weight(1f), color = colors.onSurface)
+                        ClintSwitch(checked = players)
+                    }
+                    if (players) Text(stringResource(R.string.logs_players_about), color = colors.secondaryText)
+                    TextButton(enabled = !testRunning && !AdTest.running, onClick = { onClose(); activity.beginLogs(players) }) { Text(stringResource(R.string.logs_start)) }
                 }
                 TextButton(enabled = !BrowserLogs.recording && !testRunning && !AdTest.running, onClick = { onClose(); activity.startMarkersTest() }) {
                     Text(stringResource(R.string.markers_test_start))

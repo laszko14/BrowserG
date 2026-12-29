@@ -2,6 +2,8 @@
 <resources>
     <string name="logs_title">Logs</string>
     <string name="logs_about">Records stutters, errors, page smoothness, network, videos and memory to a file on this phone. The file has no addresses, titles or cookies, and nothing is sent anywhere.</string>
+    <string name="logs_players">Examine the page player</string>
+    <string name="logs_players_about">Checks how the page delivers its video. Start recording, then open or refresh the page and play the video for about 2 minutes. The file gets only counts and data kinds, no addresses, keys or video.</string>
     <string name="logs_start">Start recording</string>
     <string name="logs_stop_recording">Finish recording</string>
     <string name="logs_stop">Finish</string>

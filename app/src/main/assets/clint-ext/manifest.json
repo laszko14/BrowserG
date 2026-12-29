@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Clint Engine Bridge",
-  "version": "1.18",
+  "version": "1.19",
   "description": "Connects Clint Gecko to the Gecko engine",
   "browser_specific_settings": {
     "gecko": {
@@ -27,6 +27,8 @@
       "player_files.js",
       "logs.js",
       "ad_test.js",
+      "player_kinds.js",
+      "player_probe.js",
       "background.js"
     ],
     "persistent": true
