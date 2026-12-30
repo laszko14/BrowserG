@@ -49,29 +49,56 @@ globalThis.__browsergPlayerKinds = (function () {
     return /enc[va][\s\S]{0,4000}sinf/.test(latin(u, 0, Math.min(u.length, 16384)));
   }
 
-  function schemeOf(address) {
+  /** [alone]: lista wpisana jako data: nie ma własnego adresu, więc względne odwołania prowadzą donikąd. */
+  function schemeOf(address, alone) {
     var m = /^([a-z][a-z0-9+.-]*):/i.exec(address || "");
-    if (!m) return address ? "http" : "";
+    if (!m) return !address ? "" : alone ? "względny" : "http";
     var s = m[1].toLowerCase();
     return s === "https" ? "http" : s === "http" || s === "blob" || s === "data" ? s : "inny";
   }
 
-  /** Opis listy bez adresów. [cut]: znamy tylko początek, więc liczba części jest niepełna. */
-  function listFacts(kind, text, cut) {
+  /** Treść listy wpisanej w adres data: albo "". */
+  function dataText(address) {
+    var m = /^data:([^,]*),([\s\S]*)$/i.exec(address);
+    if (!m || m[2].length > 4 * 1024 * 1024) return "";
+    try { return /;\s*base64\s*$/i.test(m[1]) ? atob(decodeURIComponent(m[2]).replace(/\s+/g, "")) : decodeURIComponent(m[2]); } catch (e) { return ""; }
+  }
+
+  /** Opis listy bez adresów. [cut]: znamy tylko początek, więc liczba części jest niepełna. [alone]: lista z adresu data:. */
+  function listFacts(kind, text, cut, alone) {
     if (kind === "dash") return { kind: "dash", cut: !!cut, drm: /ContentProtection/.test(text), heights: heightsOf(text, /\bheight="(\d{2,5})"/g) };
-    var out = { kind: "hls", cut: !!cut, master: /#EXT-X-STREAM-INF/.test(text), parts: 0, seconds: 0, map: /#EXT-X-MAP/.test(text), audio: /#EXT-X-MEDIA:[^\n]*TYPE=AUDIO/.test(text), key: "", keyAt: "", at: "", heights: heightsOf(text, /RESOLUTION=\d+x(\d{2,5})/g) };
+    var out = { kind: "hls", cut: !!cut, master: /#EXT-X-STREAM-INF/.test(text), parts: 0, seconds: 0, map: /#EXT-X-MAP/.test(text), audio: /#EXT-X-MEDIA:[^\n]*TYPE=AUDIO/.test(text),
+      end: /#EXT-X-ENDLIST/.test(text), range: /#EXT-X-BYTERANGE/.test(text), query: false, hosts: 0, keys: 0, format: false, key: "", keyAt: "", at: "",
+      heights: heightsOf(text, /RESOLUTION=\d+x(\d{2,5})/g), inner: [] };
+    var hosts = {}, keys = {};
+    function innerList(address) {
+      if (alone || out.inner.length >= 8 || !/^data:/i.test(address)) return;
+      var content = dataText(address);
+      if (/^\s*#EXTM3U/.test(content)) out.inner.push(listFacts("hls", content, false, true));
+    }
     text.split(/\r?\n/).forEach(function (line) {
       line = line.trim();
       if (/^#EXTINF:/.test(line)) { out.parts++; out.seconds += parseFloat(line.slice(8)) || 0; }
       else if (/^#EXT-X-(SESSION-)?KEY:/.test(line)) {
         var method = /METHOD=([A-Z0-9-]+)/.exec(line);
         if (method && method[1] !== "NONE") {
+          var address = (/URI="([^"]*)"/.exec(line) || [])[1];
           out.key = method[1];
-          out.keyAt = schemeOf((/URI="([^"]*)"/.exec(line) || [])[1]);
+          out.keyAt = schemeOf(address, alone);
+          if (/KEYFORMAT="(?!identity")/.test(line)) out.format = true;
+          keys[address] = 1;
         }
-      } else if (line && line[0] !== "#" && !out.at) out.at = schemeOf(line);
+      } else if (/^#EXT-X-MEDIA:/.test(line)) innerList((/URI="([^"]*)"/.exec(line) || [])[1] || "");
+      else if (line && line[0] !== "#") {
+        if (!out.at) out.at = schemeOf(line, alone);
+        innerList(line);
+        var link = /^https?:\/\/([^\/?#]+)[^?#]*(\?)?/i.exec(line);
+        if (link) { hosts[link[1]] = 1; if (link[2]) out.query = true; }
+      }
     });
     out.seconds = Math.round(out.seconds);
+    out.hosts = Object.keys(hosts).length;
+    out.keys = Object.keys(keys).length;
     return out;
   }
 

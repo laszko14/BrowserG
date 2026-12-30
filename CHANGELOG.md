@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.100 (versionCode 109)
+
+- „Badaj odtwarzacz strony”: odpowiedzi, których rozmiaru serwer nie podał, nie znikają już z wyniku. Wcześniej mogły dać błędną ocenę F („film nie przychodzi zwykłymi żądaniami strony”).
+- Log opisuje też listy jakości wpisane w listę główną: liczbę i kompletność części, rodzaj adresów, liczbę serwerów i metodę klucza. Podaje, ile części pobrało samo okno strony.
+- Odszyfrowywanie danych przez stronę nie jest już nazywane potwierdzonym szyfrowaniem filmu. Nieznany format pozostaje nierozpoznany.
+- Do pliku nadal nie trafiają adresy, klucze, tokeny ani ciasteczka. Badanie jest domyślnie wyłączone. Play, odtwarzacz i MpvG działają bez zmian.
+
 # 0.9.99 (versionCode 108)
 
 - Okno „Logi”: nowy przełącznik „Badaj odtwarzacz strony”, domyślnie wyłączony. Podczas zapisu sprawdza, skąd odtwarzacz strony bierze film: z listy w sieci, z listy w pamięci strony, z samych części, ze zwykłego pliku czy inną drogą. Wynik jest w podsumowaniu logu.

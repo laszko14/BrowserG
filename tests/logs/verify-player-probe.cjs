@@ -30,6 +30,11 @@ assert(K.protectedMp4(bytes('\0\0\0\x18ftypiso6....encv....sinf....')) && !K.pro
 const facts = K.listFacts('hls', '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="https://tajne.pl/k?token=1"\n#EXTINF:4.5,\nhttps://tajne.pl/1.ts\n#EXTINF:4.5,\nblob:x\n', false);
 assert.deepStrictEqual([facts.parts, facts.seconds, facts.key, facts.keyAt, facts.at], [2, 9, 'AES-128', 'http', 'http']);
 assert(!JSON.stringify(facts).includes('tajne'));
+// Listy jakości wpisane w główną jako data: (base64 i zwykły tekst).
+const inside = '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="https://tajne.pl/k?token=1"\n#EXTINF:4,\nhttps://tajne.pl/1.ts?t=1\n#EXT-X-ENDLIST';
+const outer = K.listFacts('hls', '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1920x1080\ndata:application/x-mpegurl;base64,' + Buffer.from(inside).toString('base64') + '\n#EXT-X-STREAM-INF:RESOLUTION=854x480\ndata:,' + encodeURIComponent(inside.replace(/https:..tajne.pl./g, '')), false);
+assert.deepStrictEqual(outer.inner.map((l) => [l.parts, l.end, l.at, l.key, l.keyAt, l.query, l.hosts, l.keys]), [[1, true, 'http', 'AES-128', 'http', true, 1, 1], [1, true, 'względny', 'AES-128', 'względny', false, 0, 1]]);
+assert(!JSON.stringify(outer).includes('tajne'));
 assert.strictEqual(K.listFacts('hls', '#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4,\n1.ts', false).key, '');
 
 // --- Ocena ---
@@ -51,6 +56,10 @@ assert.deepStrictEqual(pair(judge(mse({ lists: [{ kind: 'hls', key: 'AES-128', k
 assert.deepStrictEqual(pair(judge(mse({ lists: [{ kind: 'hls', key: 'AES-128', keyAt: 'blob' }] }), four('?'))), ['E', 'list']);
 assert.deepStrictEqual(pair(judge(mse(), [{ kind: 'ts' }])), ['F', 'none']);
 assert.deepStrictEqual(pair(judge(mse(), [])), ['F', 'unknown']);
+// Regresja z telefonu (0.9.99): serwer nie podał rozmiaru, a nierozpoznane części znikały i wychodziło fałszywe F.
+const unsized = four('?').map((r) => Object.assign(r, { bytes: 8192, seen: 8192, looked: true, unsized: true }));
+assert.deepStrictEqual(pair(judge(mse(), unsized)), ['E', 'unknown'], 'brak rozmiaru to nie brak danych ani szyfrowanie');
+assert.deepStrictEqual(pair(judge(mse(), [{ kind: '?', bytes: 900, seen: 900, looked: true, unsized: true }])), ['F', 'unknown'], 'drobna odpowiedź to nie film');
 assert.deepStrictEqual(pair(judge(mse(), four('mp4').map((r) => Object.assign(r, { file: 'jeden', range: true })))), ['G', 'none']);
 assert.deepStrictEqual(pair(judge(mse({ buffers: [{ mime: 'video/mp4', n: 1, bytes: 9, kinds: ['mp4'], locked: true }] }), four('mp4'))), ['H', 'drm']);
 // Strona może podrobić zgłoszenie. Przechodzą tylko znane pola.
@@ -89,6 +98,7 @@ const PLAYER = `<!doctype html><title>tajne</title><video id=v muted></video><sc
   if (q.get('drm')) { const a = await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="vp09.00.10.08"' }] }]); await v.setMediaKeys(await a.createMediaKeys()); }
   if (list === 'net') await (await fetch('/lista?token=tajne')).text();
   if (list === 'json') await (await fetch('/dane')).json();
+  if (list === 'data') URL.createObjectURL(new Blob(['#EXTM3U\\n#EXT-X-STREAM-INF:RESOLUTION=640x360\\ndata:application/vnd.apple.mpegurl;base64,' + await (await fetch('/tekst')).text() + '\\n']));
   if (/^blob/.test(list)) { const u = URL.createObjectURL(new Blob([await (await fetch('/tekst' + (list === 'blobkey' ? 'klucz' : ''))).text()].map((t) => atob(t)), { type: '' })); await (await fetch(u)).text(); }
   const key = shape === 'aes' ? await crypto.subtle.importKey('raw', new TextEncoder().encode('0123456789abcdef'), 'AES-CBC', false, ['decrypt']) : null;
   const ms = new MediaSource(); v.src = URL.createObjectURL(ms); await new Promise((r) => ms.onsourceopen = r);
@@ -97,8 +107,11 @@ const PLAYER = `<!doctype html><title>tajne</title><video id=v muted></video><sc
   for (let i = 0; i < GOTOWE.length; i++) {
     const ready = Uint8Array.from(atob(GOTOWE[i]), (c) => c.charCodeAt(0)); let out = ready;
     if (shape) {
-      const r = await fetch('/czesc/' + shape + '/' + i + '?token=tajne'), got = await r.arrayBuffer();
-      if (await hash(got) === r.headers.get('x-skrot')) zgodne++;
+      const u = location.origin + '/czesc/' + shape + '/' + i + '?token=tajne' + (q.get('cz') ? '&cz=1' : '');
+      const load = async (u) => { const r = await fetch(u); return [await r.arrayBuffer(), r.headers.get('x-skrot')]; };
+      if (q.get('w')) window.W = window.W || new Worker(URL.createObjectURL(new Blob(['const load = ' + load + '; onmessage = async (e) => postMessage(await load(e.data));'], { type: 'text/javascript' })));
+      let [got, skrot] = q.get('w') ? await new Promise((k) => { W.onmessage = (e) => k(e.data); W.postMessage(u); }) : await load(u);
+      if (await hash(got) === skrot) zgodne++;
       if (shape === 'mp4') out = got; if (shape === 'xor') out = new Uint8Array(got).map((x) => x ^ 0x5A);
       if (shape === 'aes') out = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: new Uint8Array(16) }, key, got);
     }
@@ -112,6 +125,8 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST') { let b = ''; req.on('data', (p) => { b += p; }).on('end', () => { posts.push(JSON.parse(b)); res.end(); }); return; }
   const reply = (body, type, more) => { res.writeHead(200, Object.assign({ 'content-type': type || 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(body) }, more)); res.end(body); };
   const part = /^\/czesc\/(\w+)\/(\d+)$/.exec(name);
+  // cz=1: bez rozmiaru, tak jak serwer PervTube na telefonie.
+  if (part && /cz=1/.test(req.url)) { const b = shapes[part[1]](pieces[+part[2]]); res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-skrot': Array.from(crypto.createHash('sha256').update(b).digest()).slice(0, 8).join() }); for (let i = 0; i < b.length; i += 30000) res.write(b.subarray(i, i + 30000)); return res.end(); }
   if (part) { const b = shapes[part[1]](pieces[+part[2]]); return reply(b, 'application/octet-stream', { 'x-skrot': Array.from(crypto.createHash('sha256').update(b).digest()).slice(0, 8).join() }); }
   if (name === '/gotowe.js') return reply('var GOTOWE = ' + JSON.stringify(pieces.map((p) => p.toString('base64'))), 'text/javascript');
   if (name === '/film') return reply(PLAYER);
@@ -203,13 +218,13 @@ function marionette(port) {
     const cases = [
       ['/film?s=mp4&l=net', 'A', 'none'], ['/film?s=ts&l=blob', 'B', 'none'], ['/ramka?s=ts&l=blob', 'B', 'none', true], ['/film?s=ts', 'C', 'none'],
       ['/film?s=ts&l=json', 'C', 'none'], ['/film?s=aes&l=blobkey', 'D', 'list'], ['/film?s=xor', 'E', 'unknown'], ['/film?s=aes', 'E', 'page'],
-      ['/film', 'F', 'unknown'], ['/plik', 'G', 'unknown'], ['/film?s=mp4&drm=1', 'H', 'drm'], ['/odmowa', '', '']
+      ['/film', 'F', 'unknown'], ['/plik', 'G', 'unknown'], ['/film?s=mp4&drm=1', 'H', 'drm'], ['/film?s=xor&cz=1', 'E', 'unknown'], ['/ramka?s=aes&cz=1&w=1&l=data', 'E', 'page', true], ['/film?s=ts&cz=1', 'C', 'none'], ['/odmowa', '', '']
     ];
     const seen = [];
     for (const [where, , , inFrame] of cases) {
       await go('strona', where);
       if (/film/.test(where)) await until(() => evaluate('return !!w.wszystko'), 9000);
-      await wait(inFrame ? 6000 : 4000);
+      await wait(inFrame ? 5000 : 3500);
       const state = /film/.test(where) ? await evaluate('return [w.zgodne, w.bledy.join()]') : null;
       const from = posts.length;
       await go('strona', '/pusta');
@@ -228,6 +243,10 @@ function marionette(port) {
     });
     assert(seen[4].last.frames[0].lists.some((l) => l.from === 'text' && l.parts > 0), 'lista w JSON');
     assert(seen[1].last.frames[0].lists[0].parts === pieces.length - 1 && seen[1].last.frames[0].blobs.hls === 1);
+    const like = seen.find((s) => /cz=1&w=1/.test(s.where)).last.frames[0];
+    assert(like.net.unsized >= pieces.length - 1 && like.net.fromPage === 0, 'części z workera bez rozmiaru: ' + JSON.stringify(like.net));
+    assert(like.lists.some((l) => l.from === 'data' && l.parts === pieces.length - 1 && l.end), 'lista data: w głównej');
+    assert.strictEqual(seen.find((s) => s.where === '/film?s=xor&cz=1').last.frames[0].net.fromPage, pieces.length - 1);
     assert(posts.some((p) => p.reader === true) && posts.some((p) => p.reader === false), 'czytnik list działa obok');
     assert(!/tajne|localhost|token|czesc/.test(JSON.stringify(posts)), 'adresy nie mogą wyjść ze strony');
     // Podmianę widać po braku nazwy w tekście funkcji. Świadomie jej nie maskujemy.

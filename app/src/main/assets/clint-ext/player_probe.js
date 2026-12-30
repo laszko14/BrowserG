@@ -30,8 +30,8 @@ var ClintPlayerProbe = (function () {
     v = v || {};
     return {
       from: from, kind: v.kind === "dash" ? "dash" : "hls", cut: v.cut === true, master: v.master === true, parts: number(v.parts), seconds: number(v.seconds),
-      map: v.map === true, audio: v.audio === true, drm: v.drm === true, key: word(v.key, /^[A-Z0-9-]{1,20}$/),
-      keyAt: word(v.keyAt, /^(http|blob|data|inny)$/), at: word(v.at, /^(http|blob|data|inny)$/),
+      map: v.map === true, audio: v.audio === true, end: v.end === true, range: v.range === true, query: v.query === true, hosts: number(v.hosts), keys: number(v.keys), format: v.format === true, drm: v.drm === true, key: word(v.key, /^[A-Z0-9-]{1,20}$/),
+      keyAt: word(v.keyAt, /^(http|blob|data|względny|inny)$/), at: word(v.at, /^(http|blob|data|względny|inny)$/),
       heights: list(v.heights, 12).map(number).filter(Boolean).sort(function (a, b) { return b - a; })
     };
   }
@@ -54,7 +54,8 @@ var ClintPlayerProbe = (function () {
         });
       }),
       blobs: blobs,
-      lists: list(p.lists, MAX_LISTS).map(function (item) { return cleanList(item, "blob"); }),
+      lists: list(p.lists, MAX_LISTS).map(function (item) { return [cleanList(item, "blob")].concat(list(item && item.inner, MAX_LISTS).map(function (inner) { return cleanList(inner, "data"); })); })
+        .reduce(function (all, some) { return all.concat(some); }, []).slice(0, MAX_LISTS * 2),
       keys: list(p.keys, 6).map(function (name) { return /widevine/i.test(name) ? "Widevine" : /playready/i.test(name) ? "PlayReady" : /clearkey/i.test(name) ? "ClearKey" : /fps|apple/i.test(name) ? "FairPlay" : "inny"; })
         .filter(function (name, i, all) { return all.indexOf(name) === i; }),
       decrypt: { n: number(decrypt.n), bytes: number(decrypt.bytes), name: word(decrypt.name, /^(AES-(CBC|CTR|GCM)|RSA-OAEP)$/i).toUpperCase() },
@@ -68,11 +69,19 @@ var ClintPlayerProbe = (function () {
   }
 
   function newNet() {
-    return { n: 0, bytes: 0, kinds: {}, unread: 0, lists: [], looks: 0, ranges: 0, files: new Set(), pieces: 0, media: 0, ws: 0 };
+    return { n: 0, bytes: 0, kinds: {}, unread: 0, lists: [], looks: 0, unsized: 0, big: new Map(), byPage: new Set(), ranges: 0, files: new Set(), pieces: 0, media: 0, ws: 0 };
+  }
+
+  /** Ile dużych odpowiedzi widać na liście żądań samej strony. Żądań workera przeglądarka tam nie wpisuje. */
+  function countFromPage(net) {
+    var n = 0;
+    net.big.forEach(function (times, file) { if (net.byPage.has(file)) n += times; });
+    return n;
   }
 
   function addResponse(net, e) {
-    var big = e.bytes >= BIG;
+    // Bez rozmiaru od serwera znamy tylko podejrzany początek. Pełne 8 KB to na pewno nie jest drobna odpowiedź.
+    var big = e.bytes >= BIG || (e.unsized && (!e.looked || e.seen >= HEAD));
     var kind = e.kind;
     if (MEDIA[kind] || (kind === "?" && big)) {
       var entry = net.kinds[kind] = net.kinds[kind] || { n: 0, bytes: 0 };
@@ -82,7 +91,12 @@ var ClintPlayerProbe = (function () {
       if (e.range) net.ranges++;
       if (net.files.size < 500) net.files.add(e.file);
     } else if (!kind && big) net.unread++;
-    if (MEDIA[kind] || ((kind === "?" || !kind) && big)) { net.n++; net.bytes += e.bytes; }
+    if (MEDIA[kind] || ((kind === "?" || !kind) && big)) {
+      net.n++;
+      net.bytes += e.bytes;
+      if (e.unsized) net.unsized++;
+      if (net.big.size < 500) net.big.set(e.file, (net.big.get(e.file) || 0) + 1);
+    }
   }
 
   /**
@@ -109,7 +123,7 @@ var ClintPlayerProbe = (function () {
     if (enc === "drm") return out("H");
     if (!appended) return out(played.some(function (v) { return v.src === "http"; }) ? "G" : "F");
     // Przepakowanie TS do MP4 zmienia rozmiar tylko trochę, więc dopiero połowa brakujących danych coś mówi.
-    if (!(readable + unknown) || net.bytes < appended / 2) return out("F");
+    if (!(readable + unknown) || (!net.unsized && net.bytes < appended / 2)) return out("F");
     if (readable >= unknown) {
       if (net.lists.some(function (l) { return l.from === "net"; })) return out("A");
       if (state.lists.length) return out("B");
@@ -126,7 +140,7 @@ var ClintPlayerProbe = (function () {
       frame: frame.id !== 0, grade: result.grade, enc: result.enc, appended: result.appended,
       sources: state.sources, buffers: state.buffers, blobs: state.blobs, lists: net.lists.concat(state.lists).slice(0, MAX_LISTS * 2),
       keys: state.keys, decrypt: state.decrypt, video: best, sw: state.sw,
-      net: { n: net.n, bytes: net.bytes, kinds: net.kinds, unread: net.unread, ranges: net.ranges, files: net.files.size, media: net.media, ws: net.ws }
+      net: { n: net.n, bytes: net.bytes, kinds: net.kinds, unread: net.unread, unsized: net.unsized, fromPage: countFromPage(net), ranges: net.ranges, files: net.files.size, media: net.media, ws: net.ws }
     };
   }
 
@@ -180,6 +194,8 @@ var ClintPlayerProbe = (function () {
       } else {
         var frame = frameOf(tabOf(id), sender.frameId);
         var fresh = clean(msg.d);
+        // Te adresy zostają w tle rozszerzenia i służą tylko do porównania.
+        list(msg.fetched, 400).forEach(function (file) { if (typeof file === "string" && frame.net.byPage.size < 3000) frame.net.byPage.add(file); });
         // Drobne żądania strony mogły zużyć limit podglądu, zanim film ruszył.
         if (!frame.state.buffers.length && fresh.buffers.length) frame.net.looks = 0;
         frame.state = fresh;
@@ -190,7 +206,7 @@ var ClintPlayerProbe = (function () {
     function finish(e) {
       if (!e.completed || e.looking || e.counted) return;
       e.counted = true;
-      if (!e.bytes) e.bytes = e.seen;
+      if (!e.bytes) { e.bytes = e.seen; e.unsized = true; }
       addResponse(e.net, e);
       e.tab.dirty = true;
     }
@@ -248,10 +264,10 @@ var ClintPlayerProbe = (function () {
         // Zwykły plik gra odtwarzacz przeglądarki. Tego żądania nie dotykamy.
         if (d.type === "media") { net.media++; tab.dirty = true; return; }
         if (!FETCHED[d.type]) return;
-        var e = { tab: tab, net: net, kind: "", bytes: length, seen: 0, range: d.statusCode === 206, file: d.url.replace(/[?#].*/, ""), looking: false, completed: false };
+        var e = { tab: tab, net: net, kind: "", bytes: length, seen: 0, range: d.statusCode === 206, file: d.url.replace(/[?#].*/, ""), looking: false, looked: false, completed: false, unsized: false };
         if (pending.size >= 500) pending.delete(pending.keys().next().value);
         pending.set(d.requestId, e);
-        if (net.looks < MAX_LOOKS) { net.looks++; look(d, e); }
+        if (net.looks < MAX_LOOKS) { net.looks++; e.looked = true; look(d, e); }
       } catch (err) {}
     };
     run.completed = function (d) {

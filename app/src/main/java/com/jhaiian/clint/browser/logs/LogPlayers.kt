@@ -88,7 +88,7 @@ internal object LogPlayersText {
     private val ENCRYPTION = mapOf(
         "drm" to "szyfrowanie potwierdzone (DRM)",
         "list" to "szyfrowanie potwierdzone (podaje je lista)",
-        "page" to "szyfrowanie potwierdzone (strona sama odszyfrowuje dane)",
+        "page" to "strona odszyfrowuje dane, rozmiarem podobne do pobranych części (związek z filmem niepotwierdzony)",
         "none" to "szyfrowania części nie stwierdzono",
         "unknown" to "szyfrowanie nieustalone"
     )
@@ -152,6 +152,7 @@ internal object LogPlayersText {
     private fun list(item: JSONObject): String {
         val from = when (item.optString("from")) {
             "blob" -> "w pamięci strony"
+            "data" -> "wpisana w listę główną"
             "text" -> "wewnątrz innej odpowiedzi serwera"
             else -> "z sieci"
         }
@@ -163,20 +164,27 @@ internal object LogPlayersText {
         if (parts > 0) out += if (item.optBoolean("cut")) "części: co najmniej $parts" else "części: $parts, ${item.optInt("seconds") / 60} min ${item.optInt("seconds") % 60} s"
         if (item.optBoolean("audio")) out += "osobny dźwięk"
         if (item.optBoolean("map")) out += "fMP4"
-        address(item.optString("at"))?.let { out += "części $it" }
+        if (parts > 0 && !item.optBoolean("cut")) out += if (item.optBoolean("end")) "kompletna" else "bez znacznika końca"
+        address(item.optString("at"))?.let { out += (if (item.optBoolean("master")) "listy jakości " else "części ") + it }
+        if (item.optBoolean("query")) out += "adresy z parametrami"
+        item.optInt("hosts").takeIf { it > 0 }?.let { out += "serwerów: $it" }
+        if (item.optBoolean("range")) out += "części jako fragmenty pliku"
         val key = item.optString("key")
         when {
-            key.isNotEmpty() -> out += "szyfrowanie $key, klucz ${address(item.optString("keyAt")) ?: "bez adresu"}"
+            key.isNotEmpty() -> out += "szyfrowanie $key, klucz ${keyAddress(item.optString("keyAt"))}" + (if (item.optInt("keys") > 1) ", różnych kluczy ${item.optInt("keys")}" else "") + if (item.optBoolean("format")) ", własny format klucza" else ""
             item.optBoolean("drm") -> out += "oznaczona jako DRM"
             parts > 0 -> out += "bez szyfrowania w opisie"
         }
         return out.joinToString()
     }
 
+    private fun keyAddress(kind: String) = if (kind == "data") "wpisany w listę" else address(kind) ?: "bez adresu"
+
     private fun address(kind: String): String? = when (kind) {
         "http" -> "pod adresem sieciowym"
         "blob" -> "w pamięci strony"
         "data" -> "wpisane w listę"
+        "względny" -> "pod adresem względnym, bez serwera"
         "" -> null
         else -> "pod nietypowym adresem"
     }
@@ -199,10 +207,13 @@ internal object LogPlayersText {
             "${KINDS[kind] ?: "inne dane"} ${entry.optInt("n")} (${size(entry.optLong("bytes"))})"
         }.toMutableList()
         item.optInt("unread").takeIf { it > 0 }?.let { out += "dalszych bez podglądu $it" }
+        val pieces = item.optInt("n")
+        if (pieces > 0) out += if (item.optInt("fromPage") == 0) "nie widać ich wśród żądań okna strony (możliwy worker albo inny mechanizm)" else "kod strony pobrał ${item.optInt("fromPage")} z $pieces"
         item.optInt("ranges").takeIf { it > 0 }?.let { out += "pobierane fragmentami $it" }
         item.optInt("media").takeIf { it > 0 }?.let { out += "żądania odtwarzacza przeglądarki $it" }
         item.optInt("ws").takeIf { it > 0 }?.let { out += "WebSocket $it" }
-        return if (out.isEmpty()) "sieć: brak danych filmu" else "sieć: ${out.joinToString()}, razem ${size(item.optLong("bytes"))}"
+        return if (out.isEmpty()) "sieć: brak danych filmu" else "sieć: ${out.joinToString()}, razem ${if (item.optInt("unsized") > 0) "co najmniej " else ""}${size(item.optLong("bytes"))}" +
+            item.optInt("unsized").let { if (it > 0) ", bez podanego rozmiaru $it" else "" }
     }
 
     private fun blobs(item: JSONObject?): String? {
