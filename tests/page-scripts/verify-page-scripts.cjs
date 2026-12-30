@@ -53,23 +53,24 @@ const navs = [
   assert.deepStrictEqual([run(true), run(false), join([], true)], [[1, 2, 3], [1, 3], '']);
 
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 400, height: 800 } });
-  await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: r.request().url().endsWith('/strona') ? '<!doctype html><video id=v></video><a id=a href="/x">x</a><a href="/f/start.mp4">s</a>' : '' }));
-  await page.goto('https://proba.pl/strona');
-  await page.evaluate(scanner + ';window.add = function (h) { document.body.insertAdjacentHTML("beforeend", h); }; window.state = function () { return { found: found.splice(0), fulls: fulls }; };');
-  await wait(9000); // dwa zaplanowane przeglądy całości
-  let last = await page.evaluate('state()');
-  assert.deepStrictEqual(last.found, ['start.mp4']);
-  for (const [name, code, want] of changes) {
+  // Każda próba na osobnej stronie, wszystkie naraz: skaner potrzebuje 9 s na dwa zaplanowane przeglądy całości.
+  await Promise.all(changes.map(async ([name, code, want]) => {
+    const page = await browser.newPage();
+    await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: r.request().url().endsWith('/strona') ? '<!doctype html><video id=v></video><a id=a href="/x">x</a><a href="/f/start.mp4">s</a>' : '' }));
+    await page.goto('https://proba.pl/strona');
+    await page.evaluate(scanner + ';window.add = function (h) { document.body.insertAdjacentHTML("beforeend", h); }; window.state = function () { return { found: found.splice(0), fulls: fulls }; };');
+    await wait(9000);
+    const before = await page.evaluate('state()');
+    assert.deepStrictEqual(before.found, ['start.mp4']);
     await page.evaluate(code + ';0');
-    await wait(3000);
+    await wait(4000);
     const now = await page.evaluate('state()');
     assert.deepStrictEqual(now.found, want, name + ': ' + now.found);
-  }
-  // Mała zmiana nie przegląda całej strony; przy 13 próbach całość może przejść tylko co 20 s i raz przy dużej zmianie.
-  last = { fulls: (await page.evaluate('state()')).fulls - last.fulls };
-  assert(last.fulls <= 3, 'przeglądów całości: ' + last.fulls);
+    // Mała zmiana nie przegląda całej strony, duża robi to raz.
+    assert.strictEqual(now.fulls - before.fulls, name === 'duża zmiana' ? 1 : 0, name + ': przeglądy całości');
+  }));
 
+  const page = await browser.newPage({ viewport: { width: 400, height: 800 } });
   for (const [name, html, want] of navs) {
     await page.setContent(html);
     const got = await page.evaluate(`new Promise(function (done) { delete window.__clintBottomNavDetected; window.BottomNavBridge = { onBottomNavDetected: done }; setTimeout(done, 900, false); ${read('bottom_nav_detector.js')} })`);

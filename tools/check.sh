@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kompiluje kod i uruchamia testy JUnit bez budowania APK.
+# Kompiluje kod i uruchamia testy JUnit bez budowania APK oraz testy zmienionych skryptów stron.
 # Doinstalowuje brakujące pakiety Android SDK. Wersje poniżej muszą zgadzać się z app/build.gradle.kts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,16 +17,32 @@ if [ "${#missing[@]}" -gt 0 ]; then
   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${missing[@]}" > "$LOG" 2>&1 || { tail -c 2000 "$LOG"; exit 1; }
 fi
 
-# Odczyt stron wyszukiwarki wideo w Chromium; bez Node i Playwrighta (np. na innym komputerze) krok jest pomijany.
-if command -v node > /dev/null && node -e "require('playwright')" 2> /dev/null; then
-  node tests/video-search/verify-pages.cjs
-  node tests/video-search/verify-loading.cjs
-  node tests/video-search/verify-sections.cjs
-  node tests/video-search/verify-light.cjs
-  node tests/video-search/verify-site.cjs
-  node tests/video-search/verify-probe.cjs
+# Testy skryptów stron (Node, część w Chromium) tylko dla zmienionych części. `--all` uruchamia wszystkie.
+# Zmiany liczone są od wersji na GitHubie, razem z niezatwierdzonymi i nowymi plikami. Gdy nie da się ich ustalić, idą wszystkie testy.
+base=$(git merge-base HEAD origin/codex/browserg-claude 2> /dev/null || true)
+if [ "${1:-}" = "--all" ] || [ -z "$base" ]; then
+  changed=""; every=1
 else
-  echo "Pominięto tests/video-search: brak Node albo Playwrighta"
+  changed=$(git diff --name-only "$base"; git ls-files --others --exclude-standard); every=0
+fi
+tests=()
+# Użycie: when 'wzorzec zmienionych plików' test...
+when() {
+  local pattern=$1; shift
+  if [ "$every" = 1 ] || grep -qE "$pattern" <<< "$changed"; then tests+=("$@"); fi
+}
+when 'video_?search|tests/video-search/|clint-ext/manifest\.json' tests/video-search/verify-{pages,loading,sections,light,site,probe}.cjs
+when 'clint_runtime|scroll_tracker|tests/page-bridge/' tests/page-bridge/verify-bridge.cjs
+when 'clint_runtime|media_scanner|bottom_nav_detector|tests/page-scripts/' tests/page-scripts/verify-page-scripts.cjs
+when 'manifest_reader|player_files|tests/media-capture/' tests/media-capture/verify-{manifest-reader,player-files}.cjs
+when 'video_(ambient|takeover)|tests/video-player/' tests/video-player/verify-{ambient,candidates}.cjs
+
+if [ "${#tests[@]}" -eq 0 ]; then
+  echo "Testy skryptów stron: pominięte, zmiana ich nie dotyczy"
+elif command -v node > /dev/null && node -e "require('playwright')" 2> /dev/null; then
+  for test in "${tests[@]}"; do node "$test"; done
+else
+  echo "Pominięto testy skryptów stron: brak Node albo Playwrighta"
 fi
 
 if sh ./gradlew :app:testGithubDebugUnitTest -PonlyAbi=arm64-v8a --console=plain > "$LOG" 2>&1; then
