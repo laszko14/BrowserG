@@ -5,9 +5,7 @@ import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.logs.BrowserLogs
 import com.jhaiian.clint.browser.logs.LogKind
 
-internal const val MAX_LIVE_BACKGROUND_TABS = 6
 internal const val BACKGROUND_TRIM_KEEP_LIVE = 2
-private const val GIB = 1024L * 1024L * 1024L
 
 private var cachedLiveTabBudget = -1
 
@@ -23,11 +21,22 @@ private const val PERF_TAG = "BrowserGPerf"
 // tick, so dozens of tabs are never closed in one burst on the main thread right after the user comes back.
 private const val IDLE_FIRST_CHECK_MS = 120_000L
 private const val MAX_HIBERNATE_PER_TICK = 2
+// Od Androida 14 system nie wysyła działającej aplikacji ostrzeżeń o braku pamięci, więc trzeba sprawdzać ją samemu.
+private const val MEMORY_CHECK_INTERVAL_MS = 20_000L
+// Zamykanie sesji zajmuje wątek interfejsu, więc czeka, aż nowa karta się pokaże.
+private const val TRIM_AFTER_SWITCH_MS = 1_500L
 
 /** Low-volume diagnostic line (tag BrowserGPerf, info level, so it shows in plain logcat). */
 internal fun perfLog(message: String) {
     runCatching { android.util.Log.i(PERF_TAG, message) }
     BrowserLogs.event(LogKind.ACTION, null, message)
+}
+
+internal fun MainActivity.isMemoryTight(): Boolean {
+    val manager = getSystemService(ActivityManager::class.java) ?: return false
+    val memory = ActivityManager.MemoryInfo()
+    manager.getMemoryInfo(memory)
+    return isMemoryTight(memory.availMem, memory.threshold, memory.totalMem, memory.lowMemory)
 }
 
 internal fun MainActivity.liveBackgroundTabBudget(): Int {
@@ -37,13 +46,7 @@ internal fun MainActivity.liveBackgroundTabBudget(): Int {
         val manager = getSystemService(ActivityManager::class.java)
         val memory = ActivityManager.MemoryInfo()
         manager?.getMemoryInfo(memory)
-        cachedLiveTabBudget = when {
-            manager == null -> MAX_LIVE_BACKGROUND_TABS
-            manager.isLowRamDevice -> 1
-            memory.totalMem < 3 * GIB -> 2
-            memory.totalMem < 5 * GIB -> 4
-            else -> MAX_LIVE_BACKGROUND_TABS
-        }
+        cachedLiveTabBudget = autoLiveTabBudget(manager?.isLowRamDevice == true, memory.totalMem)
     }
     return cachedLiveTabBudget
 }
@@ -95,20 +98,46 @@ internal fun MainActivity.hibernateIdleBackgroundTabs() {
 private val idleHandler = android.os.Handler(android.os.Looper.getMainLooper())
 private var idleRunnable: Runnable? = null
 
+private var memoryRunnable: Runnable? = null
+private var switchTrimRunnable: Runnable? = null
+
 internal fun MainActivity.startIdleHibernateTimer() {
     stopIdleHibernateTimer()
+    idleRunnable = repeatWhileAlive(IDLE_FIRST_CHECK_MS, IDLE_CHECK_INTERVAL_MS) { hibernateIdleBackgroundTabs() }
+    memoryRunnable = repeatWhileAlive(MEMORY_CHECK_INTERVAL_MS, MEMORY_CHECK_INTERVAL_MS) { trimWhenMemoryTight() }
+}
+
+private fun MainActivity.repeatWhileAlive(first: Long, every: Long, action: () -> Unit): Runnable {
     val runnable = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
-            runCatching { hibernateIdleBackgroundTabs() }
-            idleHandler.postDelayed(this, IDLE_CHECK_INTERVAL_MS)
+            runCatching(action)
+            idleHandler.postDelayed(this, every)
         }
     }
-    idleRunnable = runnable
-    idleHandler.postDelayed(runnable, IDLE_FIRST_CHECK_MS)
+    idleHandler.postDelayed(runnable, first)
+    return runnable
+}
+
+private fun MainActivity.trimWhenMemoryTight() {
+    if (!isMemoryTight()) return
+    val done = trimBackgroundTabs(0, MAX_HIBERNATE_PER_TICK)
+    if (done > 0) perfLog("memoryTight hibernated=$done")
+}
+
+/** Usypia nadmiarowe karty chwilę po przełączeniu. Kolejne przełączenie odkłada to od nowa. */
+internal fun MainActivity.trimBackgroundTabsSoon() {
+    switchTrimRunnable?.let { idleHandler.removeCallbacks(it) }
+    val runnable = Runnable {
+        switchTrimRunnable = null
+        if (!isFinishing && !isDestroyed) trimBackgroundTabs()
+    }
+    switchTrimRunnable = runnable
+    idleHandler.postDelayed(runnable, TRIM_AFTER_SWITCH_MS)
 }
 
 internal fun MainActivity.stopIdleHibernateTimer() {
-    idleRunnable?.let { idleHandler.removeCallbacks(it) }
+    listOfNotNull(idleRunnable, memoryRunnable).forEach { idleHandler.removeCallbacks(it) }
     idleRunnable = null
+    memoryRunnable = null
 }

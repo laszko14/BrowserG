@@ -8,6 +8,12 @@ var mediaScan = (function () {
   var LABEL_ATTRS = ["label", "data-label", "title", "res", "data-res", "size", "data-size", "data-quality", "quality", "data-title"];
   var DATA_SELECTOR = "[data-setup],[data-config],[data-video],[data-videos],[data-sources],[data-src],[data-file],[data-url],[data-hls],[data-mp4],[data-stream],[data-source],[data-video-src],[data-video-url],[data-media],[data-mp4-url],[data-hls-url],[data-dash],[flashvars]";
   var META_SELECTOR = "meta[property^='og:video'],meta[property^='og:audio'],meta[name^='twitter:player:stream'],meta[itemprop='contentUrl'],meta[itemprop='embedUrl'],link[itemprop='contentUrl'],link[rel='preload'][as='video'],link[rel='preload'][as='audio'],link[rel='preload'][as='fetch']";
+  // Szybki test przed kosztownym czytaniem adresu: większość linków na stronie nie prowadzi do pliku z filmem.
+  var MAYBE_MEDIA_RE = new RegExp("(?:\\.|%2e)(?:" + EXT + ")(?![a-z0-9])", "i");
+  var WATCHED = "video,audio,source,track,a[href],embed[src],object[data],param[value]," + META_SELECTOR + "," + DATA_SELECTOR;
+  // Mała zmiana na stronie sprawdza tylko nowy fragment. Całość przegląda się przy większej zmianie i co SWEEP_MS.
+  var MAX_ROOTS = 200;
+  var SWEEP_MS = 20000;
   var MAX_ITEMS = 120;
   var MAX_SCRIPT_CHARS = 4 * 1024 * 1024;
   var sent = new Set();
@@ -15,6 +21,9 @@ var mediaScan = (function () {
   var active = false;
   var observer = null;
   var timer = 0;
+  var changed = new Set();
+  var tooMany = false;
+  var sweptAt = 0;
   var sentCount = 0;
 
   function absolute(u) {
@@ -97,8 +106,15 @@ var mediaScan = (function () {
     return list;
   }
 
+  /** Pasujące elementy pod [root] razem z nim samym. */
+  function find(root, selector) {
+    var list = Array.prototype.slice.call(root.querySelectorAll(selector));
+    if (root.nodeType === 1 && root.matches(selector)) list.unshift(root);
+    return list;
+  }
+
   function scanMediaElements(out, root) {
-    var media = root.querySelectorAll("video,audio");
+    var media = find(root, "video,audio");
     for (var i = 0; i < media.length; i++) {
       var el = media[i];
       var hint = el.tagName === "AUDIO" ? "a" : "";
@@ -106,7 +122,7 @@ var mediaScan = (function () {
       add(out, el.currentSrc, hint, labelOf(el), "");
       add(out, el.getAttribute("data-src"), hint, labelOf(el), "");
     }
-    var sources = root.querySelectorAll("source");
+    var sources = find(root, "source");
     for (var j = 0; j < sources.length; j++) {
       var s = sources[j];
       var parent = s.parentElement ? s.parentElement.tagName : "";
@@ -116,7 +132,7 @@ var mediaScan = (function () {
       add(out, s.getAttribute("src"), sh, labelOf(s), "");
       add(out, s.getAttribute("data-src"), sh, labelOf(s), "");
     }
-    var tracks = root.querySelectorAll("track");
+    var tracks = find(root, "track");
     for (var k = 0; k < tracks.length; k++) {
       var tr = tracks[k];
       var kind = (tr.getAttribute("kind") || "subtitles").toLowerCase();
@@ -126,12 +142,14 @@ var mediaScan = (function () {
   }
 
   function scanLinks(out, root) {
-    var links = root.querySelectorAll("a[href]");
+    var links = find(root, "a[href]");
     for (var i = 0; i < links.length; i++) {
-      var href = absolute(links[i].getAttribute("href"));
+      var raw = links[i].getAttribute("href");
+      if (!MAYBE_MEDIA_RE.test(raw)) continue;
+      var href = absolute(raw);
       if (href && hasMediaPath(href)) add(out, href, "", "", "");
     }
-    var metas = root.querySelectorAll(META_SELECTOR);
+    var metas = find(root, META_SELECTOR);
     for (var j = 0; j < metas.length; j++) {
       var v = metas[j].getAttribute("content") || metas[j].getAttribute("href");
       var u = absolute(v);
@@ -143,7 +161,7 @@ var mediaScan = (function () {
         add(out, u, prop.indexOf("audio") >= 0 ? "a" : "", "", "");
       }
     }
-    var embeds = root.querySelectorAll("embed[src],object[data],param[value]");
+    var embeds = find(root, "embed[src],object[data],param[value]");
     for (var k = 0; k < embeds.length; k++) {
       var e = embeds[k];
       var val = e.getAttribute("src") || e.getAttribute("data") || e.getAttribute("value") || "";
@@ -154,7 +172,7 @@ var mediaScan = (function () {
   }
 
   function scanDataAttributes(out, root) {
-    var els = root.querySelectorAll(DATA_SELECTOR);
+    var els = find(root, DATA_SELECTOR);
     for (var i = 0; i < els.length && i < 500; i++) {
       var attrs = els[i].attributes;
       for (var j = 0; j < attrs.length; j++) {
@@ -169,8 +187,8 @@ var mediaScan = (function () {
     }
   }
 
-  function scanScripts(out) {
-    var scripts = document.querySelectorAll("script:not([src])");
+  function scanScripts(out, root) {
+    var scripts = find(root, "script:not([src])");
     var budget = MAX_SCRIPT_CHARS;
     for (var i = 0; i < scripts.length && budget > 0; i++) {
       var s = scripts[i];
@@ -249,37 +267,75 @@ var mediaScan = (function () {
     post({ k: "media", f: location.href, ua: navigator.userAgent, items: out });
   }
 
+  function scanRoot(out, root) {
+    scanMediaElements(out, root);
+    scanLinks(out, root);
+    scanDataAttributes(out, root);
+  }
+
   function scan(full) {
+    changed.clear();
+    tooMany = false;
+    sweptAt = Date.now();
     if (!document.documentElement || sentCount >= MAX_ITEMS) return;
     var out = [];
     try {
-      var list = roots(full);
-      for (var i = 0; i < list.length; i++) {
-        scanMediaElements(out, list[i]);
-        scanLinks(out, list[i]);
-        scanDataAttributes(out, list[i]);
-      }
-      scanScripts(out);
+      roots(full).forEach(function (root) { scanRoot(out, root); });
+      scanScripts(out, document);
       scanPlayers(out);
     } catch (e) {}
     report(out);
   }
 
-  function schedule(delay, full) {
+  function scanChanged() {
+    if (tooMany || Date.now() - sweptAt >= SWEEP_MS) { scan(false); return; }
+    var list = new Set(changed);
+    changed.clear();
+    if (sentCount >= MAX_ITEMS) return;
+    var out = [];
+    try {
+      list.forEach(function (root) {
+        // Fragment leżący w innym nowym fragmencie zostanie sprawdzony razem z nim.
+        for (var p = root.parentNode; p; p = p.parentNode) if (list.has(p)) return;
+        if (!root.isConnected) return;
+        scanRoot(out, root);
+        scanScripts(out, root);
+      });
+      scanPlayers(out);
+    } catch (e) {}
+    report(out);
+  }
+
+  /** Czeka na wolną chwilę, żeby nie przycinać przewijania, ale najwyżej sekundę. */
+  function schedule(delay) {
     if (timer) return;
     timer = setTimeout(function () {
-      timer = 0;
-      scan(full);
+      requestIdleCallback(function () {
+        timer = 0;
+        scanChanged();
+      }, { timeout: 1000 });
     }, delay);
+  }
+
+  function noteChange(node) {
+    if (changed.size >= MAX_ROOTS) tooMany = true;
+    else changed.add(node);
   }
 
   function watch() {
     if (observer || !document.documentElement) return;
     observer = new MutationObserver(function (records) {
-      for (var i = 0; i < records.length; i++) {
+      if (sentCount >= MAX_ITEMS) return;
+      for (var i = 0; i < records.length && !tooMany; i++) {
         var r = records[i];
-        if (r.type === "attributes" || r.addedNodes.length) { schedule(1500, false); return; }
+        if (r.type === "attributes") {
+          if (r.target.matches(WATCHED)) noteChange(r.target);
+          continue;
+        }
+        if (r.addedNodes.length && r.target.localName === "script") noteChange(r.target);
+        for (var j = 0; j < r.addedNodes.length; j++) if (r.addedNodes[j].nodeType === 1) noteChange(r.addedNodes[j]);
       }
+      if (tooMany || changed.size) schedule(1500);
     });
     observer.observe(document.documentElement, {
       childList: true,
@@ -287,7 +343,10 @@ var mediaScan = (function () {
       attributes: true,
       attributeFilter: ["src", "data-src", "href"]
     });
-    document.addEventListener("loadstart", function () { schedule(500, false); }, true);
+    document.addEventListener("loadstart", function (e) {
+      if (e.target && e.target.nodeType === 1) noteChange(e.target);
+      schedule(500);
+    }, true);
   }
 
   function start() {

@@ -3007,7 +3007,7 @@
     <string name="perf_tabs_idle_title">Usypiaj nieużywane karty</string>
     <string name="perf_tabs_idle_summary">Teraz: %1$s. Dotknij, aby zmienić. Karta w tle, której nikt nie używał tak długo, zwalnia pamięć i ładuje się ponownie po otwarciu. Przypięte karty i karty z odtwarzaniem są pomijane</string>
     <string name="perf_tabs_live_title">Żywe karty w tle</string>
-    <string name="perf_tabs_live_summary">Teraz: %1$s. Dotknij, aby zmienić. Ile kart w tle może zostać załadowanych. Auto dobiera liczbę do pamięci telefonu. Mniej oznacza płynniejszą przeglądarkę, ale częstsze przeładowania</string>
+    <string name="perf_tabs_live_summary">Teraz: %1$s. Dotknij, aby zmienić. Ile kart w tle może zostać załadowanych. Auto zostawia 2, a w telefonie z małą pamięcią 1. Gdy pamięci zaczyna brakować, usypiane są wszystkie. Mniej oznacza płynniejszą przeglądarkę, ale częstsze przeładowania</string>
     <string name="perf_tabs_defer_title">Odkładaj ładowanie kart z linków</string>
     <string name="perf_tabs_defer_summary">Link otwarty w nowej karcie w tle ładuje się dopiero po wejściu na tę kartę. Oszczędza pamięć i dane, gdy otwierasz wiele linków naraz</string>
     <string name="perf_tabs_stats_section">Pomiary</string>

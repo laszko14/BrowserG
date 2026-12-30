@@ -9,19 +9,31 @@
         var minTop = vh * 0.55;
         var maxHeight = vh * 0.25;
         var minWidth = vw * 0.45;
-        var els = document.querySelectorAll('*');
-        for (var i = 0; i < els.length; i++) {
-            var el = els[i];
-            if (!el.offsetParent && el.tagName !== 'BODY' && el.tagName !== 'HTML') continue;
-            var s = window.getComputedStyle(el);
-            if (s.position !== 'fixed' && s.position !== 'sticky') continue;
-            if (s.display === 'none' || s.visibility === 'hidden') continue;
-            var r = el.getBoundingClientRect();
-            if (r.width >= minWidth && r.height > 0 && r.height <= maxHeight && r.top >= minTop) {
-                window.__clintBottomNavDetected = true;
-                BottomNavBridge.onBottomNavDetected(true);
-                return;
+        // Pasek ma co najmniej 45% szerokości, więc leży pod jedną z trzech pionowych linii. Wystarczy sprawdzić elementy pod nimi.
+        var seen = new Set();
+        for (var y = vh - 2; y >= minTop; y -= 16) {
+            for (var c = 1; c <= 3; c++) {
+                var stack = document.elementsFromPoint(vw * c / 4, y);
+                for (var i = 0; i < stack.length; i++) {
+                    for (var el = stack[i]; el && !seen.has(el); el = el.parentElement) {
+                        seen.add(el);
+                        if (isBottomNav(el)) {
+                            window.__clintBottomNavDetected = true;
+                            BottomNavBridge.onBottomNavDetected(true);
+                            return;
+                        }
+                    }
+                }
             }
+        }
+
+        function isBottomNav(el) {
+            if (!el.offsetParent && el.tagName !== 'BODY' && el.tagName !== 'HTML') return false;
+            var s = window.getComputedStyle(el);
+            if (s.position !== 'fixed' && s.position !== 'sticky') return false;
+            if (s.display === 'none' || s.visibility === 'hidden') return false;
+            var r = el.getBoundingClientRect();
+            return r.width >= minWidth && r.height > 0 && r.height <= maxHeight && r.top >= minTop;
         }
     }
 

@@ -449,8 +449,10 @@ function onNative(m) {
   }
 }
 
+// W ramkach (reklamy, odtwarzacze) działają tylko te mosty, z których korzystają skrypty BrowserG.
+var FRAME_IFACES = { ClintNotificationBridge: 1, ClintDataSaverBridge: 1, ClintVideoBridge: 1 };
 try {
-  CFG.ifaces.forEach(exposeInterface);
+  CFG.ifaces.forEach(function (spec) { if (isTop || FRAME_IFACES[spec.n]) exposeInterface(spec); });
 } catch (e) {}
 
 function connect(attempt) {
@@ -497,9 +499,12 @@ if (isTop) {
   sendWho(nonce, 0);
 }
 
-CFG.scripts.forEach(function (s) {
-  if (s.top && !isTop) return;
-  pageEval(s.c);
-});
+// Jedno uruchomienie zamiast osobnego dla każdego skryptu; błąd jednego nie zatrzymuje pozostałych.
+function joinScripts(list, top) {
+  return list.filter(function (s) { return top || !s.top; })
+    .map(function (s) { return "try {\n" + s.c + "\n} catch (e) {}"; }).join("\n");
+}
+var pageScripts = joinScripts(CFG.scripts, isTop);
+if (pageScripts) pageEval(pageScripts);
 
 try { if (CFG.cfx) cfxSet(CFG.cfx); } catch (e) {}

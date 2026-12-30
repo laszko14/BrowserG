@@ -818,7 +818,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                 trimBackgroundTabs(0)
                 hibernateActiveTabIfHidden()
             }
-            level >= TRIM_MEMORY_BACKGROUND_LEVEL -> trimBackgroundTabs(BACKGROUND_TRIM_KEEP_LIVE)
+            level >= TRIM_MEMORY_BACKGROUND_LEVEL -> trimBackgroundTabs(if (isMemoryTight()) 0 else BACKGROUND_TRIM_KEEP_LIVE)
             level == 10 || level == 15 -> trimBackgroundTabs(0)
         }
     }

@@ -558,7 +558,7 @@ internal fun MainActivity.syncTabPlayback() {
             tab.webView.onPause()
         }
     }
-    trimBackgroundTabs()
+    trimBackgroundTabsSoon()
 }
 
 internal fun MainActivity.focusTabById(tabId: String) {

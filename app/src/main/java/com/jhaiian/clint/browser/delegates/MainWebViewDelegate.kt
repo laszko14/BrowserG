@@ -101,7 +101,9 @@ internal fun MainActivity.syncBaseScripts() {
         "color_picker" to "color_picker.js",
         "fullscreen_popup_guard" to "fullscreen_popup_guard.js"
     )
-    names.forEach { (id, file) -> ClintGecko.setScript(id, loadJsAsset(file)) }
+    // Te skrypty i tak kończyły się od razu w ramkach, a wyniku śledzenia linku aplikacja nie czyta z ramek.
+    val topOnly = setOf("link_touch_tracker", "date_time_picker", "color_picker")
+    names.forEach { (id, file) -> ClintGecko.setScript(id, loadJsAsset(file), topOnly = id in topOnly) }
 }
 
 internal fun MainActivity.buildRequestConfig(): org.json.JSONObject {

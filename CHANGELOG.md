@@ -4,6 +4,15 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.102 (versionCode 111)
+
+- W tle zostają wczytane najwyżej 2 karty (wcześniej do 6), a w telefonie z małą pamięcią 1. Dotyczy ustawienia „Auto” w „Zwiększanie wydajności” > „Karty w tle”; własna liczba działa jak dotąd. Karta uśpiona wczytuje się ponownie po wejściu na nią.
+- Przeglądarka co 20 sekund sprawdza wolną pamięć i gdy zaczyna jej brakować, usypia karty w tle. Od Androida 14 system nie ostrzega o tym działającej aplikacji.
+- Nadmiarowe karty usypiają się chwilę po przełączeniu, a nie w jego trakcie.
+- Wykrywanie filmów sprawdza tylko nowe fragmenty strony i czeka na wolną chwilę. Wcześniej po zmianach na stronie przeglądało ją co 1,5 sekundy w całości.
+- Wykrywanie dolnego paska strony sprawdza tylko elementy na dole ekranu, a nie wszystkie na stronie.
+- W ramkach (reklamy, osadzone odtwarzacze) działa mniej skryptów przeglądarki, a pozostałe uruchamiają się razem.
+
 # 0.9.101 (versionCode 110)
 
 - Film dotknięty na stronie, na której reklama przejmuje linki, otwiera się w tej samej karcie. Wcześniej otwierał się w nowej, a stara karta zostawała.

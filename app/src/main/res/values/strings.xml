@@ -3080,7 +3080,7 @@
     <string name="perf_tabs_idle_title">Put idle tabs to sleep</string>
     <string name="perf_tabs_idle_summary">Now: %1$s. Tap to change. A tab in the background that nobody used for this long frees its memory and reloads when you open it. Pinned tabs and tabs playing media are skipped</string>
     <string name="perf_tabs_live_title">Live background tabs</string>
-    <string name="perf_tabs_live_summary">Now: %1$s. Tap to change. How many background tabs may stay loaded. Auto picks the number from the phone memory. Fewer means a smoother browser but more reloads</string>
+    <string name="perf_tabs_live_summary">Now: %1$s. Tap to change. How many background tabs may stay loaded. Auto keeps 2, or 1 on phones with little memory. When memory runs low, all of them are put to sleep. Fewer means a smoother browser but more reloads</string>
     <string name="perf_tabs_defer_title">Load background link tabs later</string>
     <string name="perf_tabs_defer_summary">A link opened in a new background tab is loaded only when you open that tab. Saves memory and data when you open many links at once</string>
     <string name="perf_tabs_stats_section">Measured values</string>
