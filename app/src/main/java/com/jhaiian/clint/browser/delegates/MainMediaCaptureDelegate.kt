@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -130,7 +131,10 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     if (tab.id != tabId || tab.isRefreshLinkTab || !uiState.isMediaCaptureEnabled) return false
     val bestBlocked = uiState.isHomePage || uiState.isFullscreen || uiState.searchOverlayOpen ||
         uiState.isShortcutFrameless || overlayContent != null
-    if (selected == null && bestBlocked) return false
+    if (selected == null && bestBlocked) {
+        BrowserLogs.problem("Play", "zasłonięty innym oknem")
+        return false
+    }
 
     val generation = MediaCaptureStore.generation(tabId)
     val pageUrl = MediaCaptureStore.pageUrlFor(tabId) ?: tab.webView.url
@@ -142,6 +146,7 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
             PlayRoute.PagePlayer -> {
                 LogPages.action(tab.webView, "Play: odtwarzacz BrowserG")
                 enterVideoTakeover(pip = false)
+                watchPagePlayer(tabId, generation)
                 return true
             }
             PlayRoute.OnlyPreviews -> {
@@ -181,6 +186,24 @@ internal fun MainActivity.playCapturedVideo(tabId: String, selected: DetectedMed
     LogPages.action(tab.webView, "Play: ${media.format}" + if (bridged) " przez BrowserG" else "")
     return openMpvAlpha(media, playbackUrl, tab.webView, tab.title, tabId, PlayRouter.startPositionMs(media, page), bridged)
 }
+
+/** Strona może nie otworzyć filmu i nie dać o tym znać. Play nie może wtedy milczeć, więc pokazuje listę multimediów. */
+private fun MainActivity.watchPagePlayer(tabId: String, generation: Int) {
+    val video = uiState.video
+    val asked = SystemClock.elapsedRealtime()
+    video.playAskedAt = asked
+    window.decorView.postDelayed({
+        if (video.playAskedAt != asked || video.fullscreenShownAt >= asked || uiState.isFullscreen) return@postDelayed
+        val tab = tabManager.activeTab?.takeIf { it.id == tabId } ?: return@postDelayed
+        if (MediaCaptureStore.generation(tabId) != generation || overlayContent != null || !hasWindowFocus()) return@postDelayed
+        BrowserLogs.problem("Play", "strona nie otworzyła filmu")
+        refreshVideoCandidates(tab.webView)
+        Toast.makeText(this, R.string.play_route_page_failed, Toast.LENGTH_LONG).show()
+        mountMediaCaptureDialogForTab(tabId)
+    }, PAGE_PLAYER_WAIT_MS)
+}
+
+private const val PAGE_PLAYER_WAIT_MS = 2000L
 
 internal fun MainActivity.openMpvAlpha(media: DetectedMedia, originalUrl: String, source: ClintWebView, pageTitle: String?, tabId: String, positionMs: Int?, throughBrowser: Boolean): Boolean {
     // If the address redirected (e.g. a PHP script to a CDN link with a token), hand over the address the browser ended on.

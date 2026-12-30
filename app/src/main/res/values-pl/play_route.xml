@@ -9,4 +9,5 @@
     <string name="stream_bridge_title">Film przez BrowserG</string>
     <string name="stream_bridge_text">Odtwarzacz pobiera film przez BrowserG. Zakończenie zatrzyma film.</string>
     <string name="stream_bridge_stop">Zakończ</string>
+    <string name="play_route_page_failed">Strona nie otworzyła filmu. Wybierz go z listy.</string>
 </resources>

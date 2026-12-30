@@ -182,9 +182,8 @@ internal fun QuickPlayFab(
     val moreLabel = stringResource(R.string.quick_play_more)
     val badgeLabel = stringResource(R.string.media_capture_quick_count, items.size)
     val markLabel = stringResource(if (markedSlot == null) R.string.video_markers_page_mark else R.string.video_markers_page_marked)
-    val play: () -> Unit = {
-        if (MediaCaptureStore.generation(tabId) == generation) activity.playCapturedVideo(tabId)
-    }
+    // Bez sprawdzania generacji: wybór i tak czyta bieżącą listę, a dotknięcie nie może przepaść bez śladu.
+    val play: () -> Unit = { activity.playCapturedVideo(tabId) }
     val openList: () -> Unit = {
         if (MediaCaptureStore.generation(tabId) == generation) activity.mountMediaCaptureDialogForTab(tabId)
     }

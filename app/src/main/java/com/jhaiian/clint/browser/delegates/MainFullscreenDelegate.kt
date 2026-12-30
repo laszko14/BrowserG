@@ -13,6 +13,7 @@ internal fun MainActivity.onShowCustomView(view: View, callback: CustomViewCallb
     if (current === view) return
     fullscreenView = view
     uiState.isFullscreen = true
+    uiState.video.fullscreenShownAt = android.os.SystemClock.elapsedRealtime()
     updateMainContentInsets()
     applySystemUiVisibility()
     applyFullscreenOrientation(view, retry = true)

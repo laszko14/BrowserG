@@ -4,6 +4,11 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.107 (versionCode 116)
+
+- Pływający Play nie próbuje już otwierać filmu, którego nie ma na stronie. Działo się tak, gdy strona wczytała ramkę odtwarzacza od nowa, np. po reklamie; pomagało dopiero odświeżenie.
+- Gdy strona nie otworzy filmu w ciągu 2 sekund, pojawia się komunikat i lista multimediów, a „Logi” zapisują przyczynę.
+
 # 0.9.106 (versionCode 115)
 
 - Kolejność przycisków obok adresu jest taka sama jak na liście w „Dostosuj pasek narzędzi”. „+” (nowa karta) i Multimedia nie mają już stałego miejsca: można je przeciągać jak pozostałe, a „+” także wyłączyć.

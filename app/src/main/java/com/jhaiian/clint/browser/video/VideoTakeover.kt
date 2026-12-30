@@ -183,6 +183,8 @@ internal class VideoUiState {
     var subtitles by mutableStateOf<List<VideoTrackOption>>(emptyList())
     var pipPending = false
     var pipRequestedAt = 0L
+    var playAskedAt = 0L
+    var fullscreenShownAt = 0L
     var resumeAfterPip = false
     var levelsRestored = false
 

@@ -366,6 +366,8 @@
     window.addEventListener("message", function (e) {
       var m = e.data;
       if (!m || typeof m !== "object" || typeof m.__clintVt !== "string" || !e.source) return;
+      // Ramka wczytana od nowa ma to samo okno i nowy identyfikator, a jej poprzedni film już nie istnieje.
+      for (var k in frames) if (k !== m.__clintVt && frames[k].w === e.source) delete frames[k];
       frames[m.__clintVt] = { w: e.source, c: m.c && typeof m.c.id === "string" && m.c.r && m.c.r.length === 4 ? m.c : null };
       schedule();
     });

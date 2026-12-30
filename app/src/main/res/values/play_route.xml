@@ -9,4 +9,5 @@
     <string name="stream_bridge_title">Video through BrowserG</string>
     <string name="stream_bridge_text">The player is getting the video through BrowserG. Ending this stops the video.</string>
     <string name="stream_bridge_stop">End</string>
+    <string name="play_route_page_failed">The page did not open the video. Pick it from the list.</string>
 </resources>
