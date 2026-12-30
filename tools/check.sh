@@ -35,12 +35,20 @@ when 'video_?search|tests/video-search/|clint-ext/manifest\.json' tests/video-se
 when 'clint_runtime|scroll_tracker|tests/page-bridge/' tests/page-bridge/verify-bridge.cjs
 when 'clint_runtime|media_scanner|bottom_nav_detector|tests/page-scripts/' tests/page-scripts/verify-page-scripts.cjs
 when 'manifest_reader|player_files|tests/media-capture/' tests/media-capture/verify-{manifest-reader,player-files}.cjs
+when 'random_order|tests/random-order/' tests/random-order/verify-random-order.cjs
 when 'video_(ambient|takeover)|tests/video-player/' tests/video-player/verify-{ambient,candidates}.cjs
 
 if [ "${#tests[@]}" -eq 0 ]; then
   echo "Testy skryptów stron: pominięte, zmiana ich nie dotyczy"
 elif command -v node > /dev/null && node -e "require('playwright')" 2> /dev/null; then
-  for test in "${tests[@]}"; do node "$test"; done
+  # Trzy naraz, bo większość czasu to czekanie na przeglądarkę. Wynik każdego testu jest wypisany w całości, bez przeplatania.
+  export NODE_LOGS=$(mktemp -d)
+  trap 'rm -rf "$NODE_LOGS"' EXIT
+  printf '%s\n' "${tests[@]}" | xargs -P3 -I{} bash -c '
+    out="$NODE_LOGS/$(basename "$1").log"; code=0
+    node "$1" > "$out" 2>&1 || code=1
+    [ "$code" = 0 ] || echo "FAILED $1" >> "$out"
+    cat "$out"; exit "$code"' _ {} || { echo "BŁĄD: testy skryptów stron"; exit 1; }
 else
   echo "Pominięto testy skryptów stron: brak Node albo Playwrighta"
 fi

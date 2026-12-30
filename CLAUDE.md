@@ -1,6 +1,6 @@
 # BrowserG: instrukcje dla Claude
 
-Przeglądarka Android na GeckoView, fork ClintGecko. Rozmowy po polsku. Gałąź robocza: `codex/browserg-claude` (na `main` jest stary kod).
+Przeglądarka Android na GeckoView, fork ClintGecko. Rozmowy po polsku. Gałąź robocza: `codex/browserg-claude` (na `main` jest stary kod). Wątek startuje na własnej gałęzi `claude/...` z tego samego miejsca; po zgodzie wypchnij przez `git push origin HEAD:codex/browserg-claude`.
 Zasady zgód, commitów, wersji i buildu APK są w ustawieniach projektu; ten plik opisuje kod.
 
 ## Gdzie szukać
@@ -59,5 +59,5 @@ Przed zmianą intentu, extras, typu MIME lub listy odtwarzaczy przeczytaj `docs/
 - Kompilacja, zawsze po zmianie kodu: `sh ./gradlew -I tools/mirror.gradle :app:compileGithubDebugKotlin -PonlyAbi=arm64-v8a --console=plain`. `mirror.gradle` omija odmowy pobierania z Maven Central.
 - Test zmienionej części: `sh ./gradlew -I tools/mirror.gradle :app:testGithubDebugUnitTest -PonlyAbi=arm64-v8a --tests '*NazwaTestu'`. Testy skryptów stron (`node tests/...`) są podane w mapie przy swoich plikach.
 - Całość, przy większych zmianach: `bash tools/check.sh`. Testy skryptów stron uruchamia tylko dla zmienionych części (`--all`: wszystkie). Nowy test dopisz w nim przez `when`.
-- Gdy w nowym środowisku brakuje platformy Android: `/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2"`.
+- Test i `tools/check.sh` same kompilują kod, więc nie uruchamiaj przed nimi osobnej kompilacji.
 - Żadne z nich nie sprawdza R8, C++ ani działania na telefonie. Napisz wprost, czego nie sprawdzono.
