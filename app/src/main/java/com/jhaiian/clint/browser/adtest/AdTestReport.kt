@@ -226,6 +226,7 @@ internal class AdTestReport(private val data: AdTestData) {
         fun blockReason(reason: String) = when (reason) {
             "NO_USER_GESTURE" -> "strona nie czekała na dotknięcie"
             "REPEATED_WINDOW" -> "drugie takie samo okno"
+            "SAME_TAB" -> "film otwiera się w tej samej karcie"
             "PAGE_COPY" -> "kopia tej samej strony"
             "FULLSCREEN_GUARD" -> "trwał pełny ekran"
             "FULLSCREEN_EXIT_GUARD" -> "tuż po wyjściu z pełnego ekranu"

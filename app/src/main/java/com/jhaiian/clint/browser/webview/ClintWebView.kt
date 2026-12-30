@@ -1,7 +1,7 @@
 package com.jhaiian.clint.browser.webview
 
 import com.jhaiian.clint.browser.adtest.AdTest
-import com.jhaiian.clint.browser.delegates.showTabSwapStopped
+import com.jhaiian.clint.browser.delegates.onTabSwapStopped
 import com.jhaiian.clint.browser.logs.LogPages
 import com.jhaiian.clint.util.LocaleHelper
 import com.jhaiian.clint.browser.markers.markersSafely
@@ -531,7 +531,7 @@ class ClintWebView(
     }
 
     private fun doLoad(url: String, keepSession: Boolean = false): Boolean {
-        tabSwapGuard.onOwnNavigation()
+        tabSwapGuard.onOwnNavigation(url)
         invalidateWebPress()
         if (isClintHomeUrl(url)) {
             if (keepSession) return false
@@ -1080,6 +1080,7 @@ class ClintWebView(
             if (mapped != currentUrl) invalidateWebPress()
             trackingPermission = perms.firstOrNull { it.permission == GeckoSession.PermissionDelegate.PERMISSION_TRACKING }
             currentUrl = mapped
+            tabSwapGuard.onArrived(mapped)
             markersSafely { videoMarkerController?.onLocationChanged(this@ClintWebView) }
             webViewClient?.doUpdateVisitedHistory(this@ClintWebView, mapped)
         }
@@ -1115,7 +1116,8 @@ class ClintWebView(
             }
             if (tabSwapGuard.stopsNavigation(currentUrl, request.uri, request.hasUserGesture, request.isDirectNavigation, android.os.SystemClock.elapsedRealtime()) && tabSwapGuardEnabled()) {
                 val activity = findActivity() as? com.jhaiian.clint.browser.MainActivity
-                ClintGecko.main.post { activity?.showTabSwapStopped(this@ClintWebView, request.uri) }
+                val film = tabSwapGuard.onSwapStopped(currentUrl, android.os.SystemClock.elapsedRealtime())
+                ClintGecko.main.post { activity?.onTabSwapStopped(this@ClintWebView, request.uri, film) }
                 return result(true, TabSwapGuard.TAB_SWAP)
             }
             val client = webViewClient ?: return result(false, "NO_WEB_CLIENT")
@@ -1142,7 +1144,10 @@ class ClintWebView(
                 androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
                     .getBoolean("popup_require_user_gesture", true)
             ) return reject("NO_USER_GESTURE")
-            tabSwapGuard.windowRejection(currentUrl, uri, android.os.SystemClock.elapsedRealtime())?.takeIf { tabSwapGuardEnabled() }?.let { return reject(it) }
+            tabSwapGuard.windowRejection(currentUrl, uri, android.os.SystemClock.elapsedRealtime())?.takeIf { tabSwapGuardEnabled() }?.let {
+                if (it == TabSwapGuard.SAME_TAB) loadWaitingFilm(uri)
+                return reject(it)
+            }
             val extensionsFirst = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean("popup_extensions_first", true)
             val trusted = extensionsFirst && com.jhaiian.clint.extensions.ClintExtensions.hasRequestBlocker(isPrivate)
@@ -1760,6 +1765,11 @@ class ClintWebView(
 
     private fun tabSwapGuardEnabled(): Boolean =
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(TabSwapGuard.PREF, true)
+
+    /** Po odrzuceniu okna strona zwykle sama przechodzi do filmu albo na reklamę; gdy nic nie zrobi, wczytuje go karta. */
+    private fun loadWaitingFilm(film: String) {
+        ClintGecko.main.postDelayed({ if (!destroyed && tabSwapGuard.isWaiting(film)) loadUrl(film) }, TabSwapGuard.FILM_WAIT_MS)
+    }
 
     private fun trackPopup(popup: ClintPopupWindow) {
         pendingPopups.add(popup)

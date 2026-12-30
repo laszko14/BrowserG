@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.101 (versionCode 110)
+
+- Film dotknięty na stronie, na której reklama przejmuje linki, otwiera się w tej samej karcie. Wcześniej otwierał się w nowej, a stara karta zostawała.
+- Przeglądarka rozpoznaje taką stronę po pierwszej próbie podmiany karty: nowa karta od razu się zamyka, a film wraca do starej. Przy następnych filmach nowa karta już nie powstaje. Pamięta to do zamknięcia aplikacji.
+- Otwieranie w nowej karcie z menu po przytrzymaniu linku i okna innych stron, np. logowania, działają bez zmian. Wyłącza to ten sam przełącznik „Nie pozwalaj reklamom podmieniać karty”.
+
 # 0.9.100 (versionCode 109)
 
 - „Badaj odtwarzacz strony”: odpowiedzi, których rozmiaru serwer nie podał, nie znikają już z wyniku. Wcześniej mogły dać błędną ocenę F („film nie przychodzi zwykłymi żądaniami strony”).

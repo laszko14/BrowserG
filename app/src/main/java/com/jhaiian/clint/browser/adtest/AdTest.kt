@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.jhaiian.clint.browser.logs.objects
 import com.jhaiian.clint.browser.webview.ClintGecko
 import com.jhaiian.clint.browser.webview.ClintWebView
+import com.jhaiian.clint.browser.webview.TabSwapGuard
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoSession
 
@@ -203,6 +204,14 @@ internal object AdTest {
             // Bez pytania okno odpada tylko wtedy, gdy trwał pełny ekran albo przejęła je inna aplikacja.
             event.fate = WindowFate.BLOCKED
             event.blockReason = "NOT_TAKEN"
+        }
+    }
+
+    /** Film z okna wrócił do karty, z której go otwarto, a okno zostało zamknięte. */
+    fun onMovedToOpener(session: GeckoSession) {
+        popup(session)?.let {
+            it.fate = WindowFate.BLOCKED
+            it.blockReason = TabSwapGuard.SAME_TAB
         }
     }
 
