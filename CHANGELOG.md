@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.103 (versionCode 112)
+
+- Przy schowanym pasku stanu otwarcie klawiatury nie pokazuje już białej belki u góry, która przy zamykaniu zjeżdżała po ekranie. Wykrywanie klawiatury przestawało działać po otwarciu pierwszej karty. Na czas pisania widać zwykły pasek stanu; chowa się dopiero, gdy klawiatura zjedzie.
+
 # 0.9.102 (versionCode 111)
 
 - W tle zostają wczytane najwyżej 2 karty (wcześniej do 6), a w telefonie z małą pamięcią 1. Dotyczy ustawienia „Auto” w „Zwiększanie wydajności” > „Karty w tle”; własna liczba działa jak dotąd. Karta uśpiona wczytuje się ponownie po wejściu na nią.

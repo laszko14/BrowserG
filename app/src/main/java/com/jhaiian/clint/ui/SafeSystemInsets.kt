@@ -1,5 +1,8 @@
 package com.jhaiian.clint.ui
 
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -12,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 
 /**
@@ -23,18 +27,51 @@ fun Modifier.safeTopBarPadding(): Modifier = composed {
 }
 
 /**
- * Wywołuje [onChange] (na wątku UI, po przetworzeniu insets) przy każdym pokazaniu i schowaniu klawiatury w tym oknie.
- * Listener na decorView przekazuje insets dalej bez zmian, więc nie zmienia układu okna.
+ * Wywołuje [onChange] (na wątku UI, po przetworzeniu insets) przy pokazaniu i schowaniu klawiatury w tym oknie.
+ * Schowanie zgłasza dopiero po animacji: wcześniejsze schowanie paska stanu odsłania jasny pas zjeżdżającej klawiatury.
+ *
+ * Słucha własny, pusty widok w decorView, a nie sam decorView: GeckoView przy dołączeniu do okna ustawia na decorView
+ * swój listener insets (a przy odłączeniu go zeruje), więc nasz przestawał działać po otwarciu pierwszej karty.
  */
 fun Window.observeImeVisibility(onChange: (Boolean) -> Unit) {
-    var last = false
-    ViewCompat.setOnApplyWindowInsetsListener(decorView) { view, insets ->
-        val ime = insets.isVisible(WindowInsetsCompat.Type.ime())
-        if (ime != last) {
-            last = ime
-            view.post { onChange(ime) }
+    val decor = decorView as? ViewGroup ?: return
+    // Ponowne wywołanie dla tego samego okna zastępuje poprzedniego obserwatora.
+    for (i in decor.childCount - 1 downTo 0) if (decor.getChildAt(i) is ImeProbeView) decor.removeViewAt(i)
+    decor.addView(ImeProbeView(context, onChange), ViewGroup.LayoutParams(0, 0))
+}
+
+private class ImeProbeView(context: Context, private val onChange: (Boolean) -> Unit) : View(context) {
+    private var last = false
+    private var imeAnimations = 0
+
+    init {
+        visibility = INVISIBLE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            report(insets.isVisible(WindowInsetsCompat.Type.ime()))
+            insets
         }
-        ViewCompat.onApplyWindowInsets(view, insets)
+        ViewCompat.setWindowInsetsAnimationCallback(this, object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+                if (animation.isIme()) imeAnimations++
+            }
+
+            override fun onProgress(insets: WindowInsetsCompat, runningAnimations: List<WindowInsetsAnimationCompat>) = insets
+
+            override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                if (!animation.isIme()) return
+                imeAnimations = (imeAnimations - 1).coerceAtLeast(0)
+                ViewCompat.getRootWindowInsets(this@ImeProbeView)?.let { report(it.isVisible(WindowInsetsCompat.Type.ime())) }
+            }
+        })
+    }
+
+    private fun WindowInsetsAnimationCompat.isIme() = typeMask and WindowInsetsCompat.Type.ime() != 0
+
+    private fun report(visible: Boolean) {
+        if (visible == last || (!visible && imeAnimations > 0)) return
+        last = visible
+        post { onChange(visible) }
     }
 }
 
