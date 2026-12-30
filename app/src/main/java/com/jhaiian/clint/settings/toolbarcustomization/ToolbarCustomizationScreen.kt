@@ -85,6 +85,7 @@ class ToolbarCustomizationUiState(layout: ToolbarLayout) {
     var showInBottomPosition by mutableStateOf(false)
     var searchShape by mutableStateOf(HOMEPAGE_SHAPE_PILL)
     var progressStyle by mutableStateOf(PROGRESS_CLASSIC)
+    var addressOnRight by mutableStateOf(true)
     private var mediaPosition = 0
 
     init {
@@ -107,6 +108,7 @@ class ToolbarCustomizationUiState(layout: ToolbarLayout) {
         showInBottomPosition = layout.showInBottomPosition
         searchShape = layout.searchShape
         progressStyle = layout.progressStyle
+        addressOnRight = layout.addressOnRight
     }
 
     fun toLayout(): ToolbarLayout {
@@ -121,7 +123,8 @@ class ToolbarCustomizationUiState(layout: ToolbarLayout) {
             showLabels,
             showInBottomPosition,
             searchShape,
-            progressStyle
+            progressStyle,
+            addressOnRight
         )
     }
 
@@ -251,6 +254,14 @@ fun ToolbarCustomizationScreen(
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.cardBackground).padding(12.dp)
                         ) {
+                            ToggleRow(
+                                title = stringResource(R.string.toolbar_address_right_title),
+                                summary = stringResource(R.string.toolbar_address_right_summary),
+                                checked = state.addressOnRight
+                            ) {
+                                state.addressOnRight = !state.addressOnRight
+                                onChanged()
+                            }
                             ToggleRow(
                                 title = stringResource(R.string.pref_show_home_button_title),
                                 summary = stringResource(R.string.pref_show_home_button_summary),

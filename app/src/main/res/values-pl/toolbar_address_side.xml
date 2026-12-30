@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toolbar_address_right_title">Pole adresu po prawej</string>
+    <string name="toolbar_address_right_summary">Przyciski są po lewej, łatwiej sięgnąć je lewą ręką</string>
+</resources>

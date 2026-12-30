@@ -180,7 +180,8 @@ data class ToolbarLayout(
     val showLabels: Boolean = false,
     val showInBottomPosition: Boolean = false,
     val searchShape: String = HOMEPAGE_SHAPE_PILL,
-    val progressStyle: String = PROGRESS_CLASSIC
+    val progressStyle: String = PROGRESS_CLASSIC,
+    val addressOnRight: Boolean = true
 ) {
     val visibleButtons: List<ToolbarButton>
         get() = order.filter { !it.canHide || it !in hidden }
@@ -197,12 +198,13 @@ object ToolbarCustomizationStore {
     private const val PREF_LONG_PRESS = "bottom_bar_long_press"
     private const val PREF_COMPACT = "toolbar_compact"
     private const val PREF_LABELS = "bottom_bar_labels"
+    private const val PREF_ADDRESS_RIGHT = "toolbar_address_on_right"
     private const val PREF_BOTTOM_POSITION = "bottom_bar_in_bottom_position"
 
     const val MIN_BOTTOM_ACTIONS = 3
 
     fun isLayoutKey(key: String?): Boolean = key == PREF_ORDER || key == PREF_HIDDEN || key == PREF_BOTTOM ||
-        key == PREF_LONG_PRESS || key == PREF_COMPACT || key == PREF_LABELS || key == PREF_BOTTOM_POSITION ||
+        key == PREF_LONG_PRESS || key == PREF_COMPACT || key == PREF_LABELS || key == PREF_BOTTOM_POSITION || key == PREF_ADDRESS_RIGHT ||
         key == PREF_SEARCH_BAR_SHAPE || key == PREF_PROGRESS_STYLE || key == PREF_HOMEPAGE_SEARCH_SHAPE
 
     private fun ids(prefs: SharedPreferences, key: String): List<String> =
@@ -241,7 +243,8 @@ object ToolbarCustomizationStore {
             prefs.getBoolean(PREF_LABELS, false),
             prefs.getBoolean(PREF_BOTTOM_POSITION, false),
             resolveSearchBarShape(prefs),
-            prefs.getString(PREF_PROGRESS_STYLE, null)?.takeIf { it == PROGRESS_SQUIGGLE } ?: PROGRESS_CLASSIC
+            prefs.getString(PREF_PROGRESS_STYLE, null)?.takeIf { it == PROGRESS_SQUIGGLE } ?: PROGRESS_CLASSIC,
+            prefs.getBoolean(PREF_ADDRESS_RIGHT, true)
         )
     }
 
@@ -254,6 +257,7 @@ object ToolbarCustomizationStore {
             .putBoolean(PREF_COMPACT, layout.compact)
             .putBoolean(PREF_LABELS, layout.showLabels)
             .putBoolean(PREF_BOTTOM_POSITION, layout.showInBottomPosition)
+            .putBoolean(PREF_ADDRESS_RIGHT, layout.addressOnRight)
             .putString(PREF_SEARCH_BAR_SHAPE, layout.searchShape)
             .putString(PREF_PROGRESS_STYLE, layout.progressStyle)
             .apply()
@@ -262,7 +266,7 @@ object ToolbarCustomizationStore {
     fun reset(prefs: SharedPreferences) {
         prefs.edit()
             .remove(PREF_ORDER).remove(PREF_HIDDEN).remove(PREF_BOTTOM).remove(PREF_LONG_PRESS)
-            .remove(PREF_COMPACT).remove(PREF_LABELS).remove(PREF_BOTTOM_POSITION)
+            .remove(PREF_COMPACT).remove(PREF_LABELS).remove(PREF_BOTTOM_POSITION).remove(PREF_ADDRESS_RIGHT)
             .remove(PREF_SEARCH_BAR_SHAPE).remove(PREF_PROGRESS_STYLE).remove(PREF_HOMEPAGE_SEARCH_SHAPE)
             .apply()
     }

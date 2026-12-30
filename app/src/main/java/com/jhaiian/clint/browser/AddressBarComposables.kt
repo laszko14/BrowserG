@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -188,7 +189,10 @@ internal fun AddressBarRow(
     val tileSize = ToolbarTileSize(toolbarTileWidth(rowWidth, addressMin, tileCount), if (layout.compact) 36.dp else 44.dp)
     val narrowField = addressFieldWidth(rowWidth, addressMin, tileSize.width, tileCount) < 180.dp
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (layout.compact) 3.dp else 6.dp),
+        modifier = modifier.fillMaxWidth()
+            // Kafelki mają odstęp z lewej strony, więc gdy to one stoją przy krawędzi, margines jest o niego mniejszy.
+            .padding(start = if (layout.addressOnRight) 8.dp - ToolbarTileGap else 8.dp, end = 8.dp)
+            .padding(vertical = if (layout.compact) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isIncognito) {
@@ -196,14 +200,14 @@ internal fun AddressBarRow(
                 imageVector = androidx.compose.material.icons.Icons.Filled.VisibilityOff,
                 contentDescription = stringResource(R.string.incognito),
                 tint = colors.iconTint,
-                modifier = Modifier.padding(end = 8.dp).size(20.dp)
+                modifier = Modifier.padding(start = if (layout.addressOnRight) ToolbarTileGap else 0.dp, end = 8.dp).size(20.dp)
             )
         }
         if (showHomeButton) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .padding(end = ToolbarTileGap)
+                    .padding(start = if (layout.addressOnRight) ToolbarTileGap else 0.dp, end = if (layout.addressOnRight) 0.dp else ToolbarTileGap)
                     .toolbarTile(tileSize, colors.iconTint)
                     .clickable(onClick = onHomeClick)
             ) {
@@ -215,10 +219,11 @@ internal fun AddressBarRow(
                 )
             }
         }
-        Surface(
+        val addressField: @Composable RowScope.() -> Unit = { Surface(
             color = colors.addressBarColor,
             shape = com.jhaiian.clint.browser.toolbar.searchBarShape(activity.uiState.toolbarLayout.searchShape),
             modifier = Modifier
+                .padding(start = if (layout.addressOnRight) ToolbarTileGap else 0.dp)
                 .weight(1f)
                 .height(if (activity.uiState.toolbarLayout.compact) 40.dp else 48.dp)
                 .combinedClickable(
@@ -369,7 +374,8 @@ internal fun AddressBarRow(
                     }
                 }
             }
-        }
+        } }
+        if (!layout.addressOnRight) addressField()
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -475,6 +481,7 @@ internal fun AddressBarRow(
                 }
             }
         }
+        if (layout.addressOnRight) addressField()
     }
 }
 
