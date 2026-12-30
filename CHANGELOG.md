@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.106 (versionCode 115)
+
+- Kolejność przycisków obok adresu jest taka sama jak na liście w „Dostosuj pasek narzędzi”. „+” (nowa karta) i Multimedia nie mają już stałego miejsca: można je przeciągać jak pozostałe, a „+” także wyłączyć.
+
 # 0.9.105 (versionCode 114)
 
 - Pole adresu stoi po prawej stronie, a przyciski po lewej, żeby łatwiej sięgać je lewą ręką. Stronę zmienia przełącznik „Pole adresu po prawej” w „Dostosuj pasek narzędzi” > „Pasek adresu”.

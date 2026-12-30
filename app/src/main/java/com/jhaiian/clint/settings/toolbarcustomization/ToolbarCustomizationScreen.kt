@@ -86,7 +86,6 @@ class ToolbarCustomizationUiState(layout: ToolbarLayout) {
     var searchShape by mutableStateOf(HOMEPAGE_SHAPE_PILL)
     var progressStyle by mutableStateOf(PROGRESS_CLASSIC)
     var addressOnRight by mutableStateOf(true)
-    private var mediaPosition = 0
 
     init {
         load(layout)
@@ -94,9 +93,7 @@ class ToolbarCustomizationUiState(layout: ToolbarLayout) {
 
     fun load(layout: ToolbarLayout) {
         order.clear()
-        val savedOrder = layout.order.ifEmpty { ToolbarButton.entries }
-        mediaPosition = savedOrder.indexOf(ToolbarButton.MEDIA_CAPTURE).takeIf { it >= 0 } ?: savedOrder.size
-        order.addAll(savedOrder.filterNot { it == ToolbarButton.MEDIA_CAPTURE })
+        order.addAll(layout.order.ifEmpty { ToolbarButton.entries })
         hidden.clear()
         hidden.addAll(layout.hidden)
         bottom.clear()
@@ -112,10 +109,8 @@ class ToolbarCustomizationUiState(layout: ToolbarLayout) {
     }
 
     fun toLayout(): ToolbarLayout {
-        val fullOrder = order.toMutableList()
-        fullOrder.add(mediaPosition.coerceIn(0, fullOrder.size), ToolbarButton.MEDIA_CAPTURE)
         return ToolbarLayout(
-            fullOrder,
+            order.toList(),
             hidden.toSet(),
             bottom.toList(),
             longPress.filterKeys { it in bottom },
@@ -310,37 +305,6 @@ fun ToolbarCustomizationScreen(
                                         modifier = Modifier.padding(end = 8.dp)
                                     )
                                 }
-                            }
-                            val mediaVisible = ToolbarButton.MEDIA_CAPTURE !in state.hidden
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(ReorderRowHeight)
-                                    .padding(vertical = 3.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(colors.surfaceVariant)
-                                    .toggleable(value = mediaVisible, role = Role.Switch, onValueChange = {
-                                        state.toggleHidden(ToolbarButton.MEDIA_CAPTURE)
-                                        onChanged()
-                                    })
-                                    .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(ToolbarButton.MEDIA_CAPTURE.icon(), contentDescription = null, tint = colors.primary)
-                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                    Text(
-                                        stringResource(ToolbarButton.MEDIA_CAPTURE.titleRes()),
-                                        color = colors.onSurface,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        stringResource(R.string.toolbar_customization_media_fixed_desc),
-                                        color = colors.secondaryText,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                ClintSwitch(checked = mediaVisible)
                             }
                         }
 

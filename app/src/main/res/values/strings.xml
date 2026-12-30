@@ -260,7 +260,6 @@
     <string name="markers_test_no_eligible_tab">There is no eligible active tab for the markers test.</string>
     <string name="markers_test_incognito_unavailable">The markers test is unavailable in private tabs.</string>
     <string name="markers_test_profile_changed">The active profile changed; the markers test was not started.</string>
-    <string name="toolbar_customization_media_fixed_desc">Fixed beside the + button; it can still be hidden.</string>
     <string name="new_incognito_tab">New Incognito Tab</string>
     <string name="desktop_mode">Desktop Mode</string>
     <string name="close_tab">Close tab</string>

@@ -17,5 +17,4 @@
     <string name="markers_test_no_eligible_tab">Brak aktywnej karty dostępnej do testu.</string>
     <string name="markers_test_incognito_unavailable">Test znaczników jest niedostępny w kartach incognito.</string>
     <string name="markers_test_profile_changed">Aktywny profil się zmienił. Test znaczników się nie rozpoczął.</string>
-    <string name="toolbar_customization_media_fixed_desc">Przycisk „Media” jest zawsze obok przycisku +. Możesz go ukryć.</string>
 </resources>

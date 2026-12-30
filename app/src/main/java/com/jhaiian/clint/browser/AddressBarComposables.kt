@@ -1,5 +1,4 @@
 package com.jhaiian.clint.browser
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.filled.Lock
@@ -169,19 +168,18 @@ internal fun AddressBarRow(
         }
     }
     val layout = activity.uiState.toolbarLayout
-    val showMediaButton = isMediaCaptureEnabled && ToolbarButton.MEDIA_CAPTURE !in layout.hidden
     val pinnedExtensions = visiblePinnedExtensions(isIncognito)
     val pinnedLimit = ClintExtensions.pinnedLimit(LocalConfiguration.current.screenWidthDp)
     val showExtensionsButton = ClintExtensions.buttonPinned || pinnedExtensions.size > pinnedLimit
     val barButtons = layout.visibleButtons.filter { button ->
         when (button) {
-            ToolbarButton.MEDIA_CAPTURE -> false
+            ToolbarButton.MEDIA_CAPTURE -> isMediaCaptureEnabled
             ToolbarButton.PROFILE -> !isIncognito
             ToolbarButton.CLOSE_TAB -> activity.canCloseCurrentTabFromToolbar(activeTabId)
             else -> true
         }
     }
-    val tileCount = 1 + (if (showHomeButton) 1 else 0) + (if (showMediaButton) 1 else 0) + barButtons.sumOf { button ->
+    val tileCount = (if (showHomeButton) 1 else 0) + barButtons.sumOf { button ->
         if (button == ToolbarButton.EXTENSIONS) minOf(pinnedExtensions.size, pinnedLimit) + (if (showExtensionsButton) 1 else 0) else 1
     }
     val addressMin = AddressFieldMinWidth + (if (showTranslateButton) 36.dp else 0.dp)
@@ -376,32 +374,12 @@ internal fun AddressBarRow(
             }
         } }
         if (!layout.addressOnRight) addressField()
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .padding(start = ToolbarTileGap)
-                .toolbarTile(tileSize, colors.iconTint)
-                .clickable(
-                    onClickLabel = stringResource(R.string.new_tab),
-                    onClick = { onNewTabClick(activeTabId, capturedProfileRevision) }
-                )
-        ) {
-            Icon(
-                imageVector = androidx.compose.material.icons.Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.new_tab),
-                tint = colors.iconTint,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-        if (showMediaButton) {
-            AddressBarMediaCaptureButton(mediaCaptureCount, tileSize, onMediaCaptureClick)
-        }
         BoxWithConstraints {
             val addressWidth = minOf(addressMin, maxWidth / 2)
             Row(
                 modifier = Modifier
                     .widthIn(max = maxWidth - addressWidth)
-                    .horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                    .horizontalScroll(rememberScrollState(), reverseScrolling = !layout.addressOnRight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 barButtons.forEach { button ->
@@ -421,9 +399,10 @@ internal fun AddressBarRow(
                                 com.jhaiian.clint.browser.menu.ExtensionsSearchBarButton(activity, tileSize, overflowIds)
                             }
                         }
-                        ToolbarButton.MEDIA_CAPTURE -> {
-                            Unit
+                        ToolbarButton.NEW_TAB -> ToolbarIconTile(button.icon(), stringResource(R.string.new_tab), tileSize) {
+                            onNewTabClick(activeTabId, capturedProfileRevision)
                         }
+                        ToolbarButton.MEDIA_CAPTURE -> AddressBarMediaCaptureButton(mediaCaptureCount, tileSize, onMediaCaptureClick)
                         ToolbarButton.PROFILE -> {
                             com.jhaiian.clint.profiles.ProfileToolbarButton(activity, tileSize)
                         }

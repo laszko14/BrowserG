@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.YoutubeSearchedFor
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
@@ -56,10 +57,11 @@ fun searchBarShape(shape: String): Shape = when (shape) {
 }
 
 enum class ToolbarButton(val id: String, val canHide: Boolean) {
+    NEW_TAB("new_tab", true),
+    MEDIA_CAPTURE("media_capture", true),
     BACK("back", true),
     RELOAD("reload", true),
     EXTENSIONS("extensions", true),
-    MEDIA_CAPTURE("media_capture", true),
     PROFILE("profile", true),
     TAB_COUNT("tab_count", true),
     CLOSE_TAB("close_tab", true),
@@ -89,6 +91,7 @@ private val CloseTabIcon: ImageVector by lazy {
 }
 
 fun ToolbarButton.icon(): ImageVector = when (this) {
+    ToolbarButton.NEW_TAB -> Icons.Rounded.Add
     ToolbarButton.BACK -> Icons.AutoMirrored.Rounded.ArrowBack
     ToolbarButton.RELOAD -> Icons.Rounded.Refresh
     ToolbarButton.EXTENSIONS -> Icons.Rounded.Extension
@@ -100,6 +103,7 @@ fun ToolbarButton.icon(): ImageVector = when (this) {
 }
 
 fun ToolbarButton.titleRes(): Int = when (this) {
+    ToolbarButton.NEW_TAB -> R.string.new_tab
     ToolbarButton.BACK -> R.string.back
     ToolbarButton.RELOAD -> R.string.refresh
     ToolbarButton.EXTENSIONS -> R.string.ext_title
@@ -191,6 +195,26 @@ data class ToolbarLayout(
     }
 }
 
+/**
+ * Uzupełnia zapisaną kolejność o przyciski, których wtedy nie było.
+ * Do 0.9.105 „+” i Multimedia stały zawsze na początku paska, a zapisane miejsce Multimediów nic nie znaczyło.
+ */
+internal fun completeToolbarOrder(stored: List<ToolbarButton>): List<ToolbarButton> {
+    val order = if (ToolbarButton.NEW_TAB in stored) stored.toMutableList()
+    else (listOf(ToolbarButton.NEW_TAB, ToolbarButton.MEDIA_CAPTURE) + (stored - ToolbarButton.MEDIA_CAPTURE)).toMutableList()
+    ToolbarButton.entries.filter { it !in order }.forEach { missing ->
+        val tabCountIndex = order.indexOf(ToolbarButton.TAB_COUNT)
+        when {
+            missing == ToolbarButton.BACK -> order.add(order.indexOf(ToolbarButton.MEDIA_CAPTURE) + 1, missing)
+            missing == ToolbarButton.RELOAD -> order.add(order.indexOf(ToolbarButton.BACK) + 1, missing)
+            missing == ToolbarButton.PROFILE && tabCountIndex >= 0 -> order.add(tabCountIndex, missing)
+            missing == ToolbarButton.CLOSE_TAB -> order.add(tabCountIndex + 1, missing)
+            else -> order.add(missing)
+        }
+    }
+    return order
+}
+
 object ToolbarCustomizationStore {
     private const val PREF_ORDER = "toolbar_button_order"
     private const val PREF_HIDDEN = "toolbar_hidden_buttons"
@@ -212,18 +236,7 @@ object ToolbarCustomizationStore {
 
     fun read(prefs: SharedPreferences): ToolbarLayout {
         val stored = ids(prefs, PREF_ORDER).mapNotNull { ToolbarButton.fromId(it) }.distinct()
-        val order = stored.toMutableList().also { list ->
-            ToolbarButton.entries.filter { it !in stored }.forEach { missing ->
-                val tabCountIndex = list.indexOf(ToolbarButton.TAB_COUNT)
-                when {
-                    missing == ToolbarButton.BACK -> list.add(0, missing)
-                    missing == ToolbarButton.RELOAD -> list.add(list.indexOf(ToolbarButton.BACK) + 1, missing)
-                    missing == ToolbarButton.PROFILE && tabCountIndex >= 0 -> list.add(tabCountIndex, missing)
-                    missing == ToolbarButton.CLOSE_TAB -> list.add(tabCountIndex + 1, missing)
-                    else -> list.add(missing)
-                }
-            }
-        }
+        val order = completeToolbarOrder(stored)
         val hidden = ids(prefs, PREF_HIDDEN).mapNotNull { ToolbarButton.fromId(it) }.filter { it.canHide }.toSet() +
             ToolbarButton.OFF_BY_DEFAULT.filter { it !in stored }
         val bottom = ids(prefs, PREF_BOTTOM).mapNotNull { BottomBarAction.fromId(it) }.distinct()
