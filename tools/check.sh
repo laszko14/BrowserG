@@ -45,7 +45,7 @@ else
   echo "Pominięto testy skryptów stron: brak Node albo Playwrighta"
 fi
 
-if sh ./gradlew :app:testGithubDebugUnitTest -PonlyAbi=arm64-v8a --console=plain > "$LOG" 2>&1; then
+if sh ./gradlew -I tools/mirror.gradle :app:testGithubDebugUnitTest -PonlyAbi=arm64-v8a --console=plain > "$LOG" 2>&1; then
   echo "OK: kompilacja i testy przeszły. Log: $LOG"
 else
   grep -E '^e: |^ERROR|error:|FAILED|What went wrong' -A2 "$LOG" | head -60 || true

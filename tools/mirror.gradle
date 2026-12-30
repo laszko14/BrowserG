@@ -1,0 +1,19 @@
+// Tylko do sprawdzania kodu (`-I tools/mirror.gradle`), build APK z tego nie korzysta.
+// Maven Central często odrzuca pobieranie z chmury (429), więc zamiast niego używana jest jego kopia prowadzona przez Google.
+def central = "https://repo.maven.apache.org/maven2"
+// `all` działa też dla źródeł dopisanych później; w beforeSettings plik settings.gradle.kts nie jest jeszcze wczytany.
+def useMirror = { repos ->
+    repos.all { repo ->
+        if (repo instanceof MavenArtifactRepository && repo.name != "MavenCentralOriginal" && repo.url.toString().startsWith(central)) {
+            repo.url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+    }
+}
+beforeSettings { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+// Oryginał musi być na samym końcu: jego odmowa przerywa szukanie w dalszych źródłach, np. GeckoView u Mozilli.
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories.maven { name = "MavenCentralOriginal"; url = uri(central) }
+}
