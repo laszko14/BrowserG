@@ -9,7 +9,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -17,9 +16,13 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tab
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.YoutubeSearchedFor
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -53,6 +56,8 @@ fun searchBarShape(shape: String): Shape = when (shape) {
 }
 
 enum class ToolbarButton(val id: String, val canHide: Boolean) {
+    BACK("back", true),
+    RELOAD("reload", true),
     EXTENSIONS("extensions", true),
     MEDIA_CAPTURE("media_capture", true),
     PROFILE("profile", true),
@@ -61,6 +66,8 @@ enum class ToolbarButton(val id: String, val canHide: Boolean) {
     MENU("menu", false);
 
     companion object {
+        /** Wyłączone, dopóki użytkownik sam ich nie włączy. */
+        val OFF_BY_DEFAULT: Set<ToolbarButton> = setOf(BACK, RELOAD, PROFILE)
         fun fromId(id: String): ToolbarButton? = entries.find { it.id == id }
     }
 }
@@ -71,27 +78,30 @@ private val CloseTabIcon: ImageVector by lazy {
         viewportWidth = 24f, viewportHeight = 24f
     ).addPath(
         pathData = PathParser().parsePathString(
-            "M11 19H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1.5" +
-                "M22 17a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0Z" +
-                "M16 15.5l3 3m0-3-3 3"
+            "M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" +
+                "M8.5 8.5l7 7m0-7-7 7"
         ).toNodes(),
         stroke = SolidColor(Color.Black),
-        strokeLineWidth = 1.6f,
+        strokeLineWidth = 2.2f,
         strokeLineCap = StrokeCap.Round,
         strokeLineJoin = StrokeJoin.Round
     ).build()
 }
 
 fun ToolbarButton.icon(): ImageVector = when (this) {
-    ToolbarButton.EXTENSIONS -> Icons.Filled.Extension
-    ToolbarButton.MEDIA_CAPTURE -> Icons.Filled.VideoLibrary
+    ToolbarButton.BACK -> Icons.AutoMirrored.Rounded.ArrowBack
+    ToolbarButton.RELOAD -> Icons.Rounded.Refresh
+    ToolbarButton.EXTENSIONS -> Icons.Rounded.Extension
+    ToolbarButton.MEDIA_CAPTURE -> Icons.Rounded.VideoLibrary
     ToolbarButton.PROFILE -> Icons.Filled.AccountCircle
     ToolbarButton.TAB_COUNT -> Icons.Filled.Tab
     ToolbarButton.CLOSE_TAB -> CloseTabIcon
-    ToolbarButton.MENU -> Icons.Filled.MoreVert
+    ToolbarButton.MENU -> Icons.Rounded.MoreVert
 }
 
 fun ToolbarButton.titleRes(): Int = when (this) {
+    ToolbarButton.BACK -> R.string.back
+    ToolbarButton.RELOAD -> R.string.refresh
     ToolbarButton.EXTENSIONS -> R.string.ext_title
     ToolbarButton.MEDIA_CAPTURE -> R.string.menu_media_capture
     ToolbarButton.PROFILE -> R.string.profiles_toolbar_button
@@ -176,7 +186,7 @@ data class ToolbarLayout(
         get() = order.filter { !it.canHide || it !in hidden }
 
     companion object {
-        val DEFAULT = ToolbarLayout(ToolbarButton.entries.toList(), setOf(ToolbarButton.PROFILE), BottomBarAction.DEFAULT)
+        val DEFAULT = ToolbarLayout(ToolbarButton.entries.toList(), ToolbarButton.OFF_BY_DEFAULT, BottomBarAction.DEFAULT)
     }
 }
 
@@ -204,14 +214,16 @@ object ToolbarCustomizationStore {
             ToolbarButton.entries.filter { it !in stored }.forEach { missing ->
                 val tabCountIndex = list.indexOf(ToolbarButton.TAB_COUNT)
                 when {
+                    missing == ToolbarButton.BACK -> list.add(0, missing)
+                    missing == ToolbarButton.RELOAD -> list.add(list.indexOf(ToolbarButton.BACK) + 1, missing)
                     missing == ToolbarButton.PROFILE && tabCountIndex >= 0 -> list.add(tabCountIndex, missing)
                     missing == ToolbarButton.CLOSE_TAB -> list.add(tabCountIndex + 1, missing)
                     else -> list.add(missing)
                 }
             }
         }
-        val hidden = ids(prefs, PREF_HIDDEN).mapNotNull { ToolbarButton.fromId(it) }.filter { it.canHide }.toSet()
-            .let { if (ToolbarButton.PROFILE !in stored) it + ToolbarButton.PROFILE else it }
+        val hidden = ids(prefs, PREF_HIDDEN).mapNotNull { ToolbarButton.fromId(it) }.filter { it.canHide }.toSet() +
+            ToolbarButton.OFF_BY_DEFAULT.filter { it !in stored }
         val bottom = ids(prefs, PREF_BOTTOM).mapNotNull { BottomBarAction.fromId(it) }.distinct()
         val longPress = ids(prefs, PREF_LONG_PRESS).mapNotNull { pair ->
             val parts = pair.split(":")

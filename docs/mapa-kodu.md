@@ -5,6 +5,7 @@ Szczegóły do `CLAUDE.md`. Nie czytaj całości: znajdź funkcję przez `grep -
 Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 
 - `browser/MainActivity.kt`, `MainScreen.kt`, `MainUiState.kt`: ekran przeglądarki. Logika jest w `browser/delegates/` jako funkcje rozszerzające `MainActivity`.
+- `browser/AddressBarComposables.kt`: pasek adresu i przyciski obok. Lista przycisków i ich zapis: `browser/toolbar/ToolbarCustomization.kt`, wygląd kafelków i podział szerokości między pole i przyciski: `browser/toolbar/ToolbarTile.kt` (test: `ToolbarTileTest`), ekran ustawień: `settings/toolbarcustomization/`.
 - `browser/webview/ClintWebView.kt`, `ClintGecko.kt`: sesje Gecko i most do stron.
 - `browser/webview/TabSwapGuard.kt`: blokada podmiany karty przez reklamę oraz powtórzonych okien (wołana z `ClintWebView`), film z takiego okna wraca do tej samej karty; pasek „Otwórz” i zamykanie nowej karty: `browser/delegates/MainTabSwapDelegate.kt`.
 - `browser/QuickPlayFab.kt`: pływający guzik Play z menu po przytrzymaniu (lista multimediów, oznaczanie strony).

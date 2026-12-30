@@ -4,23 +4,24 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.toolbar.ToolbarTileGap
+import com.jhaiian.clint.browser.toolbar.ToolbarTileSize
+import com.jhaiian.clint.browser.toolbar.toolbarTile
+import com.jhaiian.clint.ui.theme.LocalClintColors
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ProfileToolbarButton(activity: MainActivity) {
+internal fun ProfileToolbarButton(activity: MainActivity, size: ToolbarTileSize) {
     val revision = activity.uiState.profileRevision
     val haptic = LocalHapticFeedback.current
     val profiles = remember(revision) { ProfileRepository.all(activity) }
@@ -34,9 +35,8 @@ internal fun ProfileToolbarButton(activity: MainActivity) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .padding(start = 10.dp)
-            .size(34.dp)
-            .clip(CircleShape)
+            .padding(start = ToolbarTileGap)
+            .toolbarTile(size, LocalClintColors.current.iconTint)
             .combinedClickable(
                 onClick = { activity.uiState.profilePickerOpen = true },
                 onLongClickLabel = stringResource(R.string.profiles_switch_next),

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.YoutubeSearchedFor
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.jhaiian.clint.R
 
@@ -38,6 +39,7 @@ enum class CustomizableMenuItem(val id: String, val defaultSection: MenuSection)
     SHARE("share", MenuSection.HIDDEN),
     OPEN_IN_APP("open_in_app", MenuSection.GRID),
     CREATE_SHORTCUT("create_shortcut", MenuSection.GRID),
+    SEARCH_VIDEO("search_video", MenuSection.LIST),
     CREATE_FAVORITE("create_favorite", MenuSection.LIST),
     DOWNLOADS("downloads", MenuSection.GRID),
     MEDIA_CAPTURE("media_capture", MenuSection.TOGGLES),
@@ -142,6 +144,7 @@ fun CustomizableMenuItem.icon(): ImageVector = when (this) {
     CustomizableMenuItem.SHARE -> Icons.Filled.Share
     CustomizableMenuItem.OPEN_IN_APP -> Icons.AutoMirrored.Filled.OpenInNew
     CustomizableMenuItem.CREATE_SHORTCUT -> Icons.AutoMirrored.Filled.AddToHomeScreen
+    CustomizableMenuItem.SEARCH_VIDEO -> Icons.Filled.YoutubeSearchedFor
     CustomizableMenuItem.CREATE_FAVORITE -> Icons.Filled.StarBorder
     CustomizableMenuItem.DOWNLOADS -> Icons.Filled.Download
     CustomizableMenuItem.MEDIA_CAPTURE -> Icons.Filled.VideoLibrary
@@ -167,6 +170,7 @@ fun CustomizableMenuItem.titleRes(): Int = when (this) {
     CustomizableMenuItem.SHARE -> R.string.share_url
     CustomizableMenuItem.OPEN_IN_APP -> R.string.menu_open_in_app
     CustomizableMenuItem.CREATE_SHORTCUT -> R.string.menu_create_shortcut
+    CustomizableMenuItem.SEARCH_VIDEO -> R.string.video_search_title
     CustomizableMenuItem.CREATE_FAVORITE -> R.string.menu_create_favorite
     CustomizableMenuItem.DOWNLOADS -> R.string.menu_downloads
     CustomizableMenuItem.MEDIA_CAPTURE -> R.string.menu_media_capture
@@ -203,7 +207,9 @@ object BrowserMenuCustomizationStore {
         val storedIds = prefs.getString(PREF_ORDER, null)?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
         val storedItems = storedIds.mapNotNull { CustomizableMenuItem.fromId(it) }.distinct()
         val missing = CustomizableMenuItem.DEFAULT_ORDER.filter { it !in storedItems }
-        return storedItems + missing
+        // Nowa pozycja u góry swojej sekcji, żeby przy własnym układzie nie trafiła na sam koniec listy.
+        val (first, last) = missing.partition { it == CustomizableMenuItem.SEARCH_VIDEO && storedItems.isNotEmpty() }
+        return first + storedItems + last
     }
 
     fun readSections(prefs: SharedPreferences): Map<CustomizableMenuItem, MenuSection> {

@@ -146,6 +146,7 @@ internal class BrowserMenuActions(
     val onShare: () -> Unit = {},
     val onOpenInApp: () -> Unit = {},
     val onCreateShortcut: () -> Unit = {},
+    val onVideoSearch: () -> Unit = {},
     val onCreateFavorite: () -> Unit = {},
     val onOpenShortcutManager: () -> Unit = {},
     val onDownloads: () -> Unit = {},
@@ -250,6 +251,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onShare = { dismiss(); onMenuShare() },
     onOpenInApp = { dismiss(); onMenuOpenInApp() },
     onCreateShortcut = { dismiss(); onMenuCreateShortcut() },
+    onVideoSearch = { dismiss(); onMenuVideoSearch() },
     onCreateFavorite = { dismiss(); onMenuCreateFavorite() },
     onOpenShortcutManager = { dismiss(); onMenuOpenShortcutManager() },
     onDownloads = { dismiss(); onMenuDownloads() },
@@ -486,6 +488,7 @@ private fun menuEntryFor(
             onClick = actions.onCreateShortcut,
             onLongClick = actions.onOpenShortcutManager
         )
+        CustomizableMenuItem.SEARCH_VIDEO -> MenuEntryUi(item, item.icon(), label, onClick = actions.onVideoSearch)
         CustomizableMenuItem.CREATE_FAVORITE -> MenuEntryUi(
             item, item.icon(), label,
             enabled = snapshot.isWebPage,

@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.104 (versionCode 113)
+
+- Przyciski obok paska adresu mają własne tło, większe pole dotyku i większe, prostsze ikony. „Zamknij kartę” to teraz ramka karty z krzyżykiem.
+- Nowe przyciski „Wstecz” i „Odśwież” (w trakcie wczytywania: zatrzymaj). Włącza się je w „Dostosuj pasek narzędzi” > „Pasek adresu”; domyślnie są wyłączone.
+- Pole adresu zwęża się do około połowy dotychczasowej szerokości, gdy przybywa przycisków. Wąskie pole pomija „https://” i „www.”.
+- „Szukaj wideo” jest w menu pod trzema kropkami, na początku listy.
+
 # 0.9.103 (versionCode 112)
 
 - Przy schowanym pasku stanu otwarcie klawiatury nie pokazuje już białej belki u góry, która przy zamykaniu zjeżdżała po ekranie. Wykrywanie klawiatury przestawało działać po otwarciu pierwszej karty. Na czas pisania widać zwykły pasek stanu; chowa się dopiero, gdy klawiatura zjedzie.

@@ -57,6 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.toolbar.ToolbarButton
+import com.jhaiian.clint.browser.toolbar.ToolbarTileGap
+import com.jhaiian.clint.browser.toolbar.ToolbarTileIcon
+import com.jhaiian.clint.browser.toolbar.ToolbarTileSize
+import com.jhaiian.clint.browser.toolbar.icon
+import com.jhaiian.clint.browser.toolbar.toolbarTile
 import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.extensions.ExtensionIconTile
 import com.jhaiian.clint.extensions.ExtensionInfo
@@ -318,7 +324,7 @@ private fun sortLabel(mode: String): Int = when (mode) {
 }
 
 @Composable
-internal fun ExtensionsSearchBarButton(activity: MainActivity, topIds: Set<String> = emptySet()) {
+internal fun ExtensionsSearchBarButton(activity: MainActivity, size: ToolbarTileSize, topIds: Set<String> = emptySet()) {
     val colors = LocalClintColors.current
     var expanded by remember { mutableStateOf(false) }
     val maxMenuHeight = LocalConfiguration.current.screenHeightDp.dp * 0.9f
@@ -326,16 +332,15 @@ internal fun ExtensionsSearchBarButton(activity: MainActivity, topIds: Set<Strin
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .padding(start = 10.dp)
-            .size(34.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .padding(start = ToolbarTileGap)
+            .toolbarTile(size, colors.iconTint)
             .clickable(onClick = { expanded = true })
     ) {
         Icon(
-            Icons.Filled.Extension,
+            ToolbarButton.EXTENSIONS.icon(),
             contentDescription = stringResource(R.string.ext_title),
             tint = colors.iconTint,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(ToolbarTileIcon)
         )
         DropdownMenu(
             expanded = expanded,

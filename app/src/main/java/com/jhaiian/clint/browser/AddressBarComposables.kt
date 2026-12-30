@@ -1,11 +1,11 @@
 package com.jhaiian.clint.browser
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.VisibilityOff
 
 import androidx.compose.animation.AnimatedContent
@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.alpha
@@ -61,10 +62,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -84,11 +87,20 @@ import com.jhaiian.clint.browser.delegates.clipboardHasText
 import com.jhaiian.clint.browser.delegates.copyCurrentPageLink
 import com.jhaiian.clint.browser.delegates.pasteAndGo
 import com.jhaiian.clint.browser.delegates.pasteIntoSearch
+import com.jhaiian.clint.browser.delegates.navGoBack
+import com.jhaiian.clint.browser.delegates.navRefreshOrStop
 import com.jhaiian.clint.browser.delegates.openTranslatePage
 import com.jhaiian.clint.browser.delegates.canCloseCurrentTabFromToolbar
 import com.jhaiian.clint.browser.delegates.closeCurrentTabFromToolbar
 import com.jhaiian.clint.browser.toolbar.ToolbarButton
+import com.jhaiian.clint.browser.toolbar.AddressFieldMinWidth
+import com.jhaiian.clint.browser.toolbar.ToolbarTileGap
+import com.jhaiian.clint.browser.toolbar.ToolbarTileIcon
+import com.jhaiian.clint.browser.toolbar.ToolbarTileSize
+import com.jhaiian.clint.browser.toolbar.addressFieldWidth
 import com.jhaiian.clint.browser.toolbar.icon
+import com.jhaiian.clint.browser.toolbar.toolbarTile
+import com.jhaiian.clint.browser.toolbar.toolbarTileWidth
 import com.jhaiian.clint.extensions.ClintExtensions
 import com.jhaiian.clint.extensions.ExtensionIconTile
 import com.jhaiian.clint.extensions.ExtensionInfo
@@ -155,8 +167,28 @@ internal fun AddressBarRow(
             swipeDirection = 0
         }
     }
+    val layout = activity.uiState.toolbarLayout
+    val showMediaButton = isMediaCaptureEnabled && ToolbarButton.MEDIA_CAPTURE !in layout.hidden
+    val pinnedExtensions = visiblePinnedExtensions(isIncognito)
+    val pinnedLimit = ClintExtensions.pinnedLimit(LocalConfiguration.current.screenWidthDp)
+    val showExtensionsButton = ClintExtensions.buttonPinned || pinnedExtensions.size > pinnedLimit
+    val barButtons = layout.visibleButtons.filter { button ->
+        when (button) {
+            ToolbarButton.MEDIA_CAPTURE -> false
+            ToolbarButton.PROFILE -> !isIncognito
+            ToolbarButton.CLOSE_TAB -> activity.canCloseCurrentTabFromToolbar(activeTabId)
+            else -> true
+        }
+    }
+    val tileCount = 1 + (if (showHomeButton) 1 else 0) + (if (showMediaButton) 1 else 0) + barButtons.sumOf { button ->
+        if (button == ToolbarButton.EXTENSIONS) minOf(pinnedExtensions.size, pinnedLimit) + (if (showExtensionsButton) 1 else 0) else 1
+    }
+    val addressMin = AddressFieldMinWidth + (if (showTranslateButton) 36.dp else 0.dp)
+    val rowWidth = LocalConfiguration.current.screenWidthDp.dp - 16.dp - (if (isIncognito) 28.dp else 0.dp)
+    val tileSize = ToolbarTileSize(toolbarTileWidth(rowWidth, addressMin, tileCount), if (layout.compact) 36.dp else 44.dp)
+    val narrowField = addressFieldWidth(rowWidth, addressMin, tileSize.width, tileCount) < 180.dp
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (activity.uiState.toolbarLayout.compact) 3.dp else 6.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (layout.compact) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isIncognito) {
@@ -171,16 +203,15 @@ internal fun AddressBarRow(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .padding(end = 6.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
+                    .padding(end = ToolbarTileGap)
+                    .toolbarTile(tileSize, colors.iconTint)
                     .clickable(onClick = onHomeClick)
             ) {
                 Icon(
-                    imageVector = androidx.compose.material.icons.Icons.Filled.Home,
+                    imageVector = androidx.compose.material.icons.Icons.Rounded.Home,
                     contentDescription = stringResource(R.string.home),
                     tint = colors.iconTint,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(ToolbarTileIcon)
                 )
             }
         }
@@ -258,7 +289,7 @@ internal fun AddressBarRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .padding(start = 6.dp, end = 16.dp)
+                    .padding(start = if (narrowField) 2.dp else 6.dp, end = if (narrowField) 8.dp else 16.dp)
                     .graphicsLayer {
                         translationX = dragOffset
                         translationY = (verticalDrag * openTabsSwipeDirection).coerceIn(0f, maxVerticalNudgePx) * openTabsSwipeDirection
@@ -299,12 +330,12 @@ internal fun AddressBarRow(
                             fadeIn(tween(180)) togetherWith fadeOut(tween(180))
                         }
                     },
-                    modifier = Modifier.padding(start = 4.dp).weight(1f)
+                    modifier = Modifier.padding(start = if (narrowField) 0.dp else 4.dp).weight(1f)
                 ) { text ->
                     Text(
-                        text = if (text.isEmpty()) addressBarHint else if (stripUrlScheme) com.jhaiian.clint.util.stripUrlForDisplay(text) else text,
+                        text = if (text.isEmpty()) addressBarHint else if (narrowField) com.jhaiian.clint.util.stripUrlForDisplay(text).removePrefix("www.") else if (stripUrlScheme) com.jhaiian.clint.util.stripUrlForDisplay(text) else text,
                         color = if (text.isEmpty()) colors.secondaryText else colors.onSurface,
-                        fontSize = 16.sp,
+                        fontSize = if (narrowField) 14.sp else 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -342,57 +373,60 @@ internal fun AddressBarRow(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .padding(start = 6.dp)
-                .size(if (activity.uiState.toolbarLayout.compact) 34.dp else 38.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .padding(start = ToolbarTileGap)
+                .toolbarTile(tileSize, colors.iconTint)
                 .clickable(
                     onClickLabel = stringResource(R.string.new_tab),
                     onClick = { onNewTabClick(activeTabId, capturedProfileRevision) }
                 )
         ) {
             Icon(
-                imageVector = androidx.compose.material.icons.Icons.Filled.Add,
+                imageVector = androidx.compose.material.icons.Icons.Rounded.Add,
                 contentDescription = stringResource(R.string.new_tab),
                 tint = colors.iconTint,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
-        if (isMediaCaptureEnabled && ToolbarButton.MEDIA_CAPTURE !in activity.uiState.toolbarLayout.hidden) {
-            AddressBarMediaCaptureButton(mediaCaptureCount, onMediaCaptureClick)
+        if (showMediaButton) {
+            AddressBarMediaCaptureButton(mediaCaptureCount, tileSize, onMediaCaptureClick)
         }
         BoxWithConstraints {
-            val addressWidth = minOf(88.dp, maxWidth / 2)
+            val addressWidth = minOf(addressMin, maxWidth / 2)
             Row(
                 modifier = Modifier
                     .widthIn(max = maxWidth - addressWidth)
                     .horizontalScroll(rememberScrollState(), reverseScrolling = true),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                activity.uiState.toolbarLayout.visibleButtons.filterNot { it == ToolbarButton.MEDIA_CAPTURE }.forEach { button ->
+                barButtons.forEach { button ->
                     when (button) {
+                        ToolbarButton.BACK -> ToolbarIconTile(button.icon(), stringResource(R.string.back), tileSize, enabled = activity.uiState.canGoBack) {
+                            activity.navGoBack()
+                        }
+                        ToolbarButton.RELOAD -> ToolbarIconTile(
+                            if (activity.uiState.isPageLoading) androidx.compose.material.icons.Icons.Rounded.Close else button.icon(),
+                            stringResource(R.string.refresh),
+                            tileSize
+                        ) { activity.navRefreshOrStop() }
                         ToolbarButton.EXTENSIONS -> {
-                            val pinnedLimit = ClintExtensions.pinnedLimit(LocalConfiguration.current.screenWidthDp)
-                            val pinnedExtensions = visiblePinnedExtensions(isIncognito)
                             val overflowIds = pinnedExtensions.drop(pinnedLimit).map { it.id }.toSet()
-                            PinnedExtensionButtons(activity, pinnedExtensions.take(pinnedLimit))
-                            if (ClintExtensions.buttonPinned || overflowIds.isNotEmpty()) {
-                                com.jhaiian.clint.browser.menu.ExtensionsSearchBarButton(activity, overflowIds)
+                            PinnedExtensionButtons(activity, tileSize, pinnedExtensions.take(pinnedLimit))
+                            if (showExtensionsButton) {
+                                com.jhaiian.clint.browser.menu.ExtensionsSearchBarButton(activity, tileSize, overflowIds)
                             }
                         }
                         ToolbarButton.MEDIA_CAPTURE -> {
                             Unit
                         }
                         ToolbarButton.PROFILE -> {
-                            if (!isIncognito) com.jhaiian.clint.profiles.ProfileToolbarButton(activity)
+                            com.jhaiian.clint.profiles.ProfileToolbarButton(activity, tileSize)
                         }
                         ToolbarButton.TAB_COUNT -> {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .padding(start = 10.dp)
-                                    .defaultMinSize(minWidth = 34.dp, minHeight = 26.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .border(2.dp, colors.primary, RoundedCornerShape(5.dp))
+                                    .padding(start = ToolbarTileGap)
+                                    .toolbarTile(tileSize, colors.iconTint)
                                     .combinedClickable(
                                         onClick = onTabCountClick,
                                         onLongClickLabel = stringResource(if (isIncognito) R.string.new_incognito_tab else R.string.new_tab),
@@ -401,15 +435,19 @@ internal fun AddressBarRow(
                                             if (isIncognito) activity.onNewIncognitoTab() else activity.onNewTab()
                                         }
                                     )
-                                    .padding(horizontal = 5.dp, vertical = 4.dp)
+                                    .padding(horizontal = 2.dp)
+                                    .wrapContentSize()
+                                    .defaultMinSize(minWidth = 26.dp, minHeight = 26.dp)
+                                    .border(2.dp, colors.iconTint, RoundedCornerShape(7.dp))
+                                    .padding(horizontal = 2.dp)
                             ) {
                                 Text(
                                     text = tabCountText,
-                                    color = colors.primary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 12.sp,
+                                    color = colors.iconTint,
+                                    fontSize = 13.sp,
+                                    lineHeight = 13.sp,
                                     letterSpacing = 0.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     softWrap = false,
@@ -424,25 +462,13 @@ internal fun AddressBarRow(
                             }
                         }
                         ToolbarButton.CLOSE_TAB -> {
-                            if (!activity.canCloseCurrentTabFromToolbar(activeTabId)) return@forEach
-                            Box(
-                                modifier = Modifier
-                                    .size(if (activity.uiState.toolbarLayout.compact) 36.dp else 40.dp)
-                                    .clip(CircleShape)
-                                    .clickable { activity.closeCurrentTabFromToolbar(activeTabId) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = button.icon(),
-                                    contentDescription = stringResource(R.string.close_tab),
-                                    tint = colors.iconTint,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            ToolbarIconTile(button.icon(), stringResource(R.string.close_tab), tileSize) {
+                                activity.closeCurrentTabFromToolbar(activeTabId)
                             }
                         }
                         ToolbarButton.MENU -> {
-                            Box(modifier = Modifier.padding(start = 4.dp).size(40.dp), contentAlignment = Alignment.Center) {
-                                com.jhaiian.clint.browser.menu.MenuTriggerButton(activity)
+                            com.jhaiian.clint.browser.menu.MenuTriggerButton(activity) { openMenu ->
+                                ToolbarIconTile(button.icon(), stringResource(R.string.menu), tileSize, onClick = openMenu)
                             }
                         }
                     }
@@ -453,23 +479,35 @@ internal fun AddressBarRow(
 }
 
 @Composable
-private fun AddressBarMediaCaptureButton(count: Int, onClick: () -> Unit) {
+internal fun ToolbarIconTile(
+    icon: ImageVector,
+    description: String,
+    size: ToolbarTileSize,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val tint = LocalClintColors.current.iconTint
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(start = ToolbarTileGap)
+            .toolbarTile(size, tint)
+            .clickable(enabled = enabled, onClickLabel = description, role = Role.Button, onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+            modifier = Modifier.size(ToolbarTileIcon)
+        )
+    }
+}
+
+@Composable
+private fun AddressBarMediaCaptureButton(count: Int, size: ToolbarTileSize, onClick: () -> Unit) {
     val colors = LocalClintColors.current
-    Box(modifier = Modifier.padding(start = 6.dp).size(34.dp)) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).clickable(
-                onClickLabel = stringResource(R.string.menu_media_capture),
-                onClick = onClick
-            )
-        ) {
-            Icon(
-                imageVector = androidx.compose.material.icons.Icons.Filled.VideoLibrary,
-                contentDescription = stringResource(R.string.menu_media_capture),
-                tint = colors.iconTint,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+    Box {
+        ToolbarIconTile(ToolbarButton.MEDIA_CAPTURE.icon(), stringResource(R.string.menu_media_capture), size, onClick = onClick)
         if (count > 0) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -500,7 +538,7 @@ private fun visiblePinnedExtensions(isIncognito: Boolean): List<ExtensionInfo> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PinnedExtensionButtons(activity: MainActivity, pinned: List<ExtensionInfo>) {
+private fun PinnedExtensionButtons(activity: MainActivity, size: ToolbarTileSize, pinned: List<ExtensionInfo>) {
     val colors = LocalClintColors.current
     pinned.forEach { info ->
         val action = ClintExtensions.actionFor(info.id)
@@ -509,14 +547,13 @@ private fun PinnedExtensionButtons(activity: MainActivity, pinned: List<Extensio
         val bitmap = ClintExtensions.actionIcons[info.id] ?: ClintExtensions.icons[info.id]
         Box(
             modifier = Modifier
-                .padding(start = 10.dp)
-                .size(34.dp)
+                .padding(start = ToolbarTileGap)
+                .size(size.width, size.height)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(8.dp))
+                    .toolbarTile(size, colors.iconTint)
                     .combinedClickable(
                         onClickLabel = info.name,
                         onClick = { activity.onMenuExtensionClick(info.id, actionable) },
@@ -528,10 +565,10 @@ private fun PinnedExtensionButtons(activity: MainActivity, pinned: List<Extensio
                         bitmap = bitmap,
                         contentDescription = info.name,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(22.dp).alpha(if (actionable || action == null) 1f else 0.5f)
+                        modifier = Modifier.size(ToolbarTileIcon).alpha(if (actionable || action == null) 1f else 0.5f)
                     )
                 } else {
-                    ExtensionIconTile(null, info.id, info.name, 22.dp)
+                    ExtensionIconTile(null, info.id, info.name, ToolbarTileIcon)
                 }
             }
             if (badge != null) {
