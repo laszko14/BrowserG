@@ -1,5 +1,6 @@
 package com.jhaiian.clint.settings.lookandfeel
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.Brush
@@ -358,6 +359,15 @@ fun LookAndFeelScreen(
                 summary = stringResource(backCloseTabSummaryRes(state.backCloseTab)),
                 colors = colors,
                 onClick = { state.openDialog = LookAndFeelDialog.BACK_CLOSE_TAB }
+            )
+            RowDivider(colors.divider)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            SettingsRow(
+                icon = androidx.compose.material.icons.Icons.Filled.Swipe,
+                title = stringResource(R.string.drawer_edge_title),
+                summary = stringResource(R.string.drawer_edge_summary),
+                colors = colors,
+                onClick = { context.startActivity(android.content.Intent(context, com.jhaiian.clint.settings.draweredge.DrawerEdgeActivity::class.java)) }
             )
             RowDivider(colors.divider)
             SettingsRow(

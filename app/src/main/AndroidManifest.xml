@@ -311,6 +311,12 @@
             android:parentActivityName=".settings.SettingsActivity" />
 
         <activity
+            android:name=".settings.draweredge.DrawerEdgeActivity"
+            android:exported="false"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:parentActivityName=".settings.SettingsActivity" />
+
+        <activity
             android:name=".settings.supportclint.SupportClintActivity"
             android:exported="false"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"

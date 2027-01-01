@@ -986,7 +986,8 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         ) resetSideDrawer()
 
         return drawerTouch.dispatch(
-            event, slop, resources.displayMetrics.density, drawerBounds, window.decorView.width.toFloat(), source,
+            event, slop, resources.displayMetrics.density, drawerBounds, window.decorView.width.toFloat(),
+            DrawerEdge.zoneDp(prefs, resources.configuration), source,
             canOpenAt = ::canOpenSideDrawerAt,
             canCloseAt = ::canCloseSideDrawerAt,
             cancelChild = {

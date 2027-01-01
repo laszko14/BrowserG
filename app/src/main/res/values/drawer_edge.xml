@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawer_edge_title">Drawer swipe margin</string>
+    <string name="drawer_edge_summary">How far from the side you can start pulling out the drawers in landscape, with a preview</string>
+    <string name="drawer_edge_less">Smaller margin</string>
+    <string name="drawer_edge_more">Larger margin</string>
+    <string name="drawer_edge_size">about %d mm</string>
+    <string name="drawer_edge_legend">Start the swipe anywhere in the coloured area.</string>
+    <string name="drawer_edge_rotate">Rotate the phone to see the margin where it really is.</string>
+    <string name="drawer_edge_default">Default</string>
+    <string name="drawer_edge_done">Done</string>
+</resources>

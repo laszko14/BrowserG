@@ -399,6 +399,7 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
         )
         item(R.string.hide_status_bar, R.string.hide_status_bar_summary, R.string.pref_category_fullscreen, icon = Icons.Filled.Fullscreen)
         item(R.string.hide_system_navigation, R.string.hide_system_navigation_summary, R.string.pref_category_fullscreen, icon = Icons.Filled.Fullscreen)
+        item(R.string.drawer_edge_title, R.string.drawer_edge_summary, R.string.pref_category_navigation)
         item(
             R.string.exit_confirmation_title, section = R.string.pref_category_navigation,
             extras = listOf(R.string.exit_confirmation_off, R.string.exit_confirmation_toast, R.string.exit_confirmation_dialog)

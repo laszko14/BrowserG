@@ -180,6 +180,7 @@ internal class SideDrawerTouch(private val motion: SideDrawerController) {
         density: Float,
         bounds: Rect,
         windowWidth: Float,
+        openZoneDp: Int,
         source: DrawerSource?,
         canOpenAt: (Float, Float) -> Boolean,
         canCloseAt: (Float, Float) -> Boolean,
@@ -204,7 +205,7 @@ internal class SideDrawerTouch(private val motion: SideDrawerController) {
                     DrawerSide.NONE -> null
                 }
                 motion.active || !canOpenAt(x, y) -> null
-                else -> drawerOpeningSide(x, bounds.left, bounds.right, windowWidth, density).takeIf { it != DrawerSide.NONE }
+                else -> drawerOpeningSide(x, bounds.left, bounds.right, windowWidth, openZoneDp * density).takeIf { it != DrawerSide.NONE }
             } ?: return false
             candidate = Candidate(side, source, closing, bounds, density, width.toFloat(), x, y)
             tracker = VelocityTracker.obtain().also { it.addMovement(event) }

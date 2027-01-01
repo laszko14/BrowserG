@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawer_edge_title">Margines wysuwania szuflad</string>
+    <string name="drawer_edge_summary">Jak daleko od boku można zacząć wysuwać szuflady w poziomie, z podglądem</string>
+    <string name="drawer_edge_less">Mniejszy margines</string>
+    <string name="drawer_edge_more">Większy margines</string>
+    <string name="drawer_edge_size">ok. %d mm</string>
+    <string name="drawer_edge_legend">Ruch możesz zacząć w dowolnym miejscu kolorowego pola.</string>
+    <string name="drawer_edge_rotate">Obróć telefon, żeby zobaczyć margines w prawdziwym miejscu.</string>
+    <string name="drawer_edge_default">Domyślny</string>
+    <string name="drawer_edge_done">Gotowe</string>
+</resources>

@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DrawerEdgeTest {
-    private fun portrait(x: Float) = drawerOpeningSide(x, 0f, 400f, 400f, 1f)
+    private fun portrait(x: Float) = drawerOpeningSide(x, 0f, 400f, 400f, 20f)
     // Poziomo: aparat po lewej (50), przyciski systemowe po prawej (48).
-    private fun landscape(x: Float) = drawerOpeningSide(x, 50f, 852f, 900f, 1f)
+    private fun landscape(x: Float) = drawerOpeningSide(x, 50f, 852f, 900f, 40f)
 
     @Test
     fun portraitKeepsNarrowEdges() = assertEquals(

@@ -4,6 +4,10 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.109 (versionCode 118)
+
+- „Wygląd” > „Nawigacja” > „Margines wysuwania szuflad”: guziki − i + ustawiają, jak daleko od boku ekranu można zacząć wysuwać szuflady w poziomie (20–120, domyślnie 40). Kolor przy bokach pokazuje margines na żywo w prawdziwej wielkości.
+
 # 0.9.108 (versionCode 117)
 
 - Panel zakładek (szuflada z prawej) ma guzik „+”: „Bieżąca strona” zapisuje otwartą stronę, a „Wklej link” pozwala podać własny adres. Zakładka trafia do folderu otwartego w panelu.
