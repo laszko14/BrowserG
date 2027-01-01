@@ -1,4 +1,4 @@
-// Tylko do sprawdzania kodu (`-I tools/mirror.gradle`), build APK z tego nie korzysta.
+// Używane przez sprawdzanie kodu i build APK (`-I tools/mirror.gradle`).
 // Maven Central często odrzuca pobieranie z chmury (429), więc zamiast niego używana jest jego kopia prowadzona przez Google.
 def central = "https://repo.maven.apache.org/maven2"
 // `all` działa też dla źródeł dopisanych później; w beforeSettings plik settings.gradle.kts nie jest jeszcze wczytany.

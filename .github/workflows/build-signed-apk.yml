@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           HASH=$({ grep -vE '^ *version(Code|Name) = ' app/build.gradle.kts
-            cat build.gradle.kts settings.gradle.kts gradle.properties gradle/wrapper/gradle-wrapper.properties
+            cat build.gradle.kts settings.gradle.kts gradle.properties gradle/wrapper/gradle-wrapper.properties tools/mirror.gradle
           } | sha256sum | cut -d' ' -f1)
           echo "hash=$HASH" >> "$GITHUB_OUTPUT"
 
@@ -78,7 +78,8 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          args=(assembleGithubRelease)
+          # Maven Central sometimes refuses cloud machines (429); use Google's copy of it.
+          args=(-I tools/mirror.gradle assembleGithubRelease)
           if [ "$ABI" != "all" ]; then args+=("-PonlyAbi=$ABI"); fi
           if [ "$FULL_CHECK" = "true" ]; then
             args+=(:app:testGithubReleaseUnitTest -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false)
