@@ -239,6 +239,32 @@ object BookmarkManager {
         }
     }
 
+    internal enum class SaveResult { SAVED, EXISTS, MISSING }
+
+    /** Zapisuje nazwę, adres i folder istniejącej zakładki. Daty zostają, a w nowym folderze trafia na koniec kolejności ręcznej. */
+    internal fun saveDetails(
+        context: Context, profileId: String, original: Bookmark, title: String, url: String, folderId: Long?
+    ): SaveResult = db(context).writableDatabase.transaction {
+        check(pid(context) == profileId)
+        val id = original.id.toString()
+        val taken = query(
+            TABLE, arrayOf(COL_ID), "$IN_PROFILE AND ${BookmarkDatabase.COL_URL} = ? AND $COL_ID <> ?",
+            arrayOf(profileId, url, id), null, null, null
+        ).use { it.moveToFirst() }
+        if (taken) return@transaction SaveResult.EXISTS
+        val values = ContentValues().apply {
+            put(BookmarkDatabase.COL_TITLE, title)
+            put(BookmarkDatabase.COL_URL, url)
+            if (url != original.url) put(BookmarkDatabase.COL_FAVICON_URL, "")
+            if (folderId != original.folderId) {
+                if (folderId == null) putNull(COL_BOOKMARK_FOLDER_ID) else put(COL_BOOKMARK_FOLDER_ID, folderId)
+                put(COL_MANUAL_POSITION, nextPosition(this@transaction, profileId, folderId))
+            }
+        }
+        if (update(TABLE, values, "$IN_PROFILE AND $COL_ID = ?", arrayOf(profileId, id)) == 1) SaveResult.SAVED
+        else SaveResult.MISSING
+    }
+
     fun add(context: Context, bookmark: Bookmark) {
         val profileId = pid(context)
         val values = ContentValues().apply {

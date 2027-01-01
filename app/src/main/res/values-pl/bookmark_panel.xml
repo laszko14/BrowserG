@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmark_panel_add">Dodaj zakładkę</string>
+    <string name="bookmark_panel_current_page">Bieżąca strona</string>
+    <string name="bookmark_panel_paste_link">Wklej link</string>
+    <string name="bookmark_panel_paste">Wklej</string>
+    <string name="bookmark_panel_options">Opcje zakładki</string>
+    <string name="bookmark_panel_edit_title">Edytuj zakładkę</string>
+    <string name="bookmark_panel_change_folder">Zmień folder</string>
+    <string name="bookmark_panel_url_invalid">To nie jest poprawny adres strony</string>
+    <string name="bookmark_panel_url_exists">Inna zakładka ma już ten adres</string>
+    <string name="bookmark_panel_save_failed">Nie udało się zapisać zakładki</string>
+    <string name="bookmark_panel_delete_title">Usuń zakładkę</string>
+    <string name="bookmark_panel_delete_message">Usunąć „%s”?</string>
+</resources>

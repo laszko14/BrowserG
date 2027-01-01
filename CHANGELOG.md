@@ -4,6 +4,12 @@ Zmiany w BrowserG. Historia upstreamu (ClintGecko) znajduje się niżej, w sekcj
 
 ---
 
+# 0.9.108 (versionCode 117)
+
+- Panel zakładek (szuflada z prawej) ma guzik „+”: „Bieżąca strona” zapisuje otwartą stronę, a „Wklej link” pozwala podać własny adres. Zakładka trafia do folderu otwartego w panelu.
+- Każda zakładka w panelu ma menu (trzy kropki albo przytrzymanie): „Edytuj” zmienia nazwę, adres i folder, „Usuń” kasuje ją po potwierdzeniu.
+- W poziomie szuflady można wysuwać także z pustego pasa przy aparacie, na całej jego wysokości, a przy obu bokach z odstępem miejsce na palec na stronie jest dwa razy szersze. W pionie nic się nie zmienia.
+
 # 0.9.107 (versionCode 116)
 
 - Pływający Play nie próbuje już otwierać filmu, którego nie ma na stronie. Działo się tak, gdy strona wczytała ramkę odtwarzacza od nowa, np. po reklamie; pomagało dopiero odświeżenie.

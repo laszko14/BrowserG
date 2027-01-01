@@ -166,6 +166,21 @@ internal fun BookmarksSidePanel(activity: MainActivity, source: DrawerSource) {
         }
     }
 
+    val editor = remember(source, session) { BookmarkPanelEditor() }
+    DrawerOwnedWindow(editor.windowOpen)
+    BookmarkPanelEditorHost(
+        editor, activity, state, source, sourceView, isCurrent = ::currentPanel,
+        reload = {
+            val data = withContext(Dispatchers.IO) {
+                BookmarkManager.readForProfile(activity.applicationContext, source.profileId)
+            }
+            if (currentPanel()) {
+                state.allFolders = data.folders
+                state.allBookmarks = data.bookmarks
+            }
+        }
+    )
+
     fun closeSearch() {
         state.isSearchMode = false
         state.searchQuery = ""
@@ -264,6 +279,7 @@ internal fun BookmarksSidePanel(activity: MainActivity, source: DrawerSource) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                BookmarkPanelAddButton(editor, sourceView, enabled = !state.isLoading && !loadFailed && savingOrder == null)
                 IconButton(onClick = { state.isSearchMode = true }) {
                     Icon(androidx.compose.material.icons.Icons.Filled.Search, stringResource(R.string.bookmarks_search), tint = colors.iconTint)
                 }
@@ -319,10 +335,14 @@ internal fun BookmarksSidePanel(activity: MainActivity, source: DrawerSource) {
                                 currentPanel() && drawer.interactive && !activity.drawerBlocked()
                             }
                             BookmarkRow(
-                                bookmark, drag?.id == bookmark.id, false, { openBookmark(bookmark) }, null,
+                                bookmark, drag?.id == bookmark.id, false, { openBookmark(bookmark) },
+                                { if (drag == null && savingOrder == null) editor.menuFor = bookmark.id },
                                 loadFullScreenFavicon = false, panelFavicon = favicon,
-                                showDragHandle = canDrag || savingOrder != null,
-                                showFaviconPlaceholder = fallback
+                                // Przy otwartym menu uchwyt zostaje, żeby wiersz i menu nie przeskoczyły.
+                                showDragHandle = canDrag || savingOrder != null || (editor.windowOpen && !source.privateTab &&
+                                    !state.isSearchMode && state.sortKey == BookmarksSortKey.MANUAL),
+                                showFaviconPlaceholder = fallback,
+                                options = { BookmarkPanelRowMenu(editor, bookmark, enabled = drag == null && savingOrder == null) }
                             )
                         }
                     }
@@ -815,7 +835,8 @@ private fun BookmarkRow(
     loadFullScreenFavicon: Boolean = true,
     panelFavicon: Bitmap? = null,
     showDragHandle: Boolean = false,
-    showFaviconPlaceholder: Boolean = true
+    showFaviconPlaceholder: Boolean = true,
+    options: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalClintColors.current
     val cardColor = if (isSelected) lerp(colors.cardBackground, colors.primary, 0.22f) else colors.cardBackground
@@ -862,6 +883,7 @@ private fun BookmarkRow(
                 )
             }
         }
+        options?.invoke()
         if (showDragHandle) {
             Box(
                 Modifier.padding(end = BookmarkDragHandleEndPadding).size(BookmarkDragHandleSize),

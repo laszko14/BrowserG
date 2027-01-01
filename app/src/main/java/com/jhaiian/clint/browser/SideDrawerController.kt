@@ -19,7 +19,6 @@ internal enum class DrawerPhase { IDLE, DRAGGING, SETTLING, OPEN }
 
 internal data class DrawerSource(val tabId: String, val profileId: String, val privateTab: Boolean)
 
-private const val OPEN_ZONE_DP = 20f
 private const val CLOSE_ZONE_DP = 24f
 private const val FLING_THRESHOLD_DP_PER_SECOND = 400f
 
@@ -180,6 +179,7 @@ internal class SideDrawerTouch(private val motion: SideDrawerController) {
         slop: Int,
         density: Float,
         bounds: Rect,
+        windowWidth: Float,
         source: DrawerSource?,
         canOpenAt: (Float, Float) -> Boolean,
         canCloseAt: (Float, Float) -> Boolean,
@@ -192,21 +192,19 @@ internal class SideDrawerTouch(private val motion: SideDrawerController) {
             ownsStream = false
             val x = event.x
             val y = event.y
-            if (source == null || !bounds.contains(Offset(x, y))) return false
+            if (source == null || y < bounds.top || y >= bounds.bottom) return false
             val width = drawerWidthPx(bounds.width, density)
             if (width <= 0) return false
             val innerBandPx = CLOSE_ZONE_DP * density
             val closing = motion.interactive
             val side = when {
-                closing && canCloseAt(x, y) -> when (motion.side) {
+                closing && bounds.contains(Offset(x, y)) && canCloseAt(x, y) -> when (motion.side) {
                     DrawerSide.LEFT -> DrawerSide.LEFT.takeIf { x >= bounds.left + width - innerBandPx && x < bounds.left + width }
                     DrawerSide.RIGHT -> DrawerSide.RIGHT.takeIf { x >= bounds.right - width && x < bounds.right - width + innerBandPx }
                     DrawerSide.NONE -> null
                 }
                 motion.active || !canOpenAt(x, y) -> null
-                x < bounds.left + OPEN_ZONE_DP * density -> DrawerSide.LEFT
-                x >= bounds.right - OPEN_ZONE_DP * density -> DrawerSide.RIGHT
-                else -> null
+                else -> drawerOpeningSide(x, bounds.left, bounds.right, windowWidth, density).takeIf { it != DrawerSide.NONE }
             } ?: return false
             candidate = Candidate(side, source, closing, bounds, density, width.toFloat(), x, y)
             tracker = VelocityTracker.obtain().also { it.addMovement(event) }

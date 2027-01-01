@@ -945,6 +945,10 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
 
     private fun canOpenSideDrawerAt(x: Float, y: Float): Boolean {
         if (drawerBlocked() || drawerChromeTransition || hasDrawerIme() || !hasWindowFocus()) return false
+        // Pas obok strony (aparat, nawigacja) jest pusty, więc działa na całej wysokości, także obok pasków przeglądarki.
+        if (x < drawerBounds.left || x >= drawerBounds.right) {
+            return y >= drawerBounds.top + drawerSafeTopPx && y < drawerBounds.bottom - drawerSafeBottomPx
+        }
         if (!isInsideDrawerWebHeight(y)) return false
         val inWindow = Offset(x, y)
         val inRoot = inWindow - drawerRootInWindow
@@ -982,7 +986,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         ) resetSideDrawer()
 
         return drawerTouch.dispatch(
-            event, slop, resources.displayMetrics.density, drawerBounds, source,
+            event, slop, resources.displayMetrics.density, drawerBounds, window.decorView.width.toFloat(), source,
             canOpenAt = ::canOpenSideDrawerAt,
             canCloseAt = ::canCloseSideDrawerAt,
             cancelChild = {
