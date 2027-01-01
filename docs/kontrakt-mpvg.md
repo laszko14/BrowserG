@@ -1,6 +1,6 @@
 # Kontrakt BrowserG → MpvG
 
-Wersja kontraktu: 3. Stronę nadawcy sprawdzono w kodzie BrowserG 0.9.51 (21.12.2026). Kolumna „MpvG” pochodzi z analizy MpvG 0.46 i nie była ponownie sprawdzana.
+Wersja kontraktu: 3. Stronę nadawcy sprawdzono w kodzie BrowserG 0.9.109 (1.01.2027). Kolumna „MpvG” pochodzi z analizy MpvG 0.46 i nie była ponownie sprawdzana.
 
 ## Wykryty strumień (Play, lista multimediów)
 
@@ -39,7 +39,7 @@ Ta sama kolejność odtwarzaczy, ale intent zawiera tylko adres strony i `FLAG_A
 
 ## Zdalny obraz (przycisk „MpvG (test)”)
 
-Od wersji 2 kontraktu: BrowserG 0.9.59, MpvG 0.53. Prototyp, niesprawdzony na telefonie. Film odtwarza strona w BrowserG, a MpvG dostaje jej obraz i sterowanie. MpvG nie dostaje adresu, ciasteczek ani danych filmu.
+Od wersji 2 kontraktu: BrowserG 0.9.59, MpvG 0.53. Prototyp: działa na telefonie, nie jest rozwijany. Film odtwarza strona w BrowserG, a MpvG dostaje jej obraz i sterowanie. MpvG nie dostaje adresu, ciasteczek ani danych filmu.
 
 Kod: BrowserG `remotevideo/` i `browser/delegates/MainRemoteVideoDelegate.kt`, MpvG `ui/player/engine/RemoteVideoActivity.kt`.
 
