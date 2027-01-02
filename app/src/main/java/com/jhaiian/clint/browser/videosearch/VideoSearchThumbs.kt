@@ -77,8 +77,8 @@ internal object VideoSearchThumbs {
     }
     private val loads = HashMap<String, Load>()
 
-    /** Największa miniatura na liście ma 136 dp szerokości ([ThumbSize]), więc szersza zajmowałaby tylko pamięć. */
-    private const val TARGET_WIDTH = 400
+    /** Kafel siatki ([ResultLayout]) ma na telefonie około 190 dp, więc szersza zajmowałaby tylko pamięć. */
+    private const val TARGET_WIDTH = 540
     private const val MAX_BYTES = 6 * 1024 * 1024
     /** Większy plik trafia na dysk zmniejszony. */
     private const val MAX_DISK_FILE = 150 * 1024
@@ -302,14 +302,14 @@ internal fun RemoteThumbnail(thumbUrl: String, pageUrl: String, modifier: Modifi
 
 /** Pobiera na zapas miniatury kilkunastu pozycji za ekranem, żeby przy przewijaniu były już gotowe. */
 @Composable
-internal fun PrefetchThumbnails(list: LazyListState, rows: List<ResultRow>) {
+internal fun PrefetchThumbnails(list: LazyListState, rows: List<ResultRow>, columns: Int) {
     val current by rememberUpdatedState(rows)
-    LaunchedEffect(list) {
+    LaunchedEffect(list, columns) {
         // Przed wynikami jest kilka innych pozycji, więc zapas liczony od numeru ostatniej widocznej jest trochę większy.
-        snapshotFlow { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to current }.collectLatest { (last, all) ->
+        snapshotFlow { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) * columns to current }.collectLatest { (last, all) ->
             delay(PREFETCH_DELAY_MS)
             coroutineScope {
-                for (i in (last - 2).coerceAtLeast(0) until minOf(last + PREFETCH_ROWS, all.size)) {
+                for (i in (last - 2 * columns).coerceAtLeast(0) until minOf(last + PREFETCH_ROWS, all.size)) {
                     val r = all[i].primary
                     if (r.thumbUrl.isNotEmpty()) launch { VideoSearchThumbs.load(r.thumbUrl, VideoSearchThumbs.refererOf(r.url), urgent = false) }
                 }

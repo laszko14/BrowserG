@@ -118,6 +118,17 @@ internal class VideoSearchController(
         private set
     private var filtersBefore: FilterState? = null
 
+    /** Siatka albo lista wyników. */
+    var layout by mutableStateOf(ResultLayout.load(prefs))
+        private set
+    /** Ile filmów w rzędzie miała lista, gdy ostatnio ją pokazano; 0 przed pierwszym pokazaniem. */
+    var listColumns = 0
+
+    fun changeLayout(next: ResultLayout) {
+        ResultLayout.save(prefs, next)
+        layout = next
+    }
+
     /** Wielkość miniatur na liście. */
     var thumbSize by mutableStateOf(ThumbSize.load(prefs))
         private set
@@ -407,6 +418,7 @@ internal class VideoSearchController(
         selected = SourceSelection.known(VideoSearchPrefs.selectedIds(prefs), enabledIds)
         history = VideoSearchPrefs.history(prefs)
         thumbSize = ThumbSize.load(prefs)
+        layout = ResultLayout.load(prefs)
         SiteCatalogs.init(context)
         val listed = sources
         scope.launch {

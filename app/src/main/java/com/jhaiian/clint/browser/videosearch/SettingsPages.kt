@@ -95,6 +95,7 @@ internal fun ResultsSettings(prefs: SharedPreferences, onBack: () -> Unit) {
     var pages by remember { mutableStateOf(VideoSearchPrefs.pagesSetting(prefs)) }
     var sort by remember { mutableStateOf(VideoSearchPrefs.defaultSort(prefs)) }
     var thumbs by remember { mutableStateOf(ThumbSize.load(prefs)) }
+    var layout by remember { mutableStateOf(ResultLayout.load(prefs)) }
     var sensitivity by remember { mutableStateOf(VideoSearchPrefs.sensitivity(prefs)) }
     var sections by remember { mutableStateOf(VideoSearchPrefs.useSections(prefs)) }
     var typeLimit by remember { mutableStateOf(false) }
@@ -110,7 +111,8 @@ internal fun ResultsSettings(prefs: SharedPreferences, onBack: () -> Unit) {
             if (pages == 1) null else ({ changePages(NumberSteps.less(pages, 1, VideoSearchPrefs.DEFAULT_PAGES)) }),
             if (pages == VideoSearchPrefs.UNLIMITED || pages >= VideoSearchPrefs.MAX_PAGES) null else ({ changePages(NumberSteps.more(pages, 1, VideoSearchPrefs.MAX_PAGES)) })) { typePages = true }
         SettingLink(stringResource(R.string.video_search_default_sort_title), sortLabel(sort)) { pickSort = true }
-        SettingSegments(stringResource(R.string.video_search_thumbs_title), stringResource(R.string.video_search_thumbs_summary), ThumbSize.entries.map { it to stringResource(it.label) }, thumbs) { thumbs = it; ThumbSize.save(prefs, it) }
+        SettingSegments(stringResource(R.string.video_search_layout_title), stringResource(R.string.video_search_layout_summary), ResultLayout.entries.map { it to stringResource(it.label) }, layout) { layout = it; ResultLayout.save(prefs, it) }
+        if (layout == ResultLayout.LIST) SettingSegments(stringResource(R.string.video_search_thumbs_title), stringResource(R.string.video_search_thumbs_summary), ThumbSize.entries.map { it to stringResource(it.label) }, thumbs) { thumbs = it; ThumbSize.save(prefs, it) }
         SettingsDivider()
         SettingSegments(stringResource(R.string.video_search_sensitivity_title), stringResource(R.string.video_search_sensitivity_summary),
             listOf(0 to stringResource(R.string.video_search_sensitivity_strict), 1 to stringResource(R.string.video_search_sensitivity_normal), 2 to stringResource(R.string.video_search_sensitivity_loose)), sensitivity

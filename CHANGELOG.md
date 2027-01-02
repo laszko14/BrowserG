@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia ClintGecko, z którego powstał: [docs/changelog-cli
 
 ---
 
+# 0.9.110 (versionCode 119)
+
+- „Szukaj wideo”: wyniki w siatce, dwa filmy obok siebie (na szerszym ekranie trzy lub cztery), tytuł pod miniaturą, czas na miniaturze.
+- Dawna lista zostaje do wyboru: przycisk kolejności nad wynikami albo ustawienia, „Układ wyników”. Wielkość miniatur dotyczy listy.
+
+---
+
 # 0.9.109 (versionCode 118)
 
 - „Wygląd” > „Nawigacja” > „Margines wysuwania szuflad”: guziki − i + ustawiają, jak daleko od boku ekranu można zacząć wysuwać szuflady w poziomie (20–120, domyślnie 40). Kolor przy bokach pokazuje margines na żywo w prawdziwej wielkości.

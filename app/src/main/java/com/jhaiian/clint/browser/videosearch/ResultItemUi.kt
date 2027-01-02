@@ -62,34 +62,43 @@ internal fun ResultItem(
             RemoteThumbnail(r.thumbUrl, r.url, Modifier.fillMaxSize())
             // Pod czasem i zaznaczeniem, żeby gruba ramka ich nie zasłaniała.
             if (mark != null) MarkFrame(mark, markWidth, 10.dp, Modifier.fillMaxSize())
-            if (r.durationSec > 0) {
-                Text(
-                    formatDuration(r.durationSec), color = Color.White, fontSize = 11.5.sp, lineHeight = 14.sp,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xB3000000)).padding(horizontal = 5.dp, vertical = 1.dp)
-                )
-            }
+            if (r.durationSec > 0) DurationBadge(r.durationSec, Modifier.align(Alignment.BottomEnd))
             if (picked != null) PickMark(picked, Modifier.align(Alignment.TopStart).padding(5.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, color = colors.onSurface, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (sites > 0) {
-                    Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = stringResource(if (open) R.string.video_search_group_hide else R.string.video_search_group_show), onClick = onToggle)
-                        .padding(top = 6.dp, bottom = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(pluralStringResource(R.plurals.video_search_sites, sites, sites), color = colors.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                    }
-                } else Text(r.sourceName, color = colors.secondaryText, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(end = 10.dp))
-                if (date != null) Text(date, color = colors.secondaryText, fontSize = 12.5.sp, maxLines = 1)
-            }
+            SiteAndDate(r.sourceName, date, sites, open, onToggle)
             if (tags.isNotEmpty()) SmallLine(tags.joinToString(", "), partColors().getValue(PartKind.TAG))
             if (extra != null) SmallLine(extra, colors.secondaryText)
         }
     }
 }
 
+/** Czas filmu w rogu miniatury. */
 @Composable
-private fun SmallLine(text: String, color: Color) = Text(text, color = color, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+internal fun DurationBadge(sec: Int, modifier: Modifier) = Text(
+    formatDuration(sec), color = Color.White, fontSize = 11.5.sp, lineHeight = 14.sp,
+    modifier = modifier.padding(4.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xB3000000)).padding(horizontal = 5.dp, vertical = 1.dp)
+)
+
+/** Wiersz pod tytułem: strona (albo „4 strony” do rozwinięcia) i data. */
+@Composable
+internal fun SiteAndDate(source: String, date: String?, sites: Int, open: Boolean, onToggle: () -> Unit) {
+    val colors = LocalClintColors.current
+    Row(Modifier.heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (sites > 0) {
+            Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = stringResource(if (open) R.string.video_search_group_hide else R.string.video_search_group_show), onClick = onToggle)
+                .padding(top = 6.dp, bottom = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(pluralStringResource(R.plurals.video_search_sites, sites, sites), color = colors.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            }
+        } else Text(source, color = colors.secondaryText, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp))
+        if (date != null) Text(date, color = colors.secondaryText, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun SmallLine(text: String, color: Color) = Text(text, color = color, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** Miejsca na filmy, zanim przyjdą pierwsze wyniki. */
 @Composable

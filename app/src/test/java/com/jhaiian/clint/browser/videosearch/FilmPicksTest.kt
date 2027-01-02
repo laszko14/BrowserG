@@ -40,4 +40,17 @@ class FilmPicksTest {
         assertEquals(9, ListPlace("https://inny.example", 9, 0).find(rows, 3))
         assertEquals(9, ListPlace("", 9, 0).find(rows, 3))
     }
+
+    @Test fun `w siatce pozycja listy to rzad, a czesc bez daty liczy rzedy od nowa`() {
+        val urls = (0 until 7).map { "https://x.example/$it" }
+        val rows = urls.map { ResultRow(a.copy(url = it)) }
+        fun at(film: Int, undatedFrom: Int = -1) = ListPlace(urls[film], 99, 0).find(rows, 1, 2, undatedFrom)
+        assertEquals(1, at(1))
+        assertEquals(4, at(6))
+        // Trzy filmy z datą to dwa rzędy, potem nagłówek.
+        assertEquals(2, at(2, undatedFrom = 3))
+        assertEquals(4, at(3, undatedFrom = 3))
+        assertEquals(5, at(5, undatedFrom = 3))
+        assertEquals(2, at(0, undatedFrom = 0))
+    }
 }

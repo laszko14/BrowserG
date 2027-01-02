@@ -18,6 +18,10 @@
     <string name="video_search_sort_short_site">By site</string>
     <string name="video_search_split_different">Different films, split them</string>
     <string name="video_search_open_tags">Tags, categories, words</string>
+    <string name="video_search_layout_title">Results layout</string>
+    <string name="video_search_layout_summary">Grid with titles under the pictures, or a list.</string>
+    <string name="video_search_layout_grid">Grid</string>
+    <string name="video_search_layout_list">List</string>
     <string name="video_search_thumbs_title">Thumbnails</string>
     <string name="video_search_thumbs_summary">Size of pictures in the list of results.</string>
     <string name="video_search_thumbs_small">Small</string>

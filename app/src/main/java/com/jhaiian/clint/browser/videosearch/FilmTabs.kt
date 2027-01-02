@@ -44,11 +44,16 @@ internal data class ListPlace(val url: String, val index: Int, val offset: Int) 
 
     /**
      * Numer pozycji listy, od której zacząć. Najpierw szuka filmu w [rows], bo po ponownym scaleniu mógł się przesunąć;
-     * [before] to liczba pozycji nad pierwszym filmem.
+     * [before] to liczba pozycji nad pierwszym filmem, a [columns] to liczba filmów w jednej pozycji.
+     * Od filmu [undatedFrom] zaczyna się część „Bez daty”: nagłówek jest pozycją, a siatka liczy rzędy od nowa.
      */
-    fun find(rows: List<ResultRow>, before: Int): Int {
+    fun find(rows: List<ResultRow>, before: Int, columns: Int = 1, undatedFrom: Int = -1): Int {
         val at = if (url.isEmpty()) -1 else rows.indexOfFirst { r -> r.members.any { it.url == url } }
-        return if (at >= 0) at + before else index
+        return when {
+            at < 0 -> index
+            undatedFrom < 0 || at < undatedFrom -> before + at / columns
+            else -> before + (undatedFrom + columns - 1) / columns + 1 + (at - undatedFrom) / columns
+        }
     }
 
     companion object {

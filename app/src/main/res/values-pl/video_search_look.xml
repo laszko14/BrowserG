@@ -18,6 +18,10 @@
     <string name="video_search_sort_short_site">Według strony</string>
     <string name="video_search_split_different">To różne filmy, rozdziel</string>
     <string name="video_search_open_tags">Tagi, kategorie, słowa</string>
+    <string name="video_search_layout_title">Układ wyników</string>
+    <string name="video_search_layout_summary">Siatka z tytułami pod obrazkami albo lista.</string>
+    <string name="video_search_layout_grid">Siatka</string>
+    <string name="video_search_layout_list">Lista</string>
     <string name="video_search_thumbs_title">Miniatury</string>
     <string name="video_search_thumbs_summary">Wielkość obrazków na liście wyników.</string>
     <string name="video_search_thumbs_small">Małe</string>

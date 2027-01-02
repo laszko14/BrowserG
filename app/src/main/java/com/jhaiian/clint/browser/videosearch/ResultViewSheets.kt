@@ -71,8 +71,12 @@ internal fun SortSheet(c: VideoSearchController) {
             SheetSegments(listOf(MergeCriterion.NAME to stringResource(R.string.video_search_merge_name), MergeCriterion.DURATION to stringResource(R.string.video_search_merge_duration), MergeCriterion.BOTH to stringResource(R.string.video_search_merge_both)),
                 merge.criterion, Modifier.padding(horizontal = 18.dp)) { c.setMergeCriterion(it) }
         }
-        SheetSection(stringResource(R.string.video_search_thumbs_title))
-        SheetSegments(ThumbSize.entries.map { it to stringResource(it.label) }, c.thumbSize, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 16.dp)) { c.changeThumbs(it) }
+        SheetSection(stringResource(R.string.video_search_layout_title))
+        SheetSegments(ResultLayout.entries.map { it to stringResource(it.label) }, c.layout, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 16.dp)) { c.changeLayout(it) }
+        if (c.layout == ResultLayout.LIST) {
+            SheetSection(stringResource(R.string.video_search_thumbs_title))
+            SheetSegments(ThumbSize.entries.map { it to stringResource(it.label) }, c.thumbSize, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 16.dp)) { c.changeThumbs(it) }
+        }
     }
 }
 
