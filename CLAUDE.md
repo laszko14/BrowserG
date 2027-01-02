@@ -5,22 +5,11 @@ Zasady zgód, commitów, wersji i buildu APK są w ustawieniach projektu; ten pl
 
 ## Gdzie szukać
 
-- Kod: `app/src/main/java/com/jhaiian/clint/` (skrót J), jeden moduł `:app`.
+- Kod: `app/src/main/java/com/jhaiian/clint/`, jeden moduł `:app`.
 - Który plik za co odpowiada: `docs/mapa-kodu.md`. Znajdź funkcję przez `grep -n` i czytaj tylko jej punkt, nie cały plik. Nowe pliki dopisuj tam, nie tutaj.
 - Wersja, SDK i zależności: `app/build.gradle.kts` i `build.gradle.kts`.
 - `CHANGELOG.md`: czytaj tylko początek. Nowa wersja = wpis na górze, `# X.Y.Z (versionCode N)`.
-- `HANDOFF.md`: stan historyczny (0.9.1), przydatna jest sekcja 7.
 - Pliki powyżej 1000 linii (m.in. `ClintWebView.kt`, `MainActivity.kt`, `SettingsPanes.kt`, `strings.xml`): najpierw `grep -n`, potem potrzebny zakres.
-
-## Mapa w skrócie
-
-- `J/browser/MainActivity.kt`, `MainScreen.kt`: ekran przeglądarki; logika w `J/browser/delegates/`.
-- `J/browser/webview/`: sesje Gecko i most do stron.
-- `J/browser/videosearch/`: wyszukiwarka wideo. `J/browser/markers/`: znaczniki filmów.
-- `J/browser/video/`: odtwarzacz. `J/mediacapture/`, `J/streambridge/`, `J/remotevideo/`: wykrywanie filmów i przekazanie do MpvG.
-- `J/browser/logs/`, `J/browser/adtest/`: okno „Logi” i test reklam.
-- `app/src/main/assets/JavaScript/`: skrypty stron. `app/src/main/assets/clint-ext/`: wbudowane rozszerzenie.
-- `native/websiteblocker-cpp/`: bloker w C++ przez JNI.
 
 ## Pułapki
 
@@ -37,6 +26,7 @@ Pozostałe:
 - Nowe teksty: po angielsku (`values`) i po polsku (`values-pl`), w osobnym pliku funkcji, a nie w `strings.xml`.
 - Nowe funkcje w nowych plikach. W plikach z upstreamu małe zmiany, bez formatowania i porządków przy okazji.
 - Po zmianie w `clint-ext/` podbij wersję w jego `manifest.json`.
+- `BOOKMARK` (dodaj zakładkę) i `BOOKMARKS` (lista zakładek) to różne czynności paska i menu. Nie zmieniaj zapisanych identyfikatorów czynności.
 - Most stron musi odpowiadać tekstem, bo Gecko odrzuca `JSONObject`. W ramkach działają tylko mosty z `FRAME_IFACES` w `clint_runtime.js`.
 - Zapisane dane muszą się dalej czytać: nie zmieniaj kluczy znaczników ani cyfr pól `FilmField`. Incognito nie korzysta z magazynu znaczników.
 - `tests/markers/verify-menu.ps1` wycina kod po nazwach funkcji z `MainLinkDelegate`, `ClintWebView` i `VideoMarkerController`, więc zmiana nazw go psuje.
@@ -53,6 +43,11 @@ Przed zmianą intentu, extras, typu MIME lub listy odtwarzaczy przeczytaj `docs/
 - Nie wyłączaj ani nie osłabiaj testów. Jeśli po teście zmienił się kod, którego dotyczył, uruchom test ponownie.
 - Przed użyciem API biblioteki sprawdź jej wersję w projekcie i dokumentację tej wersji. Nie zgaduj sygnatur.
 - Nie nadpisuj ani nie cofaj cudzych niezatwierdzonych zmian.
+
+## Aktualność dokumentów
+
+- Każda informacja ma jedno miejsce. Nie wpisuj tu numeru bieżącej wersji, stanu prac ani opisów plików.
+- Zmiana nazwy lub usunięcie pliku: popraw dokumenty w tym samym commicie. `bash tools/check-docs.sh` (także w `tools/check.sh`) pilnuje ścieżek, rozmiaru i numeru wersji. Przy zmianie samych dokumentów wystarczy ten skrypt.
 
 ## Sprawdzanie
 

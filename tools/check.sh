@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+bash tools/check-docs.sh
+
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 LOG="${CHECK_LOG:-${TMPDIR:-/tmp}/browserg-check.log}"
 

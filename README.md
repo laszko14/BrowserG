@@ -24,8 +24,8 @@ Prywatność: BrowserG nie ma własnego backendu, analityki ani serwerów zbiera
 ## Budowanie
 
 - Zalecany sposób: workflow GitHub Actions **Build signed APK** (uruchamiany ręcznie, parametr `abi`, np. `arm64-v8a`). Podpis pochodzi z sekretów repozytorium, klucz nie jest w repo.
-- Lokalnie: JDK 17, Android SDK (platforma 37.2), NDK 27.2, CMake 3.22.1, następnie `./gradlew :app:assembleGithubDebug -PonlyAbi=arm64-v8a`. Starszy opis projektu (stan 0.9.1) jest w [HANDOFF.md](HANDOFF.md).
-- Testy znaczników działające offline: `tests/markers/` (Node.js i Chromium, patrz HANDOFF.md).
+- Lokalnie: JDK 17, Android SDK (platforma 37.2), NDK 27.2, CMake 3.22.1, następnie `./gradlew :app:assembleGithubDebug -PonlyAbi=arm64-v8a`.
+- Testy znaczników działające offline: `tests/markers/` (sposób uruchomienia: [docs/mapa-kodu.md](docs/mapa-kodu.md)).
 - Testy jednostkowe wyszukiwarki wideo: `app/src/test/`. `bash tools/check.sh` kompiluje kod i je uruchamia, bez budowania APK (Linux, Android SDK z `cmdline-tools`). Testów instrumentalnych nie ma.
 
 Identyfikatory: `applicationId io.github.laszko14.browserg`, namespace kodu `com.jhaiian.clint` (zachowany celowo z upstreamu).
