@@ -10,6 +10,10 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
     var EXCLUDE = 'nav, header, footer, aside, [role="navigation"], [role="complementary"], [id*="comment" i], [class*="comment" i], [class*="sidebar" i], [id*="sidebar" i]';
     var AD_RE = /(^|[\s_-])(ad|ads|adv|advert|advertisement|banner|sponsor|sponsored|promo|adsbygoogle)([\s_-]|$)/i;
     var BAD_IMG = /(logo|sprite|icon|avatar|favicon|emoji|spacer|blank|pixel|badge|flag)[^/]*\.(png|jpe?g|gif|svg|webp)|\.(svg|mp4|webm|m4v|mov)(\?|#|$)/i;
+    // Ruchomy podgląd na kafelku: nazwy atrybutów, w których strony go trzymają, i liczba zapamiętanych klatek.
+    var PREVIEW_NAME = /preview|trailer|teaser|mediabook|rollover|hover|animat|gif/i;
+    var VIDEO_FILE = /\.(mp4|webm|m4v|mov)(\?|#|$)/i;
+    var MAX_FRAMES = 8;
     var NEXT_TEXT = /^\s*(next|next page|następna|nastepna|następna strona|nastepna strona|dalej|starsze|older|weiter|nächste|suivant|siguiente|successivo|próxima|далее|следующая|»|›|>|>>|→|⟩|❯)\s*$/i;
     var MORE_TEXT = /^\s*(\+\s*)?(pokaż więcej|pokaz wiecej|załaduj więcej|zaladuj wiecej|wczytaj więcej|więcej wyników|wiecej wynikow|więcej filmów|więcej|load more|show more|more results|see more|view more|more videos|load more videos|mehr laden|mehr anzeigen|plus de résultats|voir plus|cargar más|ver más|carica altri|mostra altri|carregar mais|ещё|показать ещё|загрузить ещё)\s*(…|\.\.\.)?\s*$/i;
     var NONE_TEXT = /(no results|no matches|nothing found|nothing matched|no videos (were )?found|\b0 results|brak wyników|brak wynikow|nie znaleziono|keine ergebnisse|aucun résultat|sin resultados|no se encontraron|nessun risultato|nenhum resultado|ничего не найдено)/i;
@@ -153,6 +157,60 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             return '';
         }
         return abs(bgUrl(node) || node.getAttribute('data-bg') || node.getAttribute('data-background-image'));
+    }
+
+    /**
+     * Ruchomy podgląd filmu, który strona trzyma w atrybutach kafelka: adres krótkiego filmu albo animacji, a dla kilku
+     * klatek ich adresy w osobnych liniach. Pusty, gdy kafelek go nie ma. [image] to zwykła miniatura.
+     */
+    function previewOf(box, image) {
+        var best = '';
+        var rank = 0;
+        function offer(u, r) { if (u && r > rank && u.length < 2000) { best = u; rank = r; } }
+        function frames(urls) {
+            var list = [];
+            urls.forEach(function (u) { u = abs(u); if (u && list.indexOf(u) < 0) list.push(u); });
+            if (list.length < 3) return;
+            var step = Math.max(1, list.length / MAX_FRAMES);
+            var some = [];
+            for (var i = 0; i < list.length && some.length < MAX_FRAMES; i += step) some.push(list[Math.floor(i)]);
+            offer(some.join('\n'), 3);
+        }
+        /** Klatki o adresach różniących się tylko numerem: [base]1.jpg, [base]2.jpg… */
+        function numbered(base, count, end) {
+            var n = parseInt(count, 10);
+            if (!(n >= 3 && n <= 60)) return;
+            var urls = [];
+            for (var i = 1; i <= n; i++) urls.push(base + i + end);
+            frames(urls);
+        }
+        var nodes = [box].concat(Array.prototype.slice.call(box.querySelectorAll('*'), 0, 80));
+        nodes.forEach(function (el) {
+            for (var i = 0; i < el.attributes.length; i++) {
+                var name = el.attributes[i].name;
+                var value = el.attributes[i].value;
+                if (!value || value.length > 20000 || /^(href|class|style|alt|title|id|srcset|data-srcset|sizes)$/i.test(name)) continue;
+                var named = PREVIEW_NAME.test(name);
+                if (/^data-(cnt|screenshots|(thumb|frame)s?-?count)$/i.test(name)) {
+                    var one = /^(.*\/)\d{1,2}(\.(?:jpe?g|webp|png)(?:\?.*)?)$/i.exec(image || '');
+                    if (one) numbered(one[1], value, one[2]);
+                    continue;
+                }
+                var rotation = /rotationStart\(\s*this\s*,\s*['"]([^'"]+)['"]\s*,\s*(\d+)/i.exec(value);
+                if (rotation) { numbered(rotation[1], rotation[2], '.jpg'); continue; }
+                if (/^on/i.test(name)) continue;
+                value = value.replace(/\\\//g, '/');
+                if (/^\S+$/.test(value) && VIDEO_FILE.test(value) && !/["'{}<>]/.test(value)) { offer(abs(value), named ? 5 : 4); continue; }
+                var inside = /(?:https?:)?\/\/[^\s"'<>|,{}]+?\.(?:mp4|webm|m4v)(?:\?[^\s"'<>|,{}]*)?(?=$|[\s"'<>|,}])/i.exec(value);
+                if (inside) { offer(abs(inside[0]), named ? 5 : 4); continue; }
+                var images = value.match(/(?:https?:)?\/[^\s"'<>|,;]+\.(?:jpe?g|webp|png)(?:\?[^\s"'<>|,;]*)?/gi);
+                if (images && images.length >= 3) { frames(images); continue; }
+                if (!named || !/^(https?:)?\/[^\s"'<>{}]+$/i.test(value) || /\.(jpe?g|png|svg|avif|js|css)(\?|#|$)/i.test(value)) continue;
+                // Adres bez rozszerzenia może być filmem; okaże się to dopiero po pobraniu.
+                offer(abs(value), /\.(gif|webp)(\?|#|$)/i.test(value) ? 2 : 1);
+            }
+        });
+        return best;
     }
 
     function parseClock(text) {
@@ -602,6 +660,8 @@ var bgvsExtract = function (document, location, window, getComputedStyle) {
             var item = { u: e.href, t: title, i: e.img || data.i, d: durationOf(e.card) || data.d, g: Math.min(rank.get(e) || 0, 9) };
             var date = data.p || dateOf(box, title);
             if (date) item.p = date;
+            var moving = previewOf(box, item.i);
+            if (moving) item.v = moving;
             out.push(labelled(item, labels));
         });
         if (out.length === 0) {

@@ -172,7 +172,8 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
             c.placeRestored()
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+    val motion = rememberMovingThumbs(stop = c.menuTarget != null || c.panel != SearchPanel.NONE)
+    LazyColumn(Modifier.fillMaxSize().swipeToMove(motion), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "top") {
             // Pusta pozycja nie liczyłaby się jako widoczna, więc nowy komunikat pojawiłby się poza ekranem.
             Column(Modifier.heightIn(min = 2.dp)) {
@@ -184,12 +185,12 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
         // Ile pozycji jest wyżej, mówi [ROWS_BEFORE_RESULTS].
         val undated = c.undatedFrom
         if (undated in rows.indices) {
-            resultRows(c, rows.subList(0, undated), picking, columns)
+            resultRows(c, rows.subList(0, undated), picking, columns, motion)
             item(key = "undated") {
                 ResultSectionHeader(stringResource(R.string.video_search_undated), rows.size - undated, stringResource(R.string.video_search_undated_help))
             }
-            resultRows(c, rows.subList(undated, rows.size), picking, columns)
-        } else resultRows(c, rows, picking, columns)
+            resultRows(c, rows.subList(undated, rows.size), picking, columns, motion)
+        } else resultRows(c, rows, picking, columns, motion)
         // Przyciski dotyczą filmów powyżej, więc stoją przed zwijanymi sekcjami.
         if (rows.isEmpty() && c.totalRows > 0 && !c.searching && c.activeFilters.isNotEmpty()) item(key = "filtered-out") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -206,7 +207,7 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
             item(key = "untagged") {
                 ResultSectionHeader(stringResource(R.string.video_search_untagged), c.untaggedRows.size, stringResource(R.string.video_search_untagged_help), c.untaggedOpen) { c.untaggedOpen = !c.untaggedOpen }
             }
-            if (c.untaggedOpen) resultRows(c, c.untaggedRows, picking, columns)
+            if (c.untaggedOpen) resultRows(c, c.untaggedRows, picking, columns, motion)
         }
         if (rows.isEmpty() && !c.searching && c.unsureRows.size + c.noWordsRows.size + c.otherRows.size > 0) {
             item(key = "none-confirmed") {
@@ -219,19 +220,19 @@ private fun ResultList(c: VideoSearchController, picking: Boolean) {
             item(key = "unsure") {
                 ResultSectionHeader(stringResource(R.string.video_search_unsure), c.unsureRows.size, stringResource(R.string.video_search_unsure_help), open) { c.unsureOpen = !open }
             }
-            if (open) resultRows(c, c.unsureRows, picking, columns)
+            if (open) resultRows(c, c.unsureRows, picking, columns, motion)
         }
         if (c.noWordsRows.isNotEmpty()) {
             item(key = "no-words") {
                 ResultSectionHeader(stringResource(R.string.video_search_no_words), c.noWordsRows.size, stringResource(R.string.video_search_no_words_help), c.noWordsOpen) { c.noWordsOpen = !c.noWordsOpen }
             }
-            if (c.noWordsOpen) resultRows(c, c.noWordsRows, picking, columns)
+            if (c.noWordsOpen) resultRows(c, c.noWordsRows, picking, columns, motion)
         }
         if (c.otherRows.isNotEmpty()) {
             item(key = "other") {
                 ResultSectionHeader(stringResource(R.string.video_search_other_person), c.otherRows.size, stringResource(R.string.video_search_other_person_help), c.otherOpen) { c.otherOpen = !c.otherOpen }
             }
-            if (c.otherOpen) resultRows(c, c.otherRows, picking, columns)
+            if (c.otherOpen) resultRows(c, c.otherRows, picking, columns, motion)
         }
         if (c.searching && rows.size < PLACEHOLDERS) items((PLACEHOLDERS - rows.size + columns - 1) / columns, key = { "placeholder-$it" }) {
             if (columns == 1) ResultPlaceholder(c.thumbSize) else TileRow(List(columns) { it }, columns) { _, m -> TilePlaceholder(m) }
@@ -260,16 +261,16 @@ internal fun dateLabel(date: FilmDate?): String? {
     return if (date.exact) text else stringResource(R.string.video_search_date_about, text)
 }
 
-private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<ResultRow>, picking: Boolean, columns: Int) {
+private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<ResultRow>, picking: Boolean, columns: Int, motion: MovingThumbs) {
     if (columns == 1) {
         items(rows, key = { it.key }, contentType = { if (it.sources == 1) "video" else "group" }) { row ->
-            ResultCell(c, row, picking, tile = null)
+            ResultCell(c, row, picking, motion, tile = null)
             if (row.sources > 1 && row.key in c.expanded) GroupSources(c, row, picking)
         }
         return
     }
     items(rows.chunked(columns), key = { it.first().key }, contentType = { "tiles" }) { line ->
-        TileRow(line, columns) { row, m -> ResultCell(c, row, picking, tile = m) }
+        TileRow(line, columns) { row, m -> ResultCell(c, row, picking, motion, tile = m) }
         // Strony filmu rozwijają się pod całym rzędem, na pełną szerokość.
         line.forEach { row -> if (row.sources > 1 && row.key in c.expanded) GroupSources(c, row, picking) }
     }
@@ -277,7 +278,7 @@ private fun LazyListScope.resultRows(c: VideoSearchController, rows: List<Result
 
 /** Film z listy wyników; [tile] to miejsce w siatce, bez niego film zajmuje cały wiersz listy. */
 @Composable
-private fun ResultCell(c: VideoSearchController, row: ResultRow, picking: Boolean, tile: Modifier?) {
+private fun ResultCell(c: VideoSearchController, row: ResultRow, picking: Boolean, motion: MovingThumbs, tile: Modifier?) {
     // Przy filtrze długości film bez podanego czasu zostaje, ale jest to widoczne.
     val unknown = c.filter.byDuration && row.members.none { it.durationSec > 0 }
     // „W tytule” widać już po kolorach słów.
@@ -292,14 +293,18 @@ private fun ResultCell(c: VideoSearchController, row: ResultRow, picking: Boolea
     val sites = if (group) row.sites else 0
     // Film z kilku stron działa jak jego pierwsza strona; pozostałe rozwija „4 strony”.
     val onClick = { if (picking) c.togglePick(row) else c.menuTarget = row.primary }
+    val moving: (@Composable () -> Unit)? = if (motion.key != row.key) null else ({
+        val film = row.members.firstOrNull { it.preview.isNotEmpty() } ?: row.primary
+        MovingThumb(film.preview, film.url) { motion.stop(row.key) }
+    })
     if (tile == null) ResultItem(
-        row.primary, title, c.thumbSize, date, onClick = onClick, onLongClick = { c.togglePick(row) },
+        row.primary, title, c.thumbSize, date, onClick = onClick, onLongClick = { c.togglePick(row) }, modifier = Modifier.movable(motion, row.key),
         sites = sites, open = open, onToggle = { c.toggleExpanded(row.key) }, tags = tags, extra = extra, picked = picked,
-        mark = c.marks.of(row), markWidth = c.marks.width
+        mark = c.marks.of(row), markWidth = c.marks.width, moving = moving
     ) else ResultTile(
-        row.primary, title, date, onClick = onClick, onLongClick = { c.togglePick(row) }, modifier = tile,
+        row.primary, title, date, onClick = onClick, onLongClick = { c.togglePick(row) }, modifier = tile.movable(motion, row.key),
         sites = sites, open = open, onToggle = { c.toggleExpanded(row.key) }, tags = tags, extra = extra, picked = picked,
-        mark = c.marks.of(row), markWidth = c.marks.width
+        mark = c.marks.of(row), markWidth = c.marks.width, moving = moving
     )
 }
 

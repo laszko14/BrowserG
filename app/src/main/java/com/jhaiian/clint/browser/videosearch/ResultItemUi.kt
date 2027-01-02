@@ -43,23 +43,24 @@ import com.jhaiian.clint.ui.theme.LocalClintColors
 /**
  * Film na liście: miniatura, tytuł, a pod nim strona (albo „4 strony” do rozwinięcia) i data. [sites] większe od zera
  * oznacza film z kilku stron. [extra] to dopisek pod spodem, a [tags] pasujące tagi.
- * [mark] to kolor znacznika filmu, pokazany jako ramka miniatury.
+ * [mark] to kolor znacznika filmu, pokazany jako ramka miniatury. [moving] to ruchomy podgląd na miniaturze ([MovingThumb]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ResultItem(
-    r: SearchResult, title: AnnotatedString, size: ThumbSize, date: String?, onClick: () -> Unit, onLongClick: () -> Unit,
+    r: SearchResult, title: AnnotatedString, size: ThumbSize, date: String?, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier,
     sites: Int = 0, open: Boolean = false, onToggle: () -> Unit = {}, tags: List<String> = emptyList(), extra: String? = null, picked: Boolean? = null,
-    mark: Color? = null, markWidth: Int = 0
+    mark: Color? = null, markWidth: Int = 0, moving: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalClintColors.current
     Row(
-        Modifier.fillMaxWidth().background(if (picked == true) colors.primary.copy(alpha = 0.14f) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        modifier.fillMaxWidth().background(if (picked == true) colors.primary.copy(alpha = 0.14f) else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.width(size.width.dp).height(size.height.dp).clip(RoundedCornerShape(10.dp)).background(colors.surface)) {
             RemoteThumbnail(r.thumbUrl, r.url, Modifier.fillMaxSize())
+            moving?.invoke()
             // Pod czasem i zaznaczeniem, żeby gruba ramka ich nie zasłaniała.
             if (mark != null) MarkFrame(mark, markWidth, 10.dp, Modifier.fillMaxSize())
             if (r.durationSec > 0) DurationBadge(r.durationSec, Modifier.align(Alignment.BottomEnd))

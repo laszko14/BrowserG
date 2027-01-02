@@ -1275,7 +1275,7 @@ internal class VideoSearchEngine(
                     continue
                 }
                 if (judged == null) { c.seen += key; continue }
-                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, sections, hinted = extra?.hint == true, added = dates[i], categories = categories)
+                val result = SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, judged.score, position, people, tags, judged.proof, sections, hinted = extra?.hint == true, added = dates[i], categories = categories, preview = o.optString("v"))
                 c.known[key] = KnownVideo(result, side, false).also { it.sections += sections }
                 candidates += key to result
                 continue
@@ -1287,7 +1287,7 @@ internal class VideoSearchEngine(
                 c.seen += key
                 continue
             }
-            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, added = dates[i], categories = categories)
+            candidates += key to SearchResult(itemUrl, title, o.optString("i"), o.optInt("d"), c.source.id, c.source.name, score.coerceIn(0f, 1f), position, people, tags, added = dates[i], categories = categories, preview = o.optString("v"))
         }
         c.lastJunk = junk
         if (hinted.isNotEmpty()) listener.onUpdate(hinted)

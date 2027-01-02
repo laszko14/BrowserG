@@ -66,6 +66,17 @@ const pages = {
     html: page(`<main><div class="list">${range(16, (i) => i % 8 === 0 ? `<div class="thumb-item ad-slot"><a href="https://ads.example.net/${i}"><img src="https://ads.example.net/${i}.jpg"></a>Reklama ${i}</div>` : tile(i))}</div><div class="related">${range(4, (i) => tile(200 + i))}</div></main>`),
     expected: { items: 18, side: 4, next: '' },
   },
+  // Ruchome podglądy w atrybutach: film, film w zapisie JSON, lista klatek, klatki z numerem, obrót przy najechaniu. Zwykły obrazek to nie podgląd.
+  'moving-thumbs': {
+    url: 'https://example.com/search?q=kot',
+    html: page(`<main><div class="list">${range(8, (i) => {
+      const extra = ['', 'data-preview="/p/1.mp4?a=1&amp;amp;b=2"', `data-info='{"clip":"https:\\/\\/cdn.example.com\\/p\\/2.webm"}'`, 'data-thumbs="/f/a.jpg,/f/b.jpg,/f/c.jpg"', 'data-cnt="4"', `onmouseover="KT_rotationStart(this, '/r/', 3)"`, 'data-preview="/big/6.jpg"', 'data-preview="/p/7.gif"', 'data-trailer="/get/8"'][i];
+      return `<div class="thumb-item"><a href="/video/${1000 + i}/"><img src="/t/${i}/1.jpg" ${extra}></a><p class="title">${title(i)}</p></div>`;
+    })}</div></main>`),
+    expected: { items: 8, thumbs: 8, next: '' },
+    previews: ['https://example.com/p/1.mp4?a=1&b=2', 'https://cdn.example.com/p/2.webm', 'https://example.com/f/a.jpg\nhttps://example.com/f/b.jpg\nhttps://example.com/f/c.jpg',
+      [1, 2, 3, 4].map((n) => `https://example.com/t/4/${n}.jpg`).join('\n'), [1, 2, 3].map((n) => `https://example.com/r/${n}.jpg`).join('\n'), '', 'https://example.com/p/7.gif', 'https://example.com/get/8'],
+  },
   // Kafelki bez czasu i z uciętym tytułem; resztę podaje JSON-LD (z nową linią w napisie, jak na wielu stronach).
   'json-ld-fills-cards': {
     url: 'https://example.com/search?q=kot',

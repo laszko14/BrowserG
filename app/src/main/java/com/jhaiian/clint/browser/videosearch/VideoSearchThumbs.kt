@@ -101,7 +101,10 @@ internal object VideoSearchThumbs {
 
     fun cached(url: String): Bitmap? = if (url.isEmpty()) null else cache.get(url)
 
-    fun init(context: Context) { if (disk == null) disk = ThumbDisk(File(context.cacheDir, DISK_DIR), DISK_BYTES) }
+    fun init(context: Context) {
+        if (disk == null) disk = ThumbDisk(File(context.cacheDir, DISK_DIR), DISK_BYTES)
+        PreviewFiles.init(context)
+    }
 
     /** Nowe wyszukiwanie: zapomina nieudane pobrania, żeby spróbować od nowa. */
     fun reset() {
@@ -115,6 +118,7 @@ internal object VideoSearchThumbs {
     fun clear() {
         cache.evictAll()
         disk?.clear()
+        PreviewFiles.clear()
     }
 
     /** Czeka, aż pobiorą się miniatury widoczne na ekranie, najwyżej [maxMs]: praca w tle nie może ich spowalniać. */
@@ -179,6 +183,10 @@ internal object VideoSearchThumbs {
         val bitmap = load(url, referer, urgent = false) ?: return null
         return withContext(decoding) { hashOf(bitmap) }.also { if (it == null) note(url, "flat ${bitmap.width}x${bitmap.height}") }
     }
+
+    /** Cały plik ruchomego podglądu, tą samą drogą co miniatury, ale bez zapisu; null, gdy się nie udało. */
+    suspend fun file(url: String, referer: String): ByteArray? =
+        withContext(Dispatchers.IO) { download(url, referer, runCatching { android.net.Uri.parse(url).host }.getOrNull().orEmpty()) }
 
     /** Treść miniatury: zwykłym klientem, a po odmowie raz przez Gecko ([ThumbRoute]). Null, gdy obie próby zawiodły. */
     private suspend fun download(url: String, referer: String, host: String): ByteArray? {

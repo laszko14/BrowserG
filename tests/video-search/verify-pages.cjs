@@ -42,6 +42,7 @@ const summary = (r) => ({
     const got = summary(live);
     if (live.items.some((x) => /\.mp4/.test(x.i))) failures.push(`${name}: film podany jako miniatura`);
     if (p.first) compare(name, '1. film', p.first, live.items[0] || {});
+    if (p.previews) compare(name, 'podgląd', p.previews, live.items.map((x) => x.v || ''));
     const gate = await page.evaluate(act('gate'));
     compare(name, 'karta', p.expected, { ...got, gate: gate.gate, none: gate.none });
     const { more, ...back } = summary(await page.evaluate(background(p.html, p.url)));

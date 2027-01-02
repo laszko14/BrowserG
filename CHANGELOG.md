@@ -4,6 +4,13 @@ Zmiany w BrowserG. Historia ClintGecko, z którego powstał: [docs/changelog-cli
 
 ---
 
+# 0.9.111 (versionCode 120)
+
+- „Szukaj wideo”: ruchome miniatury. Przeciągnij palcem w bok po filmie, a jego miniatura zacznie się ruszać (bez dźwięku) i gra dalej po puszczeniu. Działa jedna naraz: przeciągnięcie po innym filmie przełącza, a po 30 sekundach podgląd sam się kończy.
+- Podgląd pochodzi ze strony filmu: krótki film, animacja albo kilka klatek. Gdy strona go nie daje, na miniaturze pojawia się „Brak podglądu”. Log szukania podaje, ile filmów z każdej strony ma podgląd.
+
+---
+
 # 0.9.110 (versionCode 119)
 
 - „Szukaj wideo”: wyniki w siatce, dwa filmy obok siebie (na szerszym ekranie trzy lub cztery), tytuł pod miniaturą, czas na miniaturze.

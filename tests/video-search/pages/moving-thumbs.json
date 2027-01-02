@@ -1,0 +1,20 @@
+{
+ "schema": 1,
+ "url": "https://example.com/search?q=kot",
+ "html": "<!DOCTYPE html>\n<html lang=\"pl\"><head><title>Szukaj</title></head><body><main><div class=\"list\"><div class=\"thumb-item\"><a href=\"/video/1001/\"><img src=\"/t/1/1.jpg\" data-preview=\"/p/1.mp4?a=1&amp;amp;b=2\"></a><p class=\"title\">nocny rower latarnia górski 1</p></div>\n<div class=\"thumb-item\"><a href=\"/video/1002/\"><img src=\"/t/2/1.jpg\" data-info='{\"clip\":\"https:\\/\\/cdn.example.com\\/p\\/2.webm\"}'></a><p class=\"title\">zupy latarnia nad targ 2</p></div>\n<div class=\"thumb-item\"><a href=\"/video/1003/\"><img src=\"/t/3/1.jpg\" data-thumbs=\"/f/a.jpg,/f/b.jpg,/f/c.jpg\"></a><p class=\"title\">spacer górski targ rybny 3</p></div>\n<div class=\"thumb-item\"><a href=\"/video/1004/\"><img src=\"/t/4/1.jpg\" data-cnt=\"4\"></a><p class=\"title\">nocny las górski nad 4</p></div>\n<div class=\"thumb-item\"><a href=\"/video/1005/\"><img src=\"/t/5/1.jpg\" onmouseover=\"KT_rotationStart(this, '/r/', 3)\"></a><p class=\"title\">zupy nad gotowanie jeziorem 5</p></div>\n<div class=\"thumb-item\"><a href=\"/video/1006/\"><img src=\"/t/6/1.jpg\" data-preview=\"/big/6.jpg\"></a><p class=\"title\">spacer gotowanie pociąg stara 6</p></div>\n<div class=\"thumb-item\"><a href=\"/video/1007/\"><img src=\"/t/7/1.jpg\" data-preview=\"/p/7.gif\"></a><p class=\"title\">nocny jeziorem stara latarnia 7</p></div>\n<div class=\"thumb-item\"><a href=\"/video/1008/\"><img src=\"/t/8/1.jpg\" data-trailer=\"/get/8\"></a><p class=\"title\">zupy targ jeziorem pociąg 8</p></div></div></main></body></html>",
+ "expected": {
+  "items": 8,
+  "thumbs": 8,
+  "next": ""
+ },
+ "previews": [
+  "https://example.com/p/1.mp4?a=1&b=2",
+  "https://cdn.example.com/p/2.webm",
+  "https://example.com/f/a.jpg\nhttps://example.com/f/b.jpg\nhttps://example.com/f/c.jpg",
+  "https://example.com/t/4/1.jpg\nhttps://example.com/t/4/2.jpg\nhttps://example.com/t/4/3.jpg\nhttps://example.com/t/4/4.jpg",
+  "https://example.com/r/1.jpg\nhttps://example.com/r/2.jpg\nhttps://example.com/r/3.jpg",
+  "",
+  "https://example.com/p/7.gif",
+  "https://example.com/get/8"
+ ]
+}

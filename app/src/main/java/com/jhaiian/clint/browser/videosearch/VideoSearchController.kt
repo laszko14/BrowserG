@@ -1039,6 +1039,7 @@ internal class VideoSearchController(
                 lines.forEach { append("  ").append(it).append('\n') }
             }
             append('\n').append(VideoSearchThumbs.summary()).append('\n')
+            snapshot.groupBy { it.sourceName }.forEach { (name, list) -> append(ThumbPreview.summary(name, list.map { it.preview })).append('\n') }
             append("\n[merge] enabled=").append(cfg.enabled).append(" criterion=").append(cfg.criterion).append(" title=").append(cfg.titleLevel)
                 .append(" duration=").append(cfg.durationLevel).append(" results=").append(snapshot.size).append(" rows=").append(rows.size).append(" unsure=").append(unsureRows.size).append(" noWords=").append(noWordsRows.size).append(" other=").append(otherRows.size).append(" hidden=").append(totalRows - rows.size)
                 .append(" tags=").append(tagCounts.size).append(" thumbHashes=").append(known.size).append(" notSame=").append(notSame.size).append('\n')

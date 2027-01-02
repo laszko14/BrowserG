@@ -42,7 +42,7 @@ internal fun <T> TileRow(films: List<T>, columns: Int, tile: @Composable (T, Mod
 internal fun ResultTile(
     r: SearchResult, title: AnnotatedString, date: String?, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier,
     sites: Int = 0, open: Boolean = false, onToggle: () -> Unit = {}, tags: List<String> = emptyList(), extra: String? = null, picked: Boolean? = null,
-    mark: Color? = null, markWidth: Int = 0
+    mark: Color? = null, markWidth: Int = 0, moving: (@Composable () -> Unit)? = null
 ) {
     val colors = LocalClintColors.current
     Column(
@@ -51,6 +51,7 @@ internal fun ResultTile(
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(colors.surface)) {
             RemoteThumbnail(r.thumbUrl, r.url, Modifier.fillMaxSize())
+            moving?.invoke()
             // Pod czasem i zaznaczeniem, żeby gruba ramka ich nie zasłaniała.
             if (mark != null) MarkFrame(mark, markWidth, 10.dp, Modifier.fillMaxSize())
             if (r.durationSec > 0) DurationBadge(r.durationSec, Modifier.align(Alignment.BottomEnd))

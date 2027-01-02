@@ -78,7 +78,9 @@ internal data class SearchResult(
     val hinted: Boolean = false,
     /** Data dodania filmu na tej stronie ([FilmDates]); null, gdy nieznana. */
     val added: FilmDate? = null,
-    val categories: List<String> = emptyList()
+    val categories: List<String> = emptyList(),
+    /** Ruchomy podgląd podany na kafelku strony ([ThumbPreview]); pusty, gdy go nie ma. */
+    val preview: String = ""
 ) {
 
     /** Tytuł znormalizowany (małe litery, bez polskich znaków i interpunkcji); nie wchodzi do equals ani do zapisu. */
@@ -444,6 +446,7 @@ internal object VideoSearchPrefs {
                     if (it.sections.isNotEmpty()) put("x", JSONArray(it.sections.toList()))
                     if (it.proof != Proof.NONE) put("e", it.proof.name)
                     if (it.added != null) put("z", it.added.encode())
+                    if (it.preview.isNotEmpty()) put("v", it.preview)
                 })
         }
     }
@@ -451,7 +454,7 @@ internal object VideoSearchPrefs {
     fun resultsFromJson(array: JSONArray): List<SearchResult> = (0 until array.length()).map { i ->
         val o = array.getJSONObject(i)
         SearchResult(o.getString("u"), o.optString("t"), o.optString("i"), o.optInt("d"), o.optString("s"), o.optString("n"), o.optDouble("c").toFloat(), o.optInt("p"),
-            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet(), added = FilmDate.decode(o.optString("z")), categories = strings(o.optJSONArray("k")))
+            strings(o.optJSONArray("a")), strings(o.optJSONArray("g")), Proof.parse(o.optString("e")), strings(o.optJSONArray("x")).mapNotNull { it.toIntOrNull() }.toSet(), added = FilmDate.decode(o.optString("z")), categories = strings(o.optJSONArray("k")), preview = o.optString("v"))
     }
 
     /** Napisy z tablicy JSON; pusta lista, gdy jej nie ma. */
